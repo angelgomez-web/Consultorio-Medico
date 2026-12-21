@@ -5,6 +5,7 @@ import { Funciones } from '../../api/funciones';
 import { useSesion } from '../../auth/AuthContext';
 import { Aviso, Cargando, Campo } from '../../components/ui';
 import { mensajeError } from '../../lib/errores';
+import { CLINICA } from '../../config/constants';
 import { CamposDatosPaciente, DATOS_VACIOS, esquemaDatosPaciente, registroPendiente } from './DatosPaciente';
 
 /** Pantalla para quien ya creó su cuenta pero todavía no confirmó el correo o no completó sus datos. */
@@ -14,6 +15,7 @@ export function CompletarRegistro() {
   const [datos, setDatos] = useState(() => registroPendiente.leer() ?? { ...DATOS_VACIOS, nombre: s.cuenta?.displayName ?? '' });
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error' | 'info'; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [acepta, setAcepta] = useState(false);
   // La activación del primer administrador no se muestra: solo se llega con /completar-registro?configuracion=inicial
   const [params] = useSearchParams();
   const [modoAdmin, setModoAdmin] = useState(params.get('configuracion') === 'inicial');
@@ -43,6 +45,7 @@ export function CompletarRegistro() {
 
   async function completar(e: FormEvent) {
     e.preventDefault();
+    if (!acepta) return setMensaje({ tipo: 'error', texto: 'Para crear tu cuenta tenés que aceptar la política de privacidad.' });
     const d = esquemaDatosPaciente.safeParse(datos);
     if (!d.success) return setMensaje({ tipo: 'error', texto: d.error.issues[0].message });
     setOcupado(true);
@@ -107,6 +110,10 @@ export function CompletarRegistro() {
             <h2>Completá tus datos</h2>
             <p className="texto-suave">Tu correo <strong>{cuenta.email}</strong> ya está confirmado. Revisá tus datos para terminar.</p>
             <CamposDatosPaciente valor={datos} alCambiar={setDatos} />
+            <label className="check-privacidad">
+              <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} required />
+              <span>Leí y acepto la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a> y autorizo a {CLINICA.nombre} a usar mis datos, incluidos los de salud, para mi atención médica.</span>
+            </label>
             {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
             <button type="submit" className="btn btn-primary ancho-completo" disabled={ocupado}>{ocupado ? 'Guardando...' : 'Activar mi cuenta'}</button>
             <p className="separador texto-suave">¿Trabajás en el centro? No te registres acá: tu usuario te lo crea la administración.</p>

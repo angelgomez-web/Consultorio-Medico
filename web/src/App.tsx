@@ -4,6 +4,7 @@ import { RutaProtegida } from './auth/RutaProtegida';
 import { ErrorDeRuta } from './components/ErrorDeRuta';
 import { Cargando } from './components/ui';
 import { CompletarRegistro } from './pages/publico/CompletarRegistro';
+import { Privacidad } from './pages/publico/Privacidad';
 import { Inicio } from './pages/publico/Inicio';
 
 // La intranet y el portal se cargan solo cuando se usan (la página pública queda liviana).
@@ -38,6 +39,7 @@ const router = createBrowserRouter([{
   children: [
   { path: '/', element: <Inicio /> },
   { path: '/completar-registro', element: <CompletarRegistro /> },
+  { path: '/privacidad', element: <Privacidad /> },
   {
     path: '/portal',
     element: <RutaProtegida roles={['PACIENTE']}>{conCarga(<Portal />)}</RutaProtegida>,

@@ -473,6 +473,7 @@ export function Inicio() {
             </div>
           </div>
         </div>
+        <p className="footer-legal">© {new Date().getFullYear()} {CLINICA.nombre} · <Link to="/privacidad">Política de privacidad</Link></p>
       </footer>
 
       <a

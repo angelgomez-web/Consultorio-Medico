@@ -155,6 +155,8 @@ async function registrarPaciente(d: DatosRegistroPaciente): Promise<{ ok: boolea
   }
   const perfil = {
     nombre, email, rol: 'PACIENTE', pacienteId: dni, telefono, fotoPerfil: d.fotoPerfil || '', activo: true, creadoEn: serverTimestamp(),
+    // Constancia de que aceptó la política de privacidad (casilla obligatoria al registrarse).
+    privacidadAceptadaEn: serverTimestamp(),
   };
   const pacRef = doc(db, 'pacientes', dni);
   const usuarioRef = doc(db, 'usuarios', uid);

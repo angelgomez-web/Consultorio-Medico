@@ -111,7 +111,7 @@ service cloud.firestore {
 
       // Paciente que completa su registro: perfil de PACIENTE ligado a SU ficha (misma escritura)
       allow create: if autenticado() && miUid() == uid && correoVerificado()
-        && request.resource.data.keys().hasOnly(['nombre', 'email', 'rol', 'pacienteId', 'telefono', 'fotoPerfil', 'activo', 'creadoEn'])
+        && request.resource.data.keys().hasOnly(['nombre', 'email', 'rol', 'pacienteId', 'telefono', 'fotoPerfil', 'activo', 'creadoEn', 'privacidadAceptadaEn'])
         && request.resource.data.rol == 'PACIENTE'
         && request.resource.data.activo == true
         && request.resource.data.email == correo()

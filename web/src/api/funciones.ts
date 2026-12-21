@@ -12,7 +12,7 @@ import {
   arrayUnion, collection, doc, getCountFromServer, getDoc, getDocs, limit, query, runTransaction,
   serverTimestamp, setDoc, updateDoc, where, writeBatch, type QueryConstraint,
 } from 'firebase/firestore';
-import { obtenerUsuario } from './datos';
+import { obtenerUsuario, perfilActual } from './datos';
 import { auth, configFirebase, db, usarEmuladores } from '../lib/firebase';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
 import { agendaPorDefecto, evaluarDisponibilidad, idOcupacion, type Agenda } from '../logic/agenda';
@@ -118,7 +118,8 @@ function emailValido(valor: unknown, opcional = false): string {
 async function sesion(): Promise<{ uid: string; perfil: Usuario }> {
   const u = auth.currentUser;
   if (!u) falla('Tenés que iniciar sesión.');
-  const perfil = await obtenerUsuario(u.uid);
+  // El perfil ya está en memoria desde el ingreso: no hace falta volver a pedirlo.
+  const perfil = await perfilActual(u.uid);
   if (!perfil || perfil.activo === false) falla('Tu usuario no tiene permisos para esta acción.');
   return { uid: u.uid, perfil };
 }
@@ -323,26 +324,30 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
     if (rol === 'MEDICO' && medicoId !== perfil.medicoId) falla('Solo podés asignar turnos en tu propia agenda.');
   }
 
-  const medicoSnap = await getDoc(doc(db, 'medicos', medicoId));
+  // Todas las lecturas previas a la vez (antes iban una detrás de otra y se sumaban las demoras).
+  const pacRef = doc(db, 'pacientes', dni);
+  const [medicoSnap, disp, pacienteLeido, mios] = await Promise.all([
+    getDoc(doc(db, 'medicos', medicoId)),
+    horariosDisponibles({ medicoId, fecha }),
+    getDoc(pacRef).then(
+      (snap) => (snap.exists() ? snap.data() : null),
+      (e) => {
+        // Un médico no ve pacientes que no atiende (ni sabe si existen)
+        if (esDenegado(e) && rol === 'MEDICO') return null;
+        throw e;
+      },
+    ),
+    rol === 'PACIENTE'
+      ? getDocs(query(collection(db, 'turnos'), where('pacienteId', '==', dni), where('fecha', '>=', ahoraLocal().fecha)))
+      : Promise.resolve(null),
+  ]);
   if (!medicoSnap.exists() || medicoSnap.data().activo === false) falla('El profesional no está disponible.');
   const medico = medicoSnap.data();
-
-  const disp = await horariosDisponibles({ medicoId, fecha });
   if (!disp.slots.find((s) => s.hora === hora && s.disponible)) falla(disp.motivo || 'Ese horario ya no está disponible. Elegí otro.');
+  const paciente: Record<string, unknown> | null = pacienteLeido;
 
-  const pacRef = doc(db, 'pacientes', dni);
-  let paciente: Record<string, unknown> | null = null;
-  try {
-    const snap = await getDoc(pacRef);
-    paciente = snap.exists() ? snap.data() : null;
-  } catch (e) {
-    // Un médico no ve pacientes que no atiende (ni sabe si existen)
-    if (!(esDenegado(e) && rol === 'MEDICO')) throw e;
-  }
-
-  if (rol === 'PACIENTE') {
+  if (rol === 'PACIENTE' && mios) {
     if (!paciente) falla('No encontramos tu ficha de paciente.');
-    const mios = await getDocs(query(collection(db, 'turnos'), where('pacienteId', '==', dni), where('fecha', '>=', ahoraLocal().fecha)));
     const abiertos = mios.docs.filter((t) => ESTADOS_ABIERTOS.includes(t.data().estado as EstadoTurno)).length;
     if (abiertos >= MAX_TURNOS_ABIERTOS_PACIENTE) {
       falla(`Ya tenés ${abiertos} turnos pendientes. Cancelá alguno o comunicate con recepción.`);

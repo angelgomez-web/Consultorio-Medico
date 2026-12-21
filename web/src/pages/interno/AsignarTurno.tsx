@@ -82,7 +82,7 @@ export function AsignarTurno({ dniInicial = '' }: { dniInicial?: string }) {
         pacienteDni: soloDigitos(f.dni),
         pacienteNuevo: paciente ? undefined : { nombre: f.nombre, telefono: f.telefono, email: f.email, provincia: f.provincia, ciudad: f.ciudad, barrio: f.barrio },
       });
-      await qc.invalidateQueries({ queryKey: ['horarios'] });
+      void qc.invalidateQueries({ queryKey: ['horarios'] });
       setMensaje({ tipo: 'ok', texto: `✅ Turno asignado a ${f.nombre}: ${fechaConDia(f.fecha)} a las ${f.hora} hs.` });
       setF((x) => ({ ...x, hora: '' }));
     } catch (err) {

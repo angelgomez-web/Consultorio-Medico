@@ -45,7 +45,7 @@ export interface DatosReserva {
   /** Solo personal: DNI del paciente. */
   pacienteDni?: string;
   /** Solo personal: datos para dar de alta al paciente si no existe. */
-  pacienteNuevo?: { nombre: string; telefono: string; email: string; provincia: string; ciudad: string; barrio: string };
+  pacienteNuevo?: { nombre: string; telefono: string; email: string; provincia?: string; ciudad?: string; barrio?: string };
 }
 
 export interface DatosUsuarioPersonal {
@@ -138,11 +138,6 @@ async function cuentaVerificada() {
   if (!u.emailVerified || !u.email) falla('Primero confirmá tu correo con el enlace que te enviamos.');
   await u.getIdToken(true);
   return { uid: u.uid, email: u.email.toLowerCase() };
-}
-
-async function leerAgenda(medicoId: string): Promise<Agenda> {
-  const snap = await getDoc(doc(db, 'agendas', medicoId));
-  return { ...agendaPorDefecto(medicoId), ...(snap.exists() ? (snap.data() as Partial<Agenda>) : {}) };
 }
 
 // ---------------- Cuentas ----------------
@@ -291,13 +286,15 @@ async function cambiarAccesoUsuario({ uid, activo }: { uid: string; activo: bool
 // ---------------- Turnos ----------------
 async function horariosDisponibles({ medicoId, fecha }: { medicoId: string; fecha: string }): Promise<Disponibilidad> {
   if (!esFechaValida(fecha)) falla('La fecha no es válida.');
-  const [agenda, feriado, ocupadas] = await Promise.all([
-    leerAgenda(medicoId),
+  const [agendaSnap, feriado, ocupadas] = await Promise.all([
+    getDoc(doc(db, 'agendas', medicoId)),
     getDoc(doc(db, 'feriados', fecha)),
     getDocs(query(collection(db, 'ocupacion'), where('medicoId', '==', medicoId), where('fecha', '==', fecha))),
   ]);
+  // Sin horarios guardados no se puede reservar (las reglas validan contra la agenda guardada).
+  if (!agendaSnap.exists()) return { ok: false, motivo: 'Este profesional todavía no tiene horarios guardados. Configuralos en Horarios y guardá.', slots: [] };
   return evaluarDisponibilidad({
-    agenda,
+    agenda: { ...agendaPorDefecto(medicoId), ...(agendaSnap.data() as Partial<Agenda>) },
     fecha,
     feriado: feriado.exists() ? { motivo: String(feriado.data().motivo ?? 'Feriado') } : null,
     ocupadas: new Set(ocupadas.docs.map((o) => String(o.data().hora))),
@@ -362,7 +359,8 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
     nuevo = {
       dni, nombre, nombreNormalizado: normalizar(nombre), tokens: tokensBusqueda(nombre, dni),
       telefono: telefonoValido(n.telefono), email: emailValido(n.email, true), obraSocial: obraSocialNombre,
-      provincia: texto(n.provincia, 'provincia', { max: 60 }), ciudad: texto(n.ciudad, 'localidad', { min: 2, max: 80 }),
+      // El domicilio se completa después, al atender o en la ficha (dar un turno tiene que ser rápido).
+      provincia: texto(n.provincia, 'provincia', { opcional: true, max: 60 }), ciudad: texto(n.ciudad, 'localidad', { opcional: true, min: 2, max: 80 }),
       barrio: texto(n.barrio, 'barrio', { opcional: true, max: 80 }),
       nroAfiliado: '', fechaNacimiento: '', medicoCabeceraId: '', medicosIds: [medicoId], creadoEn: serverTimestamp(),
     };

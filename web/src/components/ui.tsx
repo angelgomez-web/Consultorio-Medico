@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Sonidos } from '../lib/sonidos';
 import {
   ESTADO_ESTUDIO_ESTILO, ESTADO_TURNO_ESTILO, OBRAS_SOCIALES_CONVENIO, estiloEstudio,
   type EstadoEstudio, type EstadoTurno,
@@ -13,7 +14,14 @@ export function Cargando({ texto = 'Cargando...', pantallaCompleta = false }: { 
   );
 }
 
-export function Aviso({ tipo = 'info', children }: { tipo?: 'info' | 'ok' | 'error' | 'alerta'; children: ReactNode }) {
+export function Aviso({ tipo = 'info', children, sonido = true }: { tipo?: 'info' | 'ok' | 'error' | 'alerta'; children: ReactNode; sonido?: boolean }) {
+  // Un mensaje de "listo" o de error que aparece es un cambio real: suena.
+  const hay = !!children;
+  useEffect(() => {
+    if (!hay || !sonido) return;
+    if (tipo === 'ok') Sonidos.exito();
+    else if (tipo === 'error') Sonidos.error();
+  }, [hay, tipo, sonido]);
   if (!children) return null;
   return <div className={`aviso aviso--${tipo}`} role={tipo === 'error' ? 'alert' : 'status'}>{children}</div>;
 }

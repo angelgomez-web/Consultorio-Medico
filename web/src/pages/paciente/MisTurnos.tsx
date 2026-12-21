@@ -8,6 +8,7 @@ import { ESTADOS_ABIERTOS, ESTADO_TURNO_ESTILO } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { fechaConDia, hoyLocal } from '../../lib/fechas';
 import type { Turno } from '../../types';
+import { Sonidos } from '../../lib/sonidos';
 
 export function MisTurnos() {
   const { usuario } = useUsuario();
@@ -28,6 +29,7 @@ export function MisTurnos() {
     if (!confirm(`¿Cancelar el turno del ${fechaConDia(t.fecha)} a las ${t.hora} hs?`)) return;
     try {
       await cambiarEstadoTurno(t.id, 'CANCELADO', usuario.uid);
+      Sonidos.cancelado();
       await qc.invalidateQueries({ queryKey: ['mis-turnos'] });
     } catch (e) {
       setError(mensajeError(e));

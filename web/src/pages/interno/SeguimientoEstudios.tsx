@@ -78,7 +78,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
                     <span className="insignia" style={{ background: est.color, color: '#fff', borderColor: est.color }}>{est.label}</span>
                     <span className="texto-suave">{est.sub}</span>
                     {e.estado === 'INDICADO' && <button type="button" className="btn btn-outline" onClick={() => void marcarRealizado(e)}>Marcar realizado</button>}
-                    {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
+                    {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" data-sonido onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
                     {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
                   </div>
                 </div>

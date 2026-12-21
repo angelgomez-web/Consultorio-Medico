@@ -108,7 +108,7 @@ export function Estudios() {
                         try { await avanzarEstudio(e.id, 'REALIZADO'); await refrescar(); } catch (err) { setError(mensajeError(err)); }
                       }}>Marcar realizado</button>
                     )}
-                    {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
+                    {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" data-sonido onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
                     {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
                   </div>
                 </li>

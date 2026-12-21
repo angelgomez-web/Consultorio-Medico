@@ -1,4 +1,5 @@
-// Sonidos cortos para el seguimiento de estudios (se pueden apagar con el botón "Sonido").
+// Sonidos cortos de la app: un toque suave en cada botón y uno propio para cada cambio real
+// (guardar, error, borrar, cancelar, cobrar, avisar...). Se apagan con el botón "Sonido".
 const CLAVE_SONIDO = 'clinica_sonido_estudios';
 
 export function sonidoActivo(): boolean {
@@ -78,15 +79,54 @@ export const Sonidos = {
     tono(c, 2093, c.currentTime + 0.07, 0.3, 0.07, 'triangle');
     tono(c, 2637.02, c.currentTime + 0.1, 0.35, 0.05, 'sine');
   }),
+  /** Toque muy suave al apretar un botón. */
+  clic: siActivo((c) => tono(c, 1800, c.currentTime, 0.035, 0.025, 'sine')),
+  /** Algo se guardó bien: dos notas que suben. */
+  exito: siActivo((c) => {
+    tono(c, 659.25, c.currentTime, 0.12, 0.09, 'triangle');
+    tono(c, 987.77, c.currentTime + 0.08, 0.22, 0.09, 'triangle');
+  }),
+  /** Algo falló: dos notas graves que bajan. */
+  error: siActivo((c) => {
+    tono(c, 311.13, c.currentTime, 0.16, 0.1, 'square');
+    tono(c, 233.08, c.currentTime + 0.14, 0.26, 0.09, 'square');
+  }),
+  /** Se borró algo: un barrido que cae. */
+  borrado: siActivo((c) => barrido(c, 900, 180, c.currentTime, 0.32, 0.1)),
+  /** Turno cancelado: una nota que se apaga. */
+  cancelado: siActivo((c) => {
+    tono(c, 523.25, c.currentTime, 0.12, 0.08, 'sine');
+    tono(c, 392, c.currentTime + 0.1, 0.3, 0.08, 'sine');
+  }),
+  /** Cambio de estado de un turno: un "tic-tac" claro. */
+  estado: siActivo((c) => {
+    tono(c, 880, c.currentTime, 0.07, 0.08, 'triangle');
+    tono(c, 1318.51, c.currentTime + 0.06, 0.12, 0.07, 'triangle');
+  }),
   realizado() {
+    if (!sonidoActivo()) return;
     const c = contexto();
     if (!c) return;
     tono(c, 523.25, c.currentTime, 0.14, 0.12, 'triangle');
     tono(c, 659.25, c.currentTime + 0.09, 0.2, 0.12, 'triangle');
   },
   informado() {
+    if (!sonidoActivo()) return;
     const c = contexto();
     if (!c) return;
     [523.25, 659.25, 783.99].forEach((f, i) => tono(c, f, c.currentTime + i * 0.07, 0.35, 0.1));
   },
 };
+
+/**
+ * Toque suave en cada botón de la intranet y del portal. Los botones que ya tienen
+ * su propio sonido (data-sonido) no suenan dos veces. Se instala una sola vez.
+ */
+export function instalarSonidoDeBotones(): void {
+  document.addEventListener('click', (e) => {
+    const el = (e.target as HTMLElement | null)?.closest('button, a.btn, a.btn-atender, .chip, summary');
+    if (!el || el.hasAttribute('data-sonido') || (el as HTMLButtonElement).disabled) return;
+    if (!/^\/(intranet|portal)/.test(location.pathname)) return;
+    Sonidos.clic();
+  }, { capture: true });
+}

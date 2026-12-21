@@ -53,7 +53,7 @@ export function AccionesEstudio({ estudio, conAviso = false }: { estudio: Estudi
           {ocupado === 'pdf' ? 'Generando...' : '⬇️ Descargar PDF'}
         </button>
         {conAviso && (
-          <button type="button" className="boton-wa" disabled={!!ocupado} onClick={() => void avisar()}>
+          <button type="button" className="boton-wa" data-sonido disabled={!!ocupado} onClick={() => void avisar()}>
             {ocupado === 'avisar' ? 'Preparando...' : '📲 Avisar'}
           </button>
         )}

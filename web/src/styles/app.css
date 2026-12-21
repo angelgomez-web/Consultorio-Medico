@@ -550,3 +550,7 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .caja__falta { margin: 0; flex-basis: 100%; color: #9a3412; }
 .dia__dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin-top: 1rem; }
 .resaltar-pendientes { margin: 0; padding: 0.55rem 0.8rem; border-radius: 10px; background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12; }
+.atender__domicilio { border: 1px solid var(--borde); border-radius: 12px; padding: 0.5rem 0.9rem; margin: 0.25rem 0 0.75rem; }
+.atender__domicilio summary { cursor: pointer; font-weight: 600; padding: 0.2rem 0; }
+.atender__domicilio[open] summary { margin-bottom: 0.5rem; }
+.atender__falta { color: #9a3412; font-weight: 600; font-size: 0.85rem; }

@@ -1,6 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { agregarEvolucion, guardarAtencionTurno } from '../api/datos';
+import { actualizarPaciente, agregarEvolucion, guardarAtencionTurno, obtenerPaciente } from '../api/datos';
+import { UBICACION_INICIAL, type Ubicacion } from '../config/ubicacion';
+import { CamposUbicacion } from './CamposUbicacion';
 import { useUsuario } from '../auth/AuthContext';
 import { ESTADOS_TURNO, ESTADO_TURNO_ESTILO, MEDIOS_PAGO, type EstadoTurno, type MedioPago } from '../config/constants';
 import { mensajeError } from '../lib/errores';
@@ -36,6 +39,14 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
   const [cobrado, setCobrado] = useState(false);
   const [monto, setMonto] = useState('');
   const [medio, setMedio] = useState<MedioPago>('Efectivo');
+  const [ubicacion, setUbicacion] = useState<Ubicacion>(UBICACION_INICIAL);
+  const [ubicacionTocada, setUbicacionTocada] = useState(false);
+  // La ficha, para completar el domicilio si falta (un médico solo ve la de sus pacientes).
+  const { data: ficha } = useQuery({
+    queryKey: ['paciente-atender', turno?.pacienteDni],
+    queryFn: () => obtenerPaciente(turno!.pacienteDni).catch(() => null),
+    enabled: !!turno,
+  });
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
 
@@ -48,7 +59,12 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
     setMonto(String(turno.cobrado ? turno.montoCobrado ?? 0 : turno.arancel || ''));
     setMedio(turno.medioPago ?? 'Efectivo');
     setError('');
+    setUbicacionTocada(false);
   }, [turno]);
+
+  useEffect(() => {
+    if (ficha) setUbicacion({ provincia: ficha.provincia || UBICACION_INICIAL.provincia, ciudad: ficha.ciudad ?? '', barrio: ficha.barrio ?? '' });
+  }, [ficha]);
 
   if (!turno) return null;
   const cancelado = turno.estado === 'CANCELADO';
@@ -72,6 +88,9 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
         notas: notas.trim(),
         cobro: cobrado ? { monto: Math.round(montoNum), medioPago: medio } : null,
       }, usuario.uid);
+      if (ficha && ubicacionTocada) {
+        await actualizarPaciente(turno.pacienteDni, { provincia: ubicacion.provincia, ciudad: ubicacion.ciudad.trim(), barrio: ubicacion.barrio.trim() });
+      }
       if (esMedico && aHistoria && notas.trim()) {
         await agregarEvolucion(turno.pacienteDni, `${turno.motivo || 'Consulta'} — ${notas.trim()}`, usuario.nombre, usuario.uid);
       }
@@ -139,6 +158,16 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
               <input type="checkbox" checked={aHistoria} onChange={(e) => setAHistoria(e.target.checked)} />
               Guardar también como evolución en la historia clínica
             </label>
+          )}
+
+          {ficha && (
+            <details className="atender__domicilio" open={!ficha.ciudad}>
+              <summary>
+                🏠 Domicilio del paciente{' '}
+                {ficha.ciudad ? <span className="texto-suave">({ficha.ciudad}{ficha.barrio ? `, ${ficha.barrio}` : ''})</span> : <span className="atender__falta">falta completar</span>}
+              </summary>
+              <CamposUbicacion obligatorio={false} valor={ubicacion} alCambiar={(u) => { setUbicacion((x) => ({ ...x, ...u })); setUbicacionTocada(true); }} />
+            </details>
           )}
 
           <fieldset className={`atender__cobro${cobrado ? ' atender__cobro--activo' : ''}`}>

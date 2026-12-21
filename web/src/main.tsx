@@ -5,6 +5,9 @@ import { App } from './App';
 import { AuthProvider } from './auth/AuthContext';
 import './styles/sitio.css';
 import './styles/app.css';
+import { instalarSonidoDeBotones } from './lib/sonidos';
+
+instalarSonidoDeBotones();
 
 const queryClient = new QueryClient({
   defaultOptions: {

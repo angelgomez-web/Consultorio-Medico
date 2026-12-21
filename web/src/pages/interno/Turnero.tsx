@@ -13,6 +13,7 @@ import { normalizar } from '../../lib/texto';
 import { linkConfirmacionTurno } from '../../lib/whatsapp';
 import type { Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
+import { Sonidos } from '../../lib/sonidos';
 import { AtenderTurno, EtiquetaCobro } from '../../components/AtenderTurno';
 
 type Periodo = 'hoy' | 'manana' | 'semana' | 'proximos30' | 'mes' | 'pasados30' | 'personalizado';
@@ -133,6 +134,7 @@ export function Turnero() {
     if (estado === 'CANCELADO' && !confirm(`¿Cancelar el turno de ${t.pacienteNombre} (${fechaConDia(t.fecha)} ${t.hora} hs)? El horario queda libre y no se puede deshacer.`)) return;
     try {
       await cambiarEstadoTurno(t.id, estado, usuario.uid);
+      if (estado === 'CANCELADO') Sonidos.cancelado(); else Sonidos.estado();
     } catch (e) {
       setError(mensajeError(e));
     }

@@ -67,8 +67,13 @@ export async function guardarMedico(m: Medico): Promise<void> {
 }
 
 export async function crearMedico(m: Omit<Medico, 'id'>): Promise<string> {
-  const r = await addDoc(collection(db, 'medicos'), { ...m, uid: null, activo: true });
-  return r.id;
+  // El profesional nace con una agenda guardada, así ya se le pueden dar turnos.
+  const ref = doc(collection(db, 'medicos'));
+  const b = writeBatch(db);
+  b.set(ref, { ...m, uid: null, activo: true });
+  b.set(doc(db, 'agendas', ref.id), agendaPorDefecto(ref.id));
+  await b.commit();
+  return ref.id;
 }
 
 // ---------------- Horarios ----------------

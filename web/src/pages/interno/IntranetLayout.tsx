@@ -6,11 +6,13 @@ import { NOMBRE_ROL } from '../../config/constants';
 import { AlertaInformes } from './AlertaInformes';
 import { seccionesPara } from './secciones';
 import { useTema } from './temas';
+import { guardarSonido, Sonidos, sonidoActivo } from '../../lib/sonidos';
 
 export function IntranetLayout() {
   const { usuario, rol, cerrarSesion } = useUsuario();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [lateralAbierto, setLateralAbierto] = useState(false);
+  const [sonido, setSonido] = useState(sonidoActivo);
   const { tema } = useTema();
   const navigate = useNavigate();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -35,6 +37,11 @@ export function IntranetLayout() {
             <div className="logo-text"><strong>CEMECARD</strong><span>Sistema interno de gestión</span></div>
           </Link>
           <div className="fila-botones">
+            <button type="button" className="btn btn-outline boton-sonido" data-sonido aria-pressed={sonido}
+              title={sonido ? 'Sonidos activados: tocá para silenciar' : 'Sonidos apagados: tocá para activar'}
+              onClick={() => { const v = !sonido; guardarSonido(v); setSonido(v); if (v) Sonidos.exito(); }}>
+              {sonido ? '🔊' : '🔇'}<span className="sr-only">{sonido ? ' Sonidos activados' : ' Sonidos apagados'}</span>
+            </button>
             <Link to="/" className="btn btn-outline">← Sitio público</Link>
             <div className="menu-usuario" ref={menuRef}>
               <button type="button" className="menu-usuario__boton" onClick={() => setMenuAbierto(!menuAbierto)} aria-expanded={menuAbierto} aria-haspopup="menu">

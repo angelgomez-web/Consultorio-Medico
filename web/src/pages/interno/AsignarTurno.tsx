@@ -11,7 +11,6 @@ import { mensajeError } from '../../lib/errores';
 import { fechaConDia, hoyLocal } from '../../lib/fechas';
 import { soloDigitos } from '../../lib/texto';
 import type { Paciente } from '../../types';
-import { CamposUbicacion } from '../../components/CamposUbicacion';
 import { UBICACION_INICIAL } from '../../config/ubicacion';
 
 const INICIAL = {
@@ -80,7 +79,7 @@ export function AsignarTurno({ dniInicial = '' }: { dniInicial?: string }) {
         modalidadPago: f.modalidad,
         obraSocial: f.obraSocial,
         pacienteDni: soloDigitos(f.dni),
-        pacienteNuevo: paciente ? undefined : { nombre: f.nombre, telefono: f.telefono, email: f.email, provincia: f.provincia, ciudad: f.ciudad, barrio: f.barrio },
+        pacienteNuevo: paciente ? undefined : { nombre: f.nombre, telefono: f.telefono, email: f.email },
       });
       void qc.invalidateQueries({ queryKey: ['horarios'] });
       setMensaje({ tipo: 'ok', texto: `✅ Turno asignado a ${f.nombre}: ${fechaConDia(f.fecha)} a las ${f.hora} hs.` });
@@ -123,9 +122,6 @@ export function AsignarTurno({ dniInicial = '' }: { dniInicial?: string }) {
                 <Campo etiqueta="WhatsApp" obligatorio><input type="tel" value={f.telefono} onChange={(e) => set('telefono', e.target.value)} placeholder="3704556677" required /></Campo>
                 <Campo etiqueta="Correo"><input type="email" value={f.email} onChange={(e) => set('email', e.target.value)} /></Campo>
               </div>
-            )}
-            {paciente === null && (
-              <CamposUbicacion valor={f} alCambiar={(u) => setF((x) => ({ ...x, ...u }))} />
             )}
           </fieldset>
 

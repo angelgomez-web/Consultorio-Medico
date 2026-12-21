@@ -554,3 +554,5 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .atender__domicilio summary { cursor: pointer; font-weight: 600; padding: 0.2rem 0; }
 .atender__domicilio[open] summary { margin-bottom: 0.5rem; }
 .atender__falta { color: #9a3412; font-weight: 600; font-size: 0.85rem; }
+.btn-atender--hecho { background: #f0fdf4; border-color: #86efac; color: #14532d; }
+.btn-atender--hecho:hover { background: #dcfce7; }

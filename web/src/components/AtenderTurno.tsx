@@ -13,6 +13,23 @@ import { pesos } from '../lib/texto';
 import type { Turno } from '../types';
 import { Aviso, Campo, EstudioBadge, Modal } from './ui';
 
+/**
+ * Botón para abrir el turno. Una vez atendido o cobrado ya no invita a "Atender":
+ * queda como "Atendido · ver" para consultar lo registrado.
+ */
+export function BotonAtender({ turno, esHoy, alAbrir }: { turno: Turno; esHoy: boolean; alAbrir: () => void }) {
+  if (turno.estado === 'CANCELADO') return null;
+  const cerrado = turno.estado === 'ATENDIDO' || !!turno.cobrado;
+  if (cerrado) {
+    return <button type="button" className="btn-atender btn-atender--hecho" onClick={alAbrir}>✅ Atendido · ver</button>;
+  }
+  return (
+    <button type="button" className={`btn-atender${esHoy ? ' btn-atender--hoy' : ''}`} onClick={alAbrir}>
+      {esHoy ? '🩺 Atender' : '✏️ Abrir'}
+    </button>
+  );
+}
+
 /** Etiqueta corta del cobro para tablas e historial. */
 export function EtiquetaCobro({ turno }: { turno: Turno }) {
   if (!turno.cobrado) return null;
@@ -106,7 +123,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
   }
 
   return (
-    <Modal titulo="Atender turno" abierto={!!turno} alCerrar={alCerrar} ancho={640}>
+    <Modal titulo={turno.estado === 'ATENDIDO' || turno.cobrado ? 'Turno atendido' : 'Atender turno'} abierto={!!turno} alCerrar={alCerrar} ancho={640}>
       <div className="atender__cabecera">
         <div>
           <strong className="atender__paciente">{turno.pacienteNombre}</strong>

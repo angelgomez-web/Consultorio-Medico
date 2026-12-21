@@ -14,7 +14,7 @@ import { imprimirDocumento } from '../../lib/imprimir';
 import { linkWhatsApp } from '../../lib/whatsapp';
 import type { Paciente, Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
-import { AtenderTurno, EtiquetaCobro } from '../../components/AtenderTurno';
+import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
 import { SeguimientoEstudios } from './SeguimientoEstudios';
 
 export function PacienteDetalle() {
@@ -203,11 +203,7 @@ function HistorialTurnos({ dni }: { dni: string }) {
                   <td>{t.modalidadPago === 'Particular' ? 'Particular' : t.obraSocialNombre}</td>
                   <td><EstadoTurnoBadge estado={t.estado} /></td>
                   <td>
-                    {t.estado !== 'CANCELADO' && (
-                      <button type="button" className={`btn-atender${t.fecha === hoy ? ' btn-atender--hoy' : ''}`} onClick={() => setAbierto(t)}>
-                        {t.fecha === hoy ? '🩺 Atender' : 'Ver / editar'}
-                      </button>
-                    )}
+                    <BotonAtender turno={t} esHoy={t.fecha === hoy} alAbrir={() => setAbierto(t)} />
                     <EtiquetaCobro turno={t} />
                     {t.notas && <div className="texto-suave notas-turno" title={t.notas}>📝 {t.notas}</div>}
                   </td>

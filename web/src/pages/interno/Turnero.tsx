@@ -14,7 +14,7 @@ import { linkConfirmacionTurno } from '../../lib/whatsapp';
 import type { Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
 import { Sonidos } from '../../lib/sonidos';
-import { AtenderTurno, EtiquetaCobro } from '../../components/AtenderTurno';
+import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
 
 type Periodo = 'hoy' | 'manana' | 'semana' | 'proximos30' | 'mes' | 'pasados30' | 'personalizado';
 
@@ -292,11 +292,7 @@ export function Turnero() {
                         >
                           {ESTADOS_TURNO.map((e) => <option key={e} value={e}>{ESTADO_TURNO_ESTILO[e].label}</option>)}
                         </select>
-                        {t.estado !== 'CANCELADO' && (
-                          <button type="button" className={`btn-atender${esHoy ? ' btn-atender--hoy' : ''}`} onClick={() => setAtendiendo(t)}>
-                            {esHoy ? '🩺 Atender' : '✏️ Abrir'}
-                          </button>
-                        )}
+                        <BotonAtender turno={t} esHoy={esHoy} alAbrir={() => setAtendiendo(t)} />
                         <EtiquetaCobro turno={t} />
                       </td>
                     </tr>

@@ -500,3 +500,16 @@ fieldset:disabled .chip { cursor: default; }
 .tarjeta-profesional__mat { margin: 0.25rem 0 0; font-size: 0.85rem; color: #718096; }
 .tarjeta-profesional .link-boton { margin-top: 0.75rem; }
 
+
+/* ---------- Menú público: que entre en una sola fila en pantallas medianas ---------- */
+.nav-action-blocks { flex-shrink: 0; }
+@media (min-width: 851px) and (max-width: 1460px) {
+  .nav-link { padding-left: 0.55rem; padding-right: 0.55rem; letter-spacing: 0.2px; }
+  .nav-action-blocks .btn-nav-pill { padding-left: 0.8rem; padding-right: 0.8rem; }
+}
+.btn-nav-foto { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: 0.4rem; }
+
+/* ---------- Acciones de un estudio ---------- */
+button.boton-wa { cursor: pointer; font-family: inherit; }
+button.boton-wa:disabled { opacity: 0.6; cursor: wait; }
+.acciones-estudio__aviso { margin: 0.35rem 0 0; font-size: 0.8rem; max-width: 34rem; }

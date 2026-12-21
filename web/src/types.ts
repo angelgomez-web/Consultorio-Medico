@@ -108,8 +108,15 @@ export interface Estudio {
   fecha: string;
   estado: EstadoEstudio;
   informe: string;
-  archivoPath?: string;
+  /** ¿Por qué se hace el estudio? (opcional) */
+  motivo?: string;
+  /** Médico que lo solicitó (opcional) */
+  solicitante?: string;
   archivoNombre?: string;
+  archivoTipo?: string;
+  archivoTamano?: number;
+  archivoPartes?: number;
+  archivoVersion?: number;
   profesional: string;
   creadoPorUid: string;
   realizadoEn?: Timestamp | null;

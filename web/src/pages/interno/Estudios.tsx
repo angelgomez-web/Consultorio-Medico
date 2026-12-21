@@ -11,7 +11,7 @@ import { ESTADOS_ESTUDIO, ESTADO_ESTUDIO_ESTILO, TIPOS_ESTUDIO, type EstadoEstud
 import { mensajeError } from '../../lib/errores';
 import { fechaConDia } from '../../lib/fechas';
 import { normalizar } from '../../lib/texto';
-import { linkAvisoEstudio } from '../../lib/whatsapp';
+import { Sonidos } from '../../lib/sonidos';
 import type { Estudio, Paciente } from '../../types';
 import { CargarInforme, NuevoEstudio } from './SeguimientoEstudios';
 
@@ -39,7 +39,7 @@ export function Estudios() {
     return (estudios ?? []).filter((e) =>
       (!estado || e.estado === estado) &&
       (!tipo || e.tipo === tipo) &&
-      (!q || normalizar(`${e.pacienteNombre} ${e.pacienteId} ${e.titulo}`).includes(q)),
+      (!q || normalizar(`${e.pacienteNombre} ${e.pacienteId} ${e.tipo} ${e.motivo ?? ''}`).includes(q)),
     );
   }, [estudios, estado, tipo, busqueda]);
   const POR_PAGINA = 20;
@@ -93,13 +93,13 @@ export function Estudios() {
         {isLoading ? <Cargando /> : filtrados.length === 0 ? <Vacio>No hay estudios con estos filtros.</Vacio> : (
           <ul className="lista-estudios">
             {filtrados.slice((pag - 1) * POR_PAGINA, pag * POR_PAGINA).map((e) => {
-              const wa = e.estado === 'INFORMADO' ? linkAvisoEstudio(e) : '';
               return (
                 <li key={e.id} className="tarjeta-item" style={{ borderLeftColor: ESTADO_ESTUDIO_ESTILO[e.estado].color }}>
                   <div>
-                    <strong>{e.titulo}</strong> <span className="texto-suave">({e.tipo})</span> <EstadoEstudioBadge estado={e.estado} />
+                    <strong>{e.tipo}</strong>{e.archivoNombre ? ' 📎' : ''} <EstadoEstudioBadge estado={e.estado} />
+                    {e.motivo && <div className="texto-suave">Motivo: {e.motivo}</div>}
                     <div className="texto-suave">
-                      <Link to={`/intranet/pacientes/${e.pacienteId}`}>{e.pacienteNombre}</Link> · {fechaConDia(e.fecha)} · {e.profesional}
+                      <Link to={`/intranet/pacientes/${e.pacienteId}`}>{e.pacienteNombre}</Link> · {fechaConDia(e.fecha)} · {e.profesional}{e.solicitante ? ` · Solicitó: ${e.solicitante}` : ''}
                     </div>
                   </div>
                   <div className="fila-botones">
@@ -108,9 +108,8 @@ export function Estudios() {
                         try { await avanzarEstudio(e.id, 'REALIZADO'); await refrescar(); } catch (err) { setError(mensajeError(err)); }
                       }}>Marcar realizado</button>
                     )}
-                    {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" onClick={() => setInformando(e)}>Cargar informe</button>}
-                    {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} />}
-                    {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="boton-wa">📲 Avisar</a>}
+                    {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
+                    {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
                   </div>
                 </li>
               );

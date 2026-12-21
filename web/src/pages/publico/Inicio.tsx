@@ -170,7 +170,7 @@ export function Inicio() {
   const { data: medicos = [] } = useMedicos();
   const otrosProfesionales = medicos.filter((m) => m.mostrarEnWeb && m.id !== DRA_SOSA.medicoId);
 
-  const textoBotonPortal = s.usuario ? `👤 ${s.usuario.nombre.split(' ')[0]}` : 'Mi Portal';
+  const textoBotonPortal = s.usuario ? `${s.usuario.fotoPerfil ? '' : '👤 '}${s.usuario.nombre.split(' ')[0]}` : 'Mi Portal';
   const programasVisibles = [0, 1, 2].map((i) => PROGRAMAS[(progOffset + i) % PROGRAMAS.length]);
 
   return (
@@ -202,7 +202,10 @@ export function Inicio() {
           </div>
           <div className="nav-action-blocks">
             <button type="button" className="btn-nav-pill btn-nav-urgencia" onClick={() => setAlarmaAbierto(true)}>Señales de alarma</button>
-            <button type="button" className="btn-nav-pill btn-nav-outline" onClick={irAlPortal}>{textoBotonPortal}</button>
+            <button type="button" className="btn-nav-pill btn-nav-outline" onClick={irAlPortal}>
+              {s.usuario?.fotoPerfil && <img src={s.usuario.fotoPerfil} alt="" className="btn-nav-foto" />}
+              {textoBotonPortal}
+            </button>
             <button type="button" className="btn-nav-pill btn-nav-solid" onClick={sacarTurno}>Turnos</button>
           </div>
         </div>

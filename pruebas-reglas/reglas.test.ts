@@ -513,3 +513,31 @@ describe('colecciones cerradas', () => {
     await assertFails(getDocs(collection(admin().firestore(), 'mail')));
   });
 });
+
+describe('archivos de estudios (guardados en Firestore)', () => {
+  const parte = { datos: 'JVBERi0xLjQK' };
+  it('lo sube quien atiende al paciente o recepción; no otro médico ni el paciente', async () => {
+    await assertSucceeds(setDoc(doc(medico().firestore(), 'estudios/s1/partes/1700000000000_0'), parte));
+    await assertSucceeds(setDoc(doc(recepcion().firestore(), 'estudios/s1/partes/1700000000001_0'), parte));
+    await assertFails(setDoc(doc(otroMedico().firestore(), 'estudios/s1/partes/1700000000002_0'), parte));
+    await assertFails(setDoc(doc(paciente().firestore(), 'estudios/s1/partes/1700000000003_0'), parte));
+  });
+  it('lo ven el paciente y su médico; no otro paciente, otro médico ni anónimos', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'estudios/s1/partes/1_0'), parte);
+    });
+    await assertSucceeds(getDoc(doc(paciente().firestore(), 'estudios/s1/partes/1_0')));
+    await assertSucceeds(getDoc(doc(medico().firestore(), 'estudios/s1/partes/1_0')));
+    await assertFails(getDoc(doc(otroPaciente().firestore(), 'estudios/s1/partes/1_0')));
+    await assertFails(getDoc(doc(otroMedico().firestore(), 'estudios/s1/partes/1_0')));
+    await assertFails(getDoc(doc(anonimo().firestore(), 'estudios/s1/partes/1_0')));
+  });
+  it('no se pisa ni se agregan campos raros', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'estudios/s1/partes/1_0'), parte);
+    });
+    await assertFails(setDoc(doc(medico().firestore(), 'estudios/s1/partes/1_0'), { datos: 'otro' }));
+    await assertFails(setDoc(doc(medico().firestore(), 'estudios/s1/partes/2_0'), { datos: 'x', virus: true }));
+    await assertFails(setDoc(doc(medico().firestore(), 'estudios/s1/partes/cualquiera'), parte));
+  });
+});

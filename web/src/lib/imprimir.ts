@@ -49,13 +49,15 @@ export function imprimirDocumento(d: DocumentoClinico): void {
 }
 
 export function imprimirEstudio(est: Estudio, urlArchivo?: string): void {
-  const img = urlArchivo && est.archivoNombre && /\.(png|jpe?g|webp|gif)$/i.test(est.archivoNombre) ? urlArchivo : '';
-  abrirParaImprimir(est.titulo, `<div class="marco">
+  const img = urlArchivo && est.archivoTipo?.startsWith('image/') ? urlArchivo : '';
+  abrirParaImprimir(`Informe ${est.tipo}`, `<div class="marco">
     ${encabezado}
-    <h3>${e(est.titulo)} (${e(est.tipo)})</h3>
+    <h3>Informe: ${e(est.tipo)}</h3>
+    ${est.motivo ? `<p><strong>Motivo:</strong> ${e(est.motivo)}</p>` : ''}
+    ${est.solicitante ? `<p><strong>Solicitado por:</strong> ${e(est.solicitante)}</p>` : ''}
     <p><strong>Paciente:</strong> ${e(est.pacienteNombre)} | <strong>DNI:</strong> ${e(est.pacienteId)}</p>
     <p><strong>Fecha:</strong> ${e(fechaConDia(est.fecha))} | <strong>Profesional:</strong> ${e(est.profesional)}</p>
-    <div class="texto">${e(est.informe || 'Informe pendiente.')}</div>
+    ${est.informe || !img ? `<div class="texto">${e(est.informe || 'Informe pendiente.')}</div>` : ''}
     ${img ? `<img src="${e(img)}" style="max-width:100%;margin-top:1rem;" alt="Estudio"/>` : ''}
   </div>`);
 }

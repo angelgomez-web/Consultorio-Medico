@@ -6,6 +6,7 @@ import {
 import type { EstadoEstudio, EstadoTurno, TipoDocumento } from '../config/constants';
 import { auth, db } from '../lib/firebase';
 import { idOcupacion } from '../logic/agenda';
+import type { DatosArchivo } from '../lib/archivoEstudio';
 import { hoyLocal } from '../lib/fechas';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
 import type {
@@ -324,17 +325,19 @@ export async function crearEstudio(params: {
   paciente: Paciente;
   tipo: string;
   titulo: string;
+  motivo?: string;
+  solicitante?: string;
   fecha: string;
   estado: EstadoEstudio;
   informe: string;
   profesional: string;
   creadoPorUid: string;
-}): Promise<void> {
+}): Promise<string> {
   const { paciente } = params;
   // Copia de quiénes atienden al paciente, leída en el momento (las reglas exigen que coincida)
   const ficha = await getDoc(doc(db, 'pacientes', paciente.dni));
   const medicosIds = (ficha.data()?.medicosIds as string[] | undefined) ?? [];
-  await addDoc(collection(db, 'estudios'), {
+  const r = await addDoc(collection(db, 'estudios'), {
     pacienteId: paciente.dni,
     pacienteUid: paciente.uid ?? null,
     pacienteNombre: paciente.nombre,
@@ -343,6 +346,8 @@ export async function crearEstudio(params: {
     medicosIds,
     tipo: params.tipo,
     titulo: params.titulo,
+    motivo: params.motivo?.trim() ?? '',
+    solicitante: params.solicitante?.trim() ?? '',
     fecha: params.fecha,
     estado: params.estado,
     informe: params.informe,
@@ -352,12 +357,15 @@ export async function crearEstudio(params: {
     informadoEn: params.estado === 'INFORMADO' ? serverTimestamp() : null,
     creadoEn: serverTimestamp(),
   });
+  return r.id;
 }
 
-export async function avanzarEstudio(id: string, estado: EstadoEstudio, informe?: string): Promise<void> {
+/** Avanza el estado de un estudio. Opcional: el informe escrito y/o los datos del archivo subido. */
+export async function avanzarEstudio(id: string, estado: EstadoEstudio, informe?: string, archivo?: DatosArchivo | null): Promise<void> {
   await updateDoc(doc(db, 'estudios', id), {
     estado,
     ...(informe !== undefined ? { informe } : {}),
+    ...(archivo ?? {}),
     ...(estado === 'REALIZADO' ? { realizadoEn: serverTimestamp() } : {}),
     ...(estado === 'INFORMADO' ? { informadoEn: serverTimestamp() } : {}),
   });

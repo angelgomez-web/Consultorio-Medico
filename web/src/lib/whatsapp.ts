@@ -1,5 +1,5 @@
 import { CLINICA } from '../config/constants';
-import type { Estudio, Turno } from '../types';
+import type { Turno } from '../types';
 import { fechaConDia } from './fechas';
 
 function numeroArgentino(telefono: string): string {
@@ -24,15 +24,4 @@ export function linkConfirmacionTurno(t: Turno): string {
     `Cobertura: ${t.obraSocialNombre}\n` +
     `Dirección: ${CLINICA.direccion}.`;
   return linkWhatsApp(t.pacienteTelefono, mensaje);
-}
-
-export function linkAvisoEstudio(e: Estudio): string {
-  const mensaje =
-    `🔬 *RESULTADO DE ESTUDIO MÉDICO*\n` +
-    `Paciente: *${e.pacienteNombre}*\n` +
-    `Estudio: *${e.titulo}* (${e.tipo})\n` +
-    `Fecha: *${fechaConDia(e.fecha)}*\n` +
-    `Ya podés verlo y descargarlo desde tu Portal de Paciente.\n` +
-    `${CLINICA.nombre} — ${CLINICA.direccion}.`;
-  return linkWhatsApp(e.pacienteTelefono ?? '', mensaje);
 }

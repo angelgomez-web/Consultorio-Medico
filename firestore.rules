@@ -365,24 +365,29 @@ service cloud.firestore {
 
     // ---------- Estudios ----------
     // medicosIds es una copia de la del paciente: permite al médico listar "mis estudios" de un vistazo.
+    function puedeVerEstudio(e) {
+      return gestiona()
+        || (esMedico() && miMedicoId() in e.get('medicosIds', []))
+        || atiendeA(e.pacienteId)
+        || (esPaciente() && e.pacienteId == miPacienteId());
+    }
+
     match /estudios/{estudioId} {
-      allow read: if gestiona()
-        || (esMedico() && miMedicoId() in resource.data.get('medicosIds', []))
-        || atiendeA(resource.data.pacienteId)
-        || (esPaciente() && resource.data.pacienteId == miPacienteId());
+      allow read: if puedeVerEstudio(resource.data);
 
       allow create: if (gestiona() || atiendeA(request.resource.data.pacienteId))
         && request.resource.data.estado in ['INDICADO', 'REALIZADO', 'INFORMADO']
         && request.resource.data.pacienteUid == uidDePaciente(request.resource.data.pacienteId)
         && request.resource.data.get('medicosIds', []) == medicosDePaciente(request.resource.data.pacienteId)
         && request.resource.data.creadoPorUid == miUid()
-        && textoCorto('titulo', 200) && textoCorto('informe', 20000);
+        && textoCorto('titulo', 200) && textoCorto('informe', 20000)
+        && textoCorto('motivo', 300) && textoCorto('solicitante', 120);
 
       // Avance de estado e informe. El paciente al que pertenece no se puede cambiar.
       allow update: if (gestiona() || atiendeA(resource.data.pacienteId))
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pacienteId', 'pacienteUid', 'creadoPorUid', 'creadoEn', 'medicosIds'])
         && request.resource.data.estado in ['INDICADO', 'REALIZADO', 'INFORMADO']
-        && textoCorto('informe', 20000);
+        && textoCorto('informe', 20000) && textoCorto('archivoNombre', 200);
 
       // Administración vuelve a copiar la lista de médicos del paciente (botón "Recalcular").
       allow update: if esAdmin()
@@ -390,6 +395,19 @@ service cloud.firestore {
         && request.resource.data.medicosIds == medicosDePaciente(resource.data.pacienteId);
 
       allow delete: if esAdmin();
+
+      // Archivo del informe (PDF o imagen), guardado en pedazos de hasta ~900 KB (no hay Storage en el plan gratis).
+      // Lo ven y lo suben los mismos que pueden ver y editar el estudio. No se modifica: una versión nueva usa otros ids.
+      match /partes/{parteId} {
+        allow read: if puedeVerEstudio(get(/databases/$(database)/documents/estudios/$(estudioId)).data);
+        allow create: if (gestiona() || atiendeA(get(/databases/$(database)/documents/estudios/$(estudioId)).data.pacienteId))
+          && parteId.matches('^[0-9]{1,15}_[0-9]{1,2}$')
+          && request.resource.data.keys().hasOnly(['datos'])
+          && request.resource.data.datos is string
+          && request.resource.data.datos.size() <= 950000;
+        allow update: if false;
+        allow delete: if esAdmin();
+      }
     }
 
     // ---------- Documentos clínicos: recetas, certificados, informes ----------

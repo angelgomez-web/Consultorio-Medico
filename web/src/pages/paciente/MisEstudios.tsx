@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { documentosDelPacienteLogueado, estudiosDelPacienteLogueado } from '../../api/datos';
 import { useUsuario } from '../../auth/AuthContext';
 import { AccionesEstudio } from '../../components/AccionesEstudio';
-import { Cargando, EstadoEstudioBadge, Insignia, Vacio } from '../../components/ui';
+import { Cargando, EstadoEstudioBadge, Vacio } from '../../components/ui';
 import { TIPOS_DOCUMENTO } from '../../config/constants';
 import { fechaConDia } from '../../lib/fechas';
 import { imprimirDocumento } from '../../lib/imprimir';
@@ -20,7 +20,7 @@ export function MisEstudios() {
       {!estudios?.length ? <Vacio>Todavía no hay estudios cargados.</Vacio> : estudios.map((e) => (
         <div key={e.id} className="tarjeta-item" style={{ borderLeftColor: '#0284c7' }}>
           <div>
-            <strong>{e.titulo}</strong> <Insignia color="#0369a1" bg="#e0f2fe">{e.tipo}</Insignia> <EstadoEstudioBadge estado={e.estado} />
+            <strong>{e.tipo}</strong> <EstadoEstudioBadge estado={e.estado} />
             <div className="texto-suave">📅 {fechaConDia(e.fecha)} · 👨‍⚕️ {e.profesional}</div>
           </div>
           {e.estado === 'INFORMADO' ? <AccionesEstudio estudio={e} /> : <span className="texto-suave">El informe todavía no está listo.</span>}

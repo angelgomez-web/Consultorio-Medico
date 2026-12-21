@@ -513,3 +513,40 @@ fieldset:disabled .chip { cursor: default; }
 button.boton-wa { cursor: pointer; font-family: inherit; }
 button.boton-wa:disabled { opacity: 0.6; cursor: wait; }
 .acciones-estudio__aviso { margin: 0.35rem 0 0; font-size: 0.8rem; max-width: 34rem; }
+
+/* ---------- Atender turno / cobro ---------- */
+.btn-atender { display: inline-block; margin-top: 0.35rem; padding: 0.3rem 0.7rem; border-radius: 999px; border: 1px solid var(--borde); background: #fff; color: #1e293b; font-weight: 600; font-size: 0.82rem; cursor: pointer; white-space: nowrap; }
+.btn-atender:hover { background: #f1f5f9; }
+.btn-atender--hoy { background: #0f766e; border-color: #0f766e; color: #fff; }
+.btn-atender--hoy:hover { background: #115e59; }
+td .btn-atender { margin-left: 0; }
+td .select-estado + .btn-atender { margin-left: 0.35rem; }
+.etiqueta-cobro { display: inline-block; margin-top: 0.3rem; margin-left: 0.3rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: #dcfce7; color: #14532d; font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
+.notas-turno { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; margin-top: 0.25rem; }
+.fila-hoy { background: #f0fdfa; }
+.atender__cabecera { display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.atender__paciente { font-size: 1.1rem; }
+.atender__etiquetas { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+.atender__estados { border: 0; padding: 0; margin: 0 0 0.75rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.atender__estados legend { font-weight: 600; margin-bottom: 0.35rem; font-size: 0.9rem; }
+.atender__estado { padding: 0.45rem 0.8rem; border-radius: 999px; border: 1.5px solid var(--borde); background: #fff; color: #334155; font-weight: 600; cursor: pointer; min-height: 40px; }
+.atender__estado[aria-pressed='true'] { box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.15); }
+.atender__check { display: flex; align-items: center; gap: 0.5rem; margin: 0.25rem 0 0.75rem; cursor: pointer; flex-wrap: wrap; }
+.atender__check input { width: 18px; height: 18px; }
+.atender__cobro { border: 1.5px dashed var(--borde); border-radius: 12px; padding: 0.6rem 0.9rem; margin: 0.25rem 0 0.75rem; }
+.atender__cobro--activo { border-style: solid; border-color: #86efac; background: #f0fdf4; }
+.atender__cobro legend { font-weight: 700; padding: 0 0.3rem; }
+@media (max-width: 560px) {
+  .atender__etiquetas { align-items: flex-start; }
+  .atender__estado { flex: 1 1 calc(50% - 0.4rem); }
+}
+
+/* ---------- Caja y pendientes en estadísticas ---------- */
+.caja { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.5rem; margin-top: 1rem; padding: 0.9rem 1.1rem; border-radius: 14px; background: #f0fdf4; border: 1px solid #bbf7d0; }
+.caja__total { display: flex; flex-direction: column; }
+.caja__titulo { font-weight: 600; color: #14532d; }
+.caja__monto { font-size: 1.9rem; font-weight: 800; color: #14532d; line-height: 1.1; }
+.caja__medios { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
+.caja__falta { margin: 0; flex-basis: 100%; color: #9a3412; }
+.dia__dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; margin-top: 1rem; }
+.resaltar-pendientes { margin: 0; padding: 0.55rem 0.8rem; border-radius: 10px; background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12; }

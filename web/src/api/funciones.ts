@@ -17,7 +17,7 @@ import { auth, configFirebase, db, usarEmuladores } from '../lib/firebase';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
 import { agendaPorDefecto, evaluarDisponibilidad, idOcupacion, type Agenda } from '../logic/agenda';
 import { ESTADOS_ABIERTOS, MODALIDADES, ROLES_PERSONAL, TIPOS_ESTUDIO, type EstadoTurno, type Modalidad } from '../logic/dominio';
-import { calcularEstadisticas, periodoAnterior, type TurnoParaEstadistica } from '../logic/estadisticas';
+import { calcularEstadisticas, periodoAnterior, type ResultadoEstadisticas as ResultadoCalculo, type TurnoParaEstadistica } from '../logic/estadisticas';
 import { ahoraLocal, diasEntre, esFechaValida, esHoraValida, sumarDias } from '../logic/fechas';
 import { calcularGeografia, type UbicacionPaciente } from '../logic/ubicacion';
 import type { Disponibilidad, Usuario } from '../types';
@@ -57,27 +57,7 @@ export interface DatosUsuarioPersonal {
   medico?: { medicoId?: string; especialidad?: string; matricula?: string; consultorio?: string; valorConsulta?: number };
 }
 
-export interface Resumen {
-  total: number;
-  agendados: number;
-  atendidos: number;
-  ausentes: number;
-  cancelados: number;
-  sinCerrar: number;
-  tasaAusentismo: number | null;
-  tasaCancelacion: number | null;
-  cobradoParticular: number;
-  pacientesUnicos: number;
-}
-
-/** Cómo terminaron los turnos de un grupo. agendados = atendidos + ausentes + pendientes. */
-export interface Desglose {
-  agendados: number;
-  atendidos: number;
-  ausentes: number;
-  pendientes: number;
-  cancelados: number;
-}
+export type { Desglose, Resumen } from '../logic/estadisticas';
 
 /** ¿De dónde son los pacientes del período? (pacientes distintos, no turnos) */
 export interface Geografia {
@@ -89,24 +69,11 @@ export interface Geografia {
   capitalSinBarrio: number;
 }
 
-export interface ResultadoEstadisticas {
-  desde: string;
-  hasta: string;
-  resumen: Resumen;
-  anterior: Resumen & { desde: string; hasta: string };
-  granularidad: 'dia' | 'mes';
-  evolucion: ({ periodo: string } & Desglose)[];
-  ocupacion: { medicoId: string; nombre: string; ofrecidos: number; agendados: number; porcentaje: number | null }[];
-  porEstudio: ({ nombre: string } & Desglose)[];
-  estudiosPorPeriodo: { nombre: string; valores: number[]; total: number }[];
-  porCobertura: { nombre: string; atendidos: number }[];
-  porDiaSemana: { dia: string; cantidad: number }[];
-  porHora: { hora: string; cantidad: number }[];
-  porOrigen: { origen: string; cantidad: number }[];
+export type ResultadoEstadisticas = ResultadoCalculo & {
   geografia: Geografia;
   estudiosPendientes: number;
   alcance: 'medico' | 'clinica';
-}
+};
 
 
 // ---------------- Utilidades ----------------

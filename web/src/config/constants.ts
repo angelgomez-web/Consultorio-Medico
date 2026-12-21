@@ -36,6 +36,10 @@ export const ESTADO_TURNO_ESTILO: Record<EstadoTurno, { label: string; color: st
   CANCELADO: { label: 'Cancelado', color: '#b91c1c', bg: '#fee2e2', border: '#ef4444' },
 };
 
+/** Medios de pago aceptados al cobrar un turno (los mismos que validan las reglas). */
+export const MEDIOS_PAGO = ['Efectivo', 'Transferencia', 'Débito', 'Crédito', 'Mercado Pago', 'Otro'] as const;
+export type MedioPago = (typeof MEDIOS_PAGO)[number];
+
 export const TIPOS_ESTUDIO = [
   { nombre: 'Consulta', color: '#0284c7', bg: '#e0f2fe' },
   { nombre: 'Riesgo Quirúrgico', color: '#dc2626', bg: '#fee2e2' },

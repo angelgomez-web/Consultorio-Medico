@@ -14,6 +14,10 @@ export interface TurnoParaEstadistica {
   arancel: number;
   creadoPorRol: string;
   pacienteId: string;
+  cobrado?: boolean;
+  montoCobrado?: number;
+  medioPago?: string;
+  medicoNombre?: string;
 }
 
 /**
@@ -25,7 +29,8 @@ export interface TurnoParaEstadistica {
  *   o sea que nadie registró si el paciente vino o no.
  * - tasaAusentismo: ausentes / (atendidos + ausentes). Solo cuenta turnos cerrados.
  * - tasaCancelacion: cancelados / todos los turnos reservados en el período.
- * - cobradoParticular: suma del arancel de los turnos particulares ATENDIDOS.
+ * - cobradoParticular: lo que se registró como cobrado en los turnos (botón Atender → Cobrado).
+ * - aCobrar: turnos particulares atendidos que todavía no se marcaron como cobrados (valor del arancel).
  */
 export interface Resumen {
   total: number;
@@ -37,6 +42,9 @@ export interface Resumen {
   tasaAusentismo: number | null;
   tasaCancelacion: number | null;
   cobradoParticular: number;
+  cobros: number;
+  aCobrar: number;
+  sinCobrar: number;
   pacientesUnicos: number;
 }
 
@@ -53,7 +61,14 @@ export interface ResultadoEstadisticas {
   porEstudio: ({ nombre: string } & Desglose)[];
   /** Turnos reservados (sin cancelados) de cada estudio en cada período de `evolucion`, en el mismo orden. */
   estudiosPorPeriodo: { nombre: string; valores: number[]; total: number }[];
-  porCobertura: { nombre: string; atendidos: number }[];
+  /** Por obra social (o Particular), con el desglose: los pendientes son los que faltan atender. */
+  porCobertura: ({ nombre: string } & Desglose)[];
+  porProfesional: ({ medicoId: string; nombre: string; recaudado: number } & Desglose)[];
+  caja: {
+    porMedio: { medio: string; monto: number; cantidad: number }[];
+    /** Lo cobrado en cada período de `evolucion`, en el mismo orden. */
+    porPeriodo: number[];
+  };
   porDiaSemana: { dia: string; cantidad: number }[];
   porHora: { hora: string; cantidad: number }[];
   porOrigen: { origen: string; cantidad: number }[];
@@ -82,6 +97,23 @@ function sumarAlDesglose(d: Desglose, estado: EstadoTurno): void {
   else d.pendientes++;
 }
 
+/** Particular, o el nombre de la obra social. */
+export function nombreCobertura(t: { modalidadPago: string; obraSocialNombre: string }): string {
+  return t.modalidadPago === 'Particular' ? 'Particular' : t.obraSocialNombre || 'Sin especificar';
+}
+
+/** Agrupa los turnos por una clave y cuenta cómo terminaron los de cada grupo. */
+export function desglosarPor<T extends { estado: EstadoTurno }>(turnos: T[], claveDe: (t: T) => string): ({ nombre: string } & Desglose)[] {
+  const m = new Map<string, Desglose>();
+  for (const t of turnos) {
+    const k = claveDe(t);
+    let d = m.get(k);
+    if (!d) { d = desgloseVacio(); m.set(k, d); }
+    sumarAlDesglose(d, t.estado);
+  }
+  return [...m].map(([nombre, d]) => ({ nombre, ...d }));
+}
+
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
 function porcentaje(parte: number, total: number): number | null {
@@ -89,13 +121,20 @@ function porcentaje(parte: number, total: number): number | null {
 }
 
 export function calcularResumen(turnos: TurnoParaEstadistica[], hoy: string): Resumen {
-  let atendidos = 0, ausentes = 0, cancelados = 0, sinCerrar = 0, cobrado = 0;
+  let atendidos = 0, ausentes = 0, cancelados = 0, sinCerrar = 0, cobrado = 0, cobros = 0, aCobrar = 0, sinCobrar = 0;
   const pacientes = new Set<string>();
   for (const t of turnos) {
+    if (t.cobrado && t.estado !== 'CANCELADO') {
+      cobrado += Number(t.montoCobrado) || 0;
+      cobros++;
+    }
     if (t.estado === 'ATENDIDO') {
       atendidos++;
       pacientes.add(t.pacienteId);
-      if (t.modalidadPago === 'Particular') cobrado += Number(t.arancel) || 0;
+      if (t.modalidadPago === 'Particular' && !t.cobrado) {
+        aCobrar += Number(t.arancel) || 0;
+        sinCobrar++;
+      }
     } else if (t.estado === 'AUSENTE') ausentes++;
     else if (t.estado === 'CANCELADO') cancelados++;
     else if (ESTADOS_ABIERTOS.includes(t.estado) && t.fecha < hoy) sinCerrar++;
@@ -110,6 +149,9 @@ export function calcularResumen(turnos: TurnoParaEstadistica[], hoy: string): Re
     tasaAusentismo: porcentaje(ausentes, atendidos + ausentes),
     tasaCancelacion: porcentaje(cancelados, turnos.length),
     cobradoParticular: cobrado,
+    cobros,
+    aCobrar,
+    sinCobrar,
     pacientesUnicos: pacientes.size,
   };
 }
@@ -142,7 +184,6 @@ export function calcularEstadisticas(params: {
 }): ResultadoEstadisticas {
   const { turnos, turnosAnteriores, medicos, agendas, feriados, desde, hasta, hoy } = params;
   const noCancelados = turnos.filter((t) => t.estado !== 'CANCELADO');
-  const atendidos = turnos.filter((t) => t.estado === 'ATENDIDO');
 
   // Evolución: por día si el período es corto, por mes si es largo.
   const dias = diasEntre(desde, hasta) + 1;
@@ -192,9 +233,28 @@ export function calcularEstadisticas(params: {
     return { medicoId: m.id, nombre: m.nombre, ofrecidos, agendados, porcentaje: porcentaje(agendados, ofrecidos) };
   }).sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
 
-  const porCobertura = [...contar(atendidos.map((t) => (t.modalidadPago === 'Particular' ? 'Particular' : t.obraSocialNombre || 'Sin especificar')))]
-    .map(([nombre, atendidos]) => ({ nombre, atendidos }))
-    .sort((a, b) => b.atendidos - a.atendidos);
+  const porCobertura = desglosarPor(turnos, nombreCobertura)
+    .filter((c) => c.agendados > 0)
+    .sort((a, b) => b.pendientes - a.pendientes || b.agendados - a.agendados);
+
+  const nombres = new Map(medicos.map((m) => [m.id, m.nombre]));
+  const recaudadoPorMedico = new Map<string, number>();
+  const porMedio = new Map<string, { monto: number; cantidad: number }>();
+  const cajaPorPeriodo = new Map<string, number>();
+  for (const t of turnos) {
+    if (!t.cobrado || t.estado === 'CANCELADO') continue;
+    const monto = Number(t.montoCobrado) || 0;
+    recaudadoPorMedico.set(t.medicoId, (recaudadoPorMedico.get(t.medicoId) ?? 0) + monto);
+    const m = porMedio.get(t.medioPago || 'Otro') ?? { monto: 0, cantidad: 0 };
+    m.monto += monto;
+    m.cantidad++;
+    porMedio.set(t.medioPago || 'Otro', m);
+    cajaPorPeriodo.set(clave(t.fecha), (cajaPorPeriodo.get(clave(t.fecha)) ?? 0) + monto);
+  }
+  const porProfesional = desglosarPor(turnos, (t) => t.medicoId)
+    .map((d) => ({ ...d, medicoId: d.nombre, nombre: nombres.get(d.nombre) ?? turnos.find((t) => t.medicoId === d.nombre)?.medicoNombre ?? d.nombre, recaudado: recaudadoPorMedico.get(d.nombre) ?? 0 }))
+    .filter((d) => d.agendados + d.cancelados > 0)
+    .sort((a, b) => b.agendados - a.agendados);
 
   const diaCount = contar(noCancelados.map((t) => String(diaSemana(t.fecha))));
   // Lunes primero; domingo al final.
@@ -219,6 +279,11 @@ export function calcularEstadisticas(params: {
     porEstudio,
     estudiosPorPeriodo,
     porCobertura,
+    porProfesional,
+    caja: {
+      porMedio: [...porMedio].map(([medio, v]) => ({ medio, ...v })).sort((a, b) => b.monto - a.monto),
+      porPeriodo: periodos.map((p) => cajaPorPeriodo.get(p) ?? 0),
+    },
     porDiaSemana,
     porHora,
     porOrigen,

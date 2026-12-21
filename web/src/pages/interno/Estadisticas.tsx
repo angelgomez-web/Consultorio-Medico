@@ -14,6 +14,7 @@ import { CIUDAD_CAPITAL, PROVINCIA_LOCAL } from '../../config/ubicacion';
 import { mensajeError } from '../../lib/errores';
 import { fechaConDia, fechaCorta, hoyLocal, primerDiaDelMes, sumarDias, ultimoDiaDelMes } from '../../lib/fechas';
 import { pesos } from '../../lib/texto';
+import { desglosarPor, nombreCobertura } from '../../logic/estadisticas';
 import type { Turno } from '../../types';
 
 // Paleta validada (skill dataviz). El mismo estado tiene siempre el mismo color en todos los gráficos.
@@ -184,9 +185,78 @@ function PanelDelDia({ medicoId, quien }: { medicoId: string; quien: string }) {
               <BarrasPorEstado datos={datos.porEstudio} nombrePendientes="Por atender" />
             )}
           </TarjetaGrafico>
+
+          {turnos && <CajaDelDia turnos={turnos} cuando={cuando} />}
+
+          {turnos && datos.total.agendados > 0 && (
+            <div className="dia__dos">
+              {!medicoId && (
+                <TarjetaGrafico
+                  plano
+                  pregunta={`¿Cuántos pacientes tiene cada profesional ${cuando}?`}
+                  muestra="Una barra por profesional: atendidos, por atender y ausentes."
+                  sirve="Ver cómo viene cada consultorio y si hay que reacomodar pacientes."
+                  tabla={{
+                    columnas: ['Profesional', 'Turnos', 'Atendidos', 'Por atender', 'Ausentes'],
+                    filas: desglosarPor(turnos, (t) => t.medicoNombre).filter((p) => p.agendados > 0).map((p) => [p.nombre, p.agendados, p.atendidos, p.pendientes, p.ausentes]),
+                  }}
+                >
+                  <BarrasPorEstado datos={desglosarPor(turnos, (t) => t.medicoNombre).filter((p) => p.agendados > 0).sort((a, b) => b.agendados - a.agendados)} nombrePendientes="Por atender" />
+                </TarjetaGrafico>
+              )}
+              <TarjetaGrafico
+                plano
+                pregunta={`¿Qué obras sociales faltan atender ${cuando}?`}
+                muestra="Una barra por cobertura, primero las que tienen más pacientes por atender (en naranja)."
+                sirve="Tener a mano las órdenes y autorizaciones de cada obra social antes de que llegue el paciente."
+                tabla={{
+                  columnas: ['Cobertura', 'Turnos', 'Atendidos', 'Por atender', 'Ausentes'],
+                  filas: coberturasDelDia(turnos).map((c) => [c.nombre, c.agendados, c.atendidos, c.pendientes, c.ausentes]),
+                }}
+                pie={<ResaltarPendientes filas={coberturasDelDia(turnos)} cuando={cuando} />}
+              >
+                <BarrasPorEstado datos={coberturasDelDia(turnos).slice(0, 10)} nombrePendientes="Por atender" />
+              </TarjetaGrafico>
+            </div>
+          )}
         </>
       )}
     </section>
+  );
+}
+
+function coberturasDelDia(turnos: Turno[]): FilaEstudio[] {
+  return desglosarPor(turnos, nombreCobertura).filter((c) => c.agendados > 0).sort((a, b) => b.pendientes - a.pendientes || b.agendados - a.agendados);
+}
+
+/** La caja del día: lo cobrado, por medio de pago, y lo que falta cobrar a particulares ya atendidos. */
+function CajaDelDia({ turnos, cuando }: { turnos: Turno[]; cuando: string }) {
+  const cobrados = turnos.filter((t) => t.cobrado && t.estado !== 'CANCELADO');
+  const total = cobrados.reduce((s, t) => s + (t.montoCobrado ?? 0), 0);
+  const medios = new Map<string, number>();
+  for (const t of cobrados) medios.set(t.medioPago ?? 'Otro', (medios.get(t.medioPago ?? 'Otro') ?? 0) + (t.montoCobrado ?? 0));
+  const sinCobrar = turnos.filter((t) => t.estado === 'ATENDIDO' && t.modalidadPago === 'Particular' && !t.cobrado);
+  return (
+    <div className="caja" aria-label={`Caja de ${cuando}`}>
+      <div className="caja__total">
+        <span className="caja__titulo">💵 Recaudado {cuando}</span>
+        <span className="caja__monto">{pesos(total)}</span>
+        <span className="texto-suave">{cobrados.length} {cobrados.length === 1 ? 'cobro' : 'cobros'}</span>
+      </div>
+      {medios.size > 0 && (
+        <ul className="caja__medios">
+          {[...medios].sort((a, b) => b[1] - a[1]).map(([m, v]) => <li key={m}><strong>{m}:</strong> {pesos(v)}</li>)}
+        </ul>
+      )}
+      {sinCobrar.length > 0 ? (
+        <p className="caja__falta">
+          ⚠️ Falta cobrar a {sinCobrar.length} {sinCobrar.length === 1 ? 'particular atendido' : 'particulares atendidos'}
+          {' '}({pesos(sinCobrar.reduce((s, t) => s + (t.arancel || 0), 0))}): {sinCobrar.slice(0, 5).map((t) => t.pacienteNombre).join(', ')}{sinCobrar.length > 5 ? '…' : ''}.
+        </p>
+      ) : (
+        <p className="texto-suave" style={{ margin: 0 }}>Para registrar un cobro: en el turnero, tocá <strong>🩺 Atender</strong> en el turno y marcá <em>Cobrado</em>.</p>
+      )}
+    </div>
   );
 }
 
@@ -267,8 +337,10 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
           explicacion={`${r.ausentes} de ${r.atendidos + r.ausentes} pacientes no vinieron ni avisaron. Si sube, conviene confirmar por WhatsApp el día anterior.`} />
         <Kpi titulo="Cancelaciones" valor={r.tasaCancelacion} anterior={a.tasaCancelacion} formato={(v) => `${v}%`} menorEsMejor
           explicacion={`${r.cancelados} de ${r.total} turnos se cancelaron con aviso (el horario quedó libre para otro paciente).`} />
-        <Kpi titulo="Cobrado a particulares" valor={r.cobradoParticular} anterior={a.cobradoParticular} formato={pesos}
-          explicacion="Suma del valor de los turnos particulares atendidos. No incluye lo que se factura a obras sociales." />
+        <Kpi titulo="Recaudado" valor={r.cobradoParticular} anterior={a.cobradoParticular} formato={pesos}
+          explicacion={`Lo que se marcó como cobrado al atender (botón 🩺 Atender del turnero): ${r.cobros} ${r.cobros === 1 ? 'cobro' : 'cobros'}. No incluye lo que se factura a obras sociales.`} />
+        <Kpi titulo="Falta cobrar" valor={r.aCobrar} formato={pesos} menorEsMejor
+          explicacion={r.sinCobrar ? `${r.sinCobrar} ${r.sinCobrar === 1 ? 'turno particular atendido' : 'turnos particulares atendidos'} sin cobro registrado (según el valor de la consulta).` : 'Todos los particulares atendidos tienen el cobro registrado.'} />
         <Kpi titulo="Estudios sin informar" valor={datos.estudiosPendientes} formato={String} menorEsMejor
           explicacion="Al día de hoy, sin importar el período: estudios hechos o indicados que todavía no tienen informe." />
       </div>
@@ -301,6 +373,48 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
               <Bar dataKey="cancelados" fill={C.cancelados} radius={[4, 4, 0, 0]} maxBarSize={porMes ? 16 : 8} />
             </BarChart>
           </ResponsiveContainer>
+        </TarjetaGrafico>
+
+        <TarjetaGrafico
+          ancho
+          pregunta={`¿Cuánto se recaudó cada ${unidad}?`}
+          muestra={`Lo cobrado en cada ${unidad}, según los cobros registrados al atender. Abajo, cuánto entró por cada medio de pago.`}
+          sirve="Hacer la caja: comparar con el efectivo y las transferencias recibidas, y ver qué días entra más."
+          tabla={{
+            columnas: [porMes ? 'Mes' : 'Día', 'Recaudado'],
+            filas: r.cobros === 0 ? [] : evolucion.map((e, i) => [e.etiquetaLarga, pesos(datos.caja.porPeriodo[i] ?? 0)]),
+          }}
+          pie={datos.caja.porMedio.length > 0 && (
+            <ul className="caja__medios">
+              {datos.caja.porMedio.map((m) => <li key={m.medio}><strong>{m.medio}:</strong> {pesos(m.monto)} <span className="texto-suave">({m.cantidad})</span></li>)}
+            </ul>
+          )}
+        >
+          <ResponsiveContainer width="100%" height={240}>
+            <BarChart data={evolucion.map((e, i) => ({ ...e, monto: datos.caja.porPeriodo[i] ?? 0 }))} margin={{ top: 24, right: 8, left: 0, bottom: 0 }} barCategoryGap={porMes ? '18%' : '12%'}>
+              <CartesianGrid stroke={C.grilla} vertical={false} />
+              <XAxis dataKey="etiqueta" tick={{ fill: C.textoSuave, fontSize: 12 }} tickLine={false} axisLine={{ stroke: C.grilla }} interval={porMes ? 0 : 'preserveStartEnd'} minTickGap={8} />
+              <YAxis tick={{ fill: C.textoSuave, fontSize: 12 }} tickLine={false} axisLine={false} width={64} tickFormatter={(v) => pesosCorto(Number(v))} />
+              <Tooltip formatter={(v) => [pesos(Number(v)), 'Recaudado']} labelFormatter={(_l, p) => p?.[0]?.payload?.etiquetaLarga ?? ''} cursor={{ fill: '#f1f5f9' }} />
+              <Bar dataKey="monto" fill={C.unaSerie} radius={[4, 4, 0, 0]} maxBarSize={44}>
+                {evolucion.length <= 14 && (
+                  <LabelList dataKey="monto" position="top" formatter={(v) => (Number(v) > 0 ? pesosCorto(Number(v)) : '')} style={{ fill: C.texto, fontSize: 12, fontWeight: 700 }} />
+                )}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </TarjetaGrafico>
+
+        <TarjetaGrafico
+          pregunta="¿Cuántos turnos tuvo cada profesional?"
+          muestra="Una barra por profesional con el total de turnos del período (sin cancelados). Los colores dicen cuántos se atendieron, cuántos faltan y cuántos pacientes no vinieron."
+          sirve="Repartir la demanda entre los médicos y saber cuánto trabajó y recaudó cada uno."
+          tabla={{
+            columnas: ['Profesional', 'Turnos', 'Atendidos', 'Pendientes', 'Ausentes', 'Cancelados', 'Recaudado'],
+            filas: datos.porProfesional.map((p) => [p.nombre, p.agendados, p.atendidos, p.pendientes, p.ausentes, p.cancelados, pesos(p.recaudado)]),
+          }}
+        >
+          <BarrasPorEstado datos={datos.porProfesional.filter((p) => p.agendados > 0)} nombrePendientes="Pendientes" />
         </TarjetaGrafico>
 
         {porMes && datos.estudiosPorPeriodo.length > 0 && (
@@ -347,13 +461,18 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
           </ResponsiveContainer>
         </TarjetaGrafico>
 
-        <BarrasSimples
-          pregunta="¿Con qué coberturas trabajamos?"
-          muestra="Pacientes atendidos según su obra social, o particular."
-          sirve="Saber qué prestaciones facturar a cada obra social y con cuáles conviene renovar convenio."
-          datos={datos.porCobertura.map((x) => ({ nombre: x.nombre, valor: x.atendidos }))}
-          horizontal
-        />
+        <TarjetaGrafico
+          pregunta="¿Qué obras sociales tienen pacientes por atender?"
+          muestra="Una barra por cobertura, primero las que tienen más turnos pendientes (en naranja). En azul, los ya atendidos."
+          sirve="Ver qué falta atender de cada obra social y qué prestaciones facturar a cada una."
+          tabla={{
+            columnas: ['Cobertura', 'Turnos', 'Atendidos', 'Pendientes', 'Ausentes'],
+            filas: datos.porCobertura.map((c) => [c.nombre, c.agendados, c.atendidos, c.pendientes, c.ausentes]),
+          }}
+          pie={<ResaltarPendientes filas={datos.porCobertura} />}
+        >
+          <BarrasPorEstado datos={datos.porCobertura.slice(0, 10)} nombrePendientes="Pendientes" />
+        </TarjetaGrafico>
         <BarrasSimples
           pregunta="¿Qué días se piden más turnos?"
           muestra="Turnos reservados según el día de la semana."
@@ -478,6 +597,28 @@ function TablaEstudiosPorMes({ datos, etiquetas }: { datos: ResultadoEstadistica
         </tfoot>
       </table>
     </div>
+  );
+}
+
+/** "$ 1,2 M", "$ 350 mil": para ejes y etiquetas cortas. */
+function pesosCorto(v: number): string {
+  if (v >= 1_000_000) return `$ ${(Math.round(v / 100_000) / 10).toLocaleString('es-AR')} M`;
+  if (v >= 1000) return `$ ${Math.round(v / 1000).toLocaleString('es-AR')} mil`;
+  return `$ ${v}`;
+}
+
+/** Nombra las coberturas que todavía tienen turnos por atender. */
+function ResaltarPendientes({ filas, cuando = '' }: { filas: FilaEstudio[]; cuando?: string }) {
+  const con = filas.filter((f) => f.pendientes > 0).sort((a, b) => b.pendientes - a.pendientes);
+  if (!con.length) return <p className="texto-suave" style={{ margin: 0 }}>✅ No quedan pacientes por atender{cuando ? ` ${cuando}` : ''}.</p>;
+  return (
+    <p className="resaltar-pendientes">
+      ⏳ Faltan atender{cuando ? ` ${cuando}` : ''}:{' '}
+      {con.slice(0, 6).map((f, i) => (
+        <span key={f.nombre}>{i > 0 && ', '}<strong>{f.nombre}</strong> ({f.pendientes})</span>
+      ))}
+      {con.length > 6 && ` y ${con.length - 6} más`}.
+    </p>
   );
 }
 

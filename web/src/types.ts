@@ -1,5 +1,5 @@
 import type { Timestamp } from 'firebase/firestore';
-import type { EstadoEstudio, EstadoTurno, Rol, TipoDocumento } from './config/constants';
+import type { EstadoEstudio, EstadoTurno, MedioPago, Rol, TipoDocumento } from './config/constants';
 
 export interface Usuario {
   uid: string;
@@ -93,7 +93,13 @@ export interface Turno {
   creadoPorNombre: string;
   creadoPorRol: Rol;
   busqueda: string;
+  /** Indicaciones / notas de la atención. */
   notas?: string;
+  cobrado?: boolean;
+  montoCobrado?: number;
+  medioPago?: MedioPago;
+  cobradoPor?: string;
+  cobradoEn?: Timestamp | null;
 }
 
 export interface Estudio {

@@ -3,7 +3,7 @@ import {
   serverTimestamp, setDoc, startAfter, updateDoc, where, writeBatch,
   type DocumentData, type QueryConstraint, type QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import type { EstadoEstudio, EstadoTurno, TipoDocumento } from '../config/constants';
+import type { EstadoEstudio, EstadoTurno, MedioPago, TipoDocumento } from '../config/constants';
 import { auth, db } from '../lib/firebase';
 import { idOcupacion } from '../logic/agenda';
 import type { DatosArchivo } from '../lib/archivoEstudio';
@@ -289,6 +289,54 @@ export async function cambiarEstadoTurno(id: string, estado: EstadoTurno, uid: s
     const candado = doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora));
     const c = await getDoc(candado);
     if (c.exists() && c.data().turnoId === id) b.delete(candado);
+  }
+  await b.commit();
+}
+
+export interface DatosAtencion {
+  estado: EstadoTurno;
+  notas: string;
+  /** null = no cobrado. */
+  cobro: { monto: number; medioPago: MedioPago } | null;
+}
+
+/**
+ * Guarda la atención de un turno (estado, indicaciones y cobro) en una sola escritura.
+ * Si cambia el estado deja constancia en la auditoría y, si se cancela, libera el horario.
+ */
+export async function guardarAtencionTurno(id: string, datos: DatosAtencion, uid: string): Promise<void> {
+  const ref = doc(db, 'turnos', id);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) throw new Error('El turno ya no existe.');
+  const t = snap.data() as Turno;
+  if (t.estado === 'CANCELADO') throw new Error('El turno está cancelado y no se puede modificar.');
+  const cambios: Record<string, unknown> = {};
+  if (datos.estado !== t.estado) {
+    cambios.estado = datos.estado;
+    if (datos.estado === 'CANCELADO') cambios.canceladoEn = serverTimestamp();
+  }
+  if (datos.notas !== (t.notas ?? '')) cambios.notas = datos.notas;
+  if (datos.cobro) {
+    if (!t.cobrado || t.montoCobrado !== datos.cobro.monto || t.medioPago !== datos.cobro.medioPago) {
+      Object.assign(cambios, {
+        cobrado: true, montoCobrado: datos.cobro.monto, medioPago: datos.cobro.medioPago, cobradoPor: uid, cobradoEn: serverTimestamp(),
+      });
+    }
+  } else if (t.cobrado) {
+    Object.assign(cambios, { cobrado: false, cobradoPor: uid, cobradoEn: serverTimestamp() });
+  }
+  if (!Object.keys(cambios).length) return;
+  const b = writeBatch(db);
+  b.update(ref, { ...cambios, actualizadoPor: uid, actualizadoEn: serverTimestamp() });
+  if (cambios.estado) {
+    b.set(doc(collection(db, 'auditoria')), {
+      tipo: 'CAMBIO_ESTADO_TURNO', turnoId: id, de: t.estado, a: datos.estado, porUid: uid, en: serverTimestamp(),
+    });
+    if (datos.estado === 'CANCELADO') {
+      const candado = doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora));
+      const c = await getDoc(candado);
+      if (c.exists() && c.data().turnoId === id) b.delete(candado);
+    }
   }
   await b.commit();
 }

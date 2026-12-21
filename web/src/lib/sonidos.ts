@@ -72,6 +72,12 @@ export const Sonidos = {
     barrido(c, 500, 1600, c.currentTime, 0.28, 0.1);
     [783.99, 1046.5].forEach((f, i) => tono(c, f, c.currentTime + 0.22 + i * 0.09, 0.18, 0.07, 'triangle'));
   }),
+  /** Cobro registrado: un "cha-ching" de caja. */
+  cobrado: siActivo((c) => {
+    tono(c, 1567.98, c.currentTime, 0.06, 0.08, 'square');
+    tono(c, 2093, c.currentTime + 0.07, 0.3, 0.07, 'triangle');
+    tono(c, 2637.02, c.currentTime + 0.1, 0.35, 0.05, 'sine');
+  }),
   realizado() {
     const c = contexto();
     if (!c) return;

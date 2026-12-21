@@ -9,11 +9,12 @@ import { Aviso, Cargando, Campo, EstadoTurnoBadge, EstudioBadge, OpcionesObraSoc
 import { CamposUbicacion } from '../../components/CamposUbicacion';
 import { CLINICA, TIPOS_DOCUMENTO } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
-import { calcularEdad, fechaConDia } from '../../lib/fechas';
+import { calcularEdad, fechaConDia, hoyLocal } from '../../lib/fechas';
 import { imprimirDocumento } from '../../lib/imprimir';
 import { linkWhatsApp } from '../../lib/whatsapp';
-import type { Paciente } from '../../types';
+import type { Paciente, Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
+import { AtenderTurno, EtiquetaCobro } from '../../components/AtenderTurno';
 import { SeguimientoEstudios } from './SeguimientoEstudios';
 
 export function PacienteDetalle() {
@@ -179,6 +180,9 @@ function MedicosAsignados({ paciente }: { paciente: Paciente }) {
 
 function HistorialTurnos({ dni }: { dni: string }) {
   const { rol, medicoId } = useUsuario();
+  const qc = useQueryClient();
+  const [abierto, setAbierto] = useState<Turno | null>(null);
+  const hoy = hoyLocal();
   const { data: turnos, isLoading } = useQuery({
     queryKey: ['turnos-paciente', dni, rol === 'MEDICO' ? medicoId : null],
     queryFn: () => turnosDePaciente(dni, rol === 'MEDICO' ? medicoId : null),
@@ -189,21 +193,35 @@ function HistorialTurnos({ dni }: { dni: string }) {
       {isLoading ? <Cargando /> : !turnos?.length ? <Vacio>Sin turnos registrados.</Vacio> : (
         <div className="tabla-scroll">
           <table className="tabla tabla--compacta">
-            <thead><tr><th>Fecha</th><th>Profesional</th><th>Estudio</th><th>Cobertura</th><th>Estado</th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Profesional</th><th>Estudio</th><th>Cobertura</th><th>Estado</th><th>Atención</th></tr></thead>
             <tbody>
               {turnos.map((t) => (
-                <tr key={t.id}>
-                  <td>{fechaConDia(t.fecha)} {t.hora} hs</td>
+                <tr key={t.id} className={t.fecha === hoy && t.estado !== 'CANCELADO' ? 'fila-hoy' : undefined}>
+                  <td>{fechaConDia(t.fecha)} {t.hora} hs{t.fecha === hoy && <span className="etiqueta-hoy">HOY</span>}</td>
                   <td>{t.medicoNombre}</td>
                   <td><EstudioBadge nombre={t.motivo} /></td>
                   <td>{t.modalidadPago === 'Particular' ? 'Particular' : t.obraSocialNombre}</td>
                   <td><EstadoTurnoBadge estado={t.estado} /></td>
+                  <td>
+                    {t.estado !== 'CANCELADO' && (
+                      <button type="button" className={`btn-atender${t.fecha === hoy ? ' btn-atender--hoy' : ''}`} onClick={() => setAbierto(t)}>
+                        {t.fecha === hoy ? '🩺 Atender' : 'Ver / editar'}
+                      </button>
+                    )}
+                    <EtiquetaCobro turno={t} />
+                    {t.notas && <div className="texto-suave notas-turno" title={t.notas}>📝 {t.notas}</div>}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      <AtenderTurno
+        turno={abierto}
+        alCerrar={() => setAbierto(null)}
+        alGuardar={() => void qc.invalidateQueries({ queryKey: ['turnos-paciente', dni] })}
+      />
     </div>
   );
 }

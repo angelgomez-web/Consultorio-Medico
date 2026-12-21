@@ -381,6 +381,18 @@ describe('turnos', () => {
   it('nadie se hace pasar por otro al actualizar un turno', async () => {
     await assertFails(updateDoc(doc(recepcion().firestore(), 'turnos/t1'), { estado: 'CONFIRMADO', actualizadoPor: 'uid-med' }));
   });
+  it('la médica registra el cobro a su nombre, con monto y medio de pago válidos', async () => {
+    const db = medico().firestore();
+    const cobro = { cobrado: true, montoCobrado: 25000, medioPago: 'Efectivo', cobradoEn: serverTimestamp() };
+    await assertSucceeds(updateDoc(doc(db, 'turnos/t1'), { estado: 'ATENDIDO', ...cobro, cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
+    await assertFails(updateDoc(doc(db, 'turnos/t1'), { montoCobrado: 30000, cobradoPor: 'uid-rec', actualizadoPor: 'uid-med' }));
+    await assertFails(updateDoc(doc(db, 'turnos/t1'), { montoCobrado: -5, cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
+    await assertFails(updateDoc(doc(db, 'turnos/t1'), { medioPago: 'Bitcoin', cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
+    await assertFails(updateDoc(doc(db, 'turnos/t1'), { arancel: 1, cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
+    await assertFails(updateDoc(doc(db, 'turnos/t2'), { ...cobro, cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
+    await assertFails(updateDoc(doc(paciente().firestore(), 'turnos/t1'), { ...cobro, cobradoPor: 'uid-pac', actualizadoPor: 'uid-pac' }));
+    await assertSucceeds(updateDoc(doc(recepcion().firestore(), 'turnos/t1'), { cobrado: false, cobradoPor: 'uid-rec', actualizadoPor: 'uid-rec' }));
+  });
 });
 
 describe('horarios (agendas)', () => {

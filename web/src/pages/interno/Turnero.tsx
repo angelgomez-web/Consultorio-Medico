@@ -13,6 +13,7 @@ import { normalizar } from '../../lib/texto';
 import { linkConfirmacionTurno } from '../../lib/whatsapp';
 import type { Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
+import { AtenderTurno, EtiquetaCobro } from '../../components/AtenderTurno';
 
 type Periodo = 'hoy' | 'manana' | 'semana' | 'proximos30' | 'mes' | 'pasados30' | 'personalizado';
 
@@ -125,6 +126,8 @@ export function Turnero() {
     const nuevos = estadosFiltro.includes(e) ? estadosFiltro.filter((x) => x !== e) : [...estadosFiltro, e];
     actualizar({ estados: nuevos.join(',') });
   }
+
+  const [atendiendo, setAtendiendo] = useState<Turno | null>(null);
 
   async function cambiarEstado(t: Turno, estado: EstadoTurno) {
     if (estado === 'CANCELADO' && !confirm(`¿Cancelar el turno de ${t.pacienteNombre} (${fechaConDia(t.fecha)} ${t.hora} hs)? El horario queda libre y no se puede deshacer.`)) return;
@@ -287,6 +290,12 @@ export function Turnero() {
                         >
                           {ESTADOS_TURNO.map((e) => <option key={e} value={e}>{ESTADO_TURNO_ESTILO[e].label}</option>)}
                         </select>
+                        {t.estado !== 'CANCELADO' && (
+                          <button type="button" className={`btn-atender${esHoy ? ' btn-atender--hoy' : ''}`} onClick={() => setAtendiendo(t)}>
+                            {esHoy ? '🩺 Atender' : '✏️ Abrir'}
+                          </button>
+                        )}
+                        <EtiquetaCobro turno={t} />
                       </td>
                     </tr>
                   );
@@ -304,6 +313,7 @@ export function Turnero() {
           alCambiarPorPagina={(n) => actualizar({ pp: String(n) })}
         />
       </section>
+      <AtenderTurno turno={atendiendo} alCerrar={() => setAtendiendo(null)} />
     </div>
   );
 }

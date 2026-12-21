@@ -81,6 +81,8 @@ export const Sonidos = {
   }),
   /** Toque muy suave al apretar un botón. */
   clic: siActivo((c) => tono(c, 1800, c.currentTime, 0.035, 0.025, 'sine')),
+  /** Pasar el mouse por encima: un roce muy corto y bajito. */
+  pasar: siActivo((c) => tono(c, 1900, c.currentTime, 0.04, 0.022, 'sine')),
   /** Algo se guardó bien: dos notas que suben. */
   exito: siActivo((c) => {
     tono(c, 659.25, c.currentTime, 0.12, 0.09, 'triangle');
@@ -129,4 +131,23 @@ export function instalarSonidoDeBotones(): void {
     if (!/^\/(intranet|portal)/.test(location.pathname)) return;
     Sonidos.clic();
   }, { capture: true });
+
+  // Al pasar el mouse (solo con mouse, no con el dedo) por botones, enlaces, menú y tarjetas tocables.
+  let ultimo: Element | null = null;
+  let ultimaVez = 0;
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    if (!/^\/(intranet|portal)/.test(location.pathname)) return;
+    const el = (e.target as HTMLElement | null)?.closest('button:not(:disabled), a, summary, select, label:has(input[type="checkbox"]), .side-nav-btn, .cuadro-dato, .mapa-estudio');
+    if (!el || el === ultimo) return;
+    ultimo = el;
+    const ahora = performance.now();
+    if (ahora - ultimaVez < 70) return; // al barrer rápido con el mouse no se amontonan
+    ultimaVez = ahora;
+    Sonidos.pasar();
+  });
+  document.addEventListener('pointerout', (e) => {
+    const el = (e.target as HTMLElement | null)?.closest('*');
+    if (el && ultimo && !ultimo.contains(e.relatedTarget as Node | null)) ultimo = null;
+  });
 }

@@ -56,7 +56,7 @@ export function HistoriaClinica() {
 
   return (
     <div className="pagina">
-      <Link to="/intranet/historias" className="link-boton">← Volver a historias clínicas</Link>
+      <Link to={`/intranet/pacientes/${p.dni}`} className="link-boton">← Volver a la ficha de {p.nombre}</Link>
       <div className="card ficha-cabecera" style={{ borderTop: '4px solid #7c3aed' }}>
         <div>
           <h2>📋 {p.nombre}</h2>

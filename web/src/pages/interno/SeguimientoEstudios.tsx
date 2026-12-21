@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { avanzarEstudio, crearEstudio, estudiosDePaciente } from '../../api/datos';
 import { claves } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { AccionesEstudio } from '../../components/AccionesEstudio';
+import { IlustracionEstudio } from '../../components/IlustracionEstudio';
 import { Aviso, Cargando, Campo, Modal } from '../../components/ui';
 import { ESTADO_ESTUDIO_ESTILO, TIPOS_ESTUDIO, type EstadoEstudio } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
@@ -19,6 +20,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
   const { data: estudios, isLoading } = useQuery({ queryKey: ['estudios', paciente.dni], queryFn: () => estudiosDePaciente(paciente.dni) });
   const [sonido, setSonido] = useState(sonidoActivo);
   const [indicarAbierto, setIndicarAbierto] = useState(false);
+  const [tipoElegido, setTipoElegido] = useState<string | undefined>(undefined);
   const [informando, setInformando] = useState<Estudio | null>(null);
   const [error, setError] = useState('');
 
@@ -50,17 +52,16 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
           <span className="texto-suave">Indicado → Realizado → Informado</span>
         </div>
         <div className="fila-botones">
-          <svg width="140" height="28" viewBox="0 0 220 40" aria-hidden="true" className="seguimiento__ecg">
-            <path d="M0 22 L40 22 L52 10 L62 34 L74 4 L86 38 L98 22 L140 22 L152 12 L162 30 L174 8 L186 34 L196 22 L220 22" fill="none" stroke="#0d9488" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
           <button type="button" className="btn btn-outline" aria-pressed={sonido}
             onClick={() => { const v = !sonido; setSonido(v); guardarSonido(v); }}>
             {sonido ? '🔊 Sonido: sí' : '🔇 Sonido: no'}
           </button>
-          <button type="button" className="btn-nav-pill btn-nav-solid" onClick={() => setIndicarAbierto(true)}>+ Indicar estudio</button>
+          <button type="button" className="btn-nav-pill btn-nav-solid" onClick={() => { setTipoElegido(undefined); setIndicarAbierto(true); }}>+ Indicar estudio</button>
         </div>
       </div>
       <Aviso tipo="error">{error}</Aviso>
+
+      {!isLoading && <MapaEstudios estudios={lista} alElegir={(tipo) => { setTipoElegido(tipo); setIndicarAbierto(true); }} />}
 
       {isLoading ? <Cargando /> : (
         <div className="seguimiento__cuerpo">
@@ -102,6 +103,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
 
       <NuevoEstudio
         abierto={indicarAbierto}
+        tipoInicial={tipoElegido}
         paciente={paciente}
         alCerrar={() => setIndicarAbierto(false)}
         alGuardar={async () => { setIndicarAbierto(false); await refrescar(); }}
@@ -114,6 +116,40 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
         alGuardar={async () => { setInformando(null); if (sonido) Sonidos.informado(); await refrescar(); }}
       />
     </div>
+  );
+}
+
+/** Orden de avance: el estado "más adelantado" de cada tipo de estudio del paciente. */
+const AVANCE: Record<EstadoEstudio, number> = { INDICADO: 1, REALIZADO: 2, INFORMADO: 3 };
+const TEXTO_ESTADO: Record<EstadoEstudio, string> = { INDICADO: 'Solicitado', REALIZADO: 'Hecho', INFORMADO: 'Informado ✓' };
+
+/**
+ * Todos los estudios de un vistazo: en gris los que el paciente no tiene,
+ * en color los solicitados, hechos o informados. Tocando uno gris se indica.
+ */
+function MapaEstudios({ estudios, alElegir }: { estudios: Estudio[]; alElegir: (tipo: string) => void }) {
+  const tipos = TIPOS_ESTUDIO.filter((t) => t.nombre !== 'Consulta');
+  return (
+    <ul className="mapa-estudios" aria-label="Estudios del paciente">
+      {tipos.map((t) => {
+        const deEste = estudios.filter((e) => e.tipo === t.nombre);
+        const mejor = deEste.reduce<EstadoEstudio | null>((m, e) => (!m || AVANCE[e.estado] > AVANCE[m] ? e.estado : m), null);
+        const clase = mejor ? `mapa-estudio mapa-estudio--${mejor.toLowerCase()}` : 'mapa-estudio mapa-estudio--apagado';
+        return (
+          <li key={t.nombre}>
+            <button type="button" className={clase} style={{ ['--color-estudio' as string]: t.color, ['--fondo-estudio' as string]: t.bg }}
+              onClick={() => alElegir(t.nombre)}
+              title={mejor ? `${t.nombre}: ${TEXTO_ESTADO[mejor]}. Tocá para indicar otro.` : `${t.nombre}: sin pedir. Tocá para indicarlo.`}>
+              <span className="mapa-estudio__dibujo"><IlustracionEstudio tipo={t.nombre} tam={64} /></span>
+              <span className="mapa-estudio__nombre">{t.nombre}</span>
+              <span className="mapa-estudio__estado">
+                {mejor ? TEXTO_ESTADO[mejor] : 'Sin pedir'}{deEste.length > 1 ? ` · ${deEste.length}` : ''}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -140,8 +176,9 @@ function CampoArchivo({ archivo, alCambiar, alError }: { archivo: File | null; a
 
 const ESTUDIO_VACIO = { tipo: TIPOS_ESTUDIO[2].nombre as string, motivo: '', solicitante: '', fecha: hoyLocal(), estado: 'INDICADO' as EstadoEstudio, informe: '' };
 
-export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesional, uid }: {
+export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesional, uid, tipoInicial }: {
   abierto: boolean;
+  tipoInicial?: string;
   paciente: Paciente | null;
   alCerrar: () => void;
   alGuardar: () => void | Promise<void>;
@@ -149,6 +186,10 @@ export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesion
   uid: string;
 }) {
   const [f, setF] = useState(ESTUDIO_VACIO);
+  // Si se abrió tocando un estudio del mapa, ya viene elegido.
+  useEffect(() => {
+    if (abierto && tipoInicial) setF((x) => ({ ...x, tipo: tipoInicial }));
+  }, [abierto, tipoInicial]);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState('');

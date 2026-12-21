@@ -44,7 +44,6 @@ export function Modal({ titulo, abierto, alCerrar, children, ancho = 520 }: {
       style={{ maxWidth: ancho }}
       aria-labelledby={idTitulo}
       onClose={alCerrar}
-      onClick={(e) => { if (e.target === ref.current) alCerrar(); }}
     >
       {abierto && (
         <div className="modal__contenido">

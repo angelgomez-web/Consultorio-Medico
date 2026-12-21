@@ -79,8 +79,11 @@ export const Sonidos = {
     tono(c, 2093, c.currentTime + 0.07, 0.3, 0.07, 'triangle');
     tono(c, 2637.02, c.currentTime + 0.1, 0.35, 0.05, 'sine');
   }),
-  /** Toque muy suave al apretar un botón. */
-  clic: siActivo((c) => tono(c, 1800, c.currentTime, 0.035, 0.025, 'sine')),
+  /** Clic: un "toc" corto al tocar cualquier botón, enlace u opción. */
+  clic: siActivo((c) => {
+    tono(c, 1200, c.currentTime, 0.05, 0.07, 'triangle');
+    tono(c, 700, c.currentTime + 0.025, 0.06, 0.04, 'sine');
+  }),
   /** Pasar el mouse por encima: un roce muy corto y bajito. */
   pasar: siActivo((c) => tono(c, 1900, c.currentTime, 0.04, 0.022, 'sine')),
   /** Algo se guardó bien: dos notas que suben. */
@@ -126,7 +129,7 @@ export const Sonidos = {
  */
 export function instalarSonidoDeBotones(): void {
   document.addEventListener('click', (e) => {
-    const el = (e.target as HTMLElement | null)?.closest('button, a.btn, a.btn-atender, .chip, summary');
+    const el = (e.target as HTMLElement | null)?.closest('button, a, summary, select, input[type="checkbox"], input[type="radio"], .side-nav-btn, .cuadro-dato, .mapa-estudio');
     if (!el || el.hasAttribute('data-sonido') || (el as HTMLButtonElement).disabled) return;
     if (!/^\/(intranet|portal)/.test(location.pathname)) return;
     Sonidos.clic();

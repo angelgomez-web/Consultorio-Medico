@@ -1,5 +1,6 @@
 import { CLINICA, TIPOS_DOCUMENTO } from '../config/constants';
-import type { DocumentoClinico, Estudio } from '../types';
+import type { DocumentoClinico, Estudio, Turno } from '../types';
+import { pesos } from './texto';
 import { fechaConDia } from './fechas';
 import { escaparHTML as e, urlImagenSegura } from './html';
 
@@ -67,4 +68,44 @@ export function imprimirTabla(titulo: string, encabezados: string[], filas: (str
     <h3>${e(titulo)}</h3>
     <table><thead><tr>${encabezados.map((h) => `<th>${e(h)}</th>`).join('')}</tr></thead>
     <tbody>${filas.map((f) => `<tr>${f.map((c) => `<td>${e(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+}
+
+/**
+ * Cierre de caja de un día: lo cobrado por medio de pago, el detalle de cada cobro,
+ * los particulares atendidos que quedaron sin cobrar y lugar para la firma.
+ */
+export function imprimirCierreCaja(fecha: string, turnos: Turno[], quien: string): void {
+  const cobrados = turnos.filter((t) => t.cobrado && t.estado !== 'CANCELADO').sort((a, b) => a.hora.localeCompare(b.hora));
+  const total = cobrados.reduce((s, t) => s + (t.montoCobrado ?? 0), 0);
+  const medios = new Map<string, { monto: number; cantidad: number }>();
+  for (const t of cobrados) {
+    const m = medios.get(t.medioPago ?? 'Otro') ?? { monto: 0, cantidad: 0 };
+    m.monto += t.montoCobrado ?? 0;
+    m.cantidad++;
+    medios.set(t.medioPago ?? 'Otro', m);
+  }
+  const sinCobrar = turnos.filter((t) => t.estado === 'ATENDIDO' && t.modalidadPago === 'Particular' && !t.cobrado);
+  const ahora = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+  abrirParaImprimir(`Cierre de caja ${fecha}`, `${encabezado}
+    <h3 style="margin-bottom:0.2rem">Cierre de caja — ${e(fechaConDia(fecha))}</h3>
+    <p class="sub">Generado el ${e(ahora)} por ${e(quien)}</p>
+    <table style="margin:1rem 0;max-width:420px">
+      <thead><tr><th>Medio de pago</th><th>Cobros</th><th style="text-align:right">Monto</th></tr></thead>
+      <tbody>
+        ${[...medios].sort((a, b) => b[1].monto - a[1].monto).map(([m, v]) => `<tr><td>${e(m)}</td><td>${v.cantidad}</td><td style="text-align:right">${e(pesos(v.monto))}</td></tr>`).join('') || '<tr><td colspan="3">Sin cobros registrados.</td></tr>'}
+        <tr><td><strong>TOTAL</strong></td><td><strong>${cobrados.length}</strong></td><td style="text-align:right"><strong>${e(pesos(total))}</strong></td></tr>
+      </tbody>
+    </table>
+    <h4>Detalle de cobros</h4>
+    <table>
+      <thead><tr><th>Hora</th><th>Paciente</th><th>Estudio</th><th>Profesional</th><th>Medio</th><th style="text-align:right">Monto</th></tr></thead>
+      <tbody>${cobrados.map((t) => `<tr><td>${e(t.hora)}</td><td>${e(t.pacienteNombre)}</td><td>${e(t.motivo)}</td><td>${e(t.medicoNombre)}</td><td>${e(t.medioPago ?? '')}</td><td style="text-align:right">${e(pesos(t.montoCobrado ?? 0))}</td></tr>`).join('') || '<tr><td colspan="6">—</td></tr>'}</tbody>
+    </table>
+    ${sinCobrar.length ? `<h4 style="color:#9a3412">Particulares atendidos sin cobro registrado (${sinCobrar.length})</h4>
+    <table><thead><tr><th>Hora</th><th>Paciente</th><th>Estudio</th><th style="text-align:right">Valor de la consulta</th></tr></thead>
+    <tbody>${sinCobrar.map((t) => `<tr><td>${e(t.hora)}</td><td>${e(t.pacienteNombre)}</td><td>${e(t.motivo)}</td><td style="text-align:right">${e(pesos(t.arancel || 0))}</td></tr>`).join('')}</tbody></table>` : ''}
+    <div style="display:flex;gap:3rem;margin-top:3rem">
+      <div style="flex:1;border-top:1px solid #0f172a;padding-top:0.3rem">Efectivo contado en caja: $ ____________</div>
+      <div style="flex:1;border-top:1px solid #0f172a;padding-top:0.3rem">Firma y aclaración</div>
+    </div>`);
 }

@@ -629,3 +629,6 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .check-privacidad input { width: 20px; height: 20px; margin-top: 0.1rem; flex-shrink: 0; }
 .footer-legal { text-align: center; font-size: 0.85rem; opacity: 0.85; margin: 1.25rem 0 0; padding-top: 0.9rem; border-top: 1px solid rgba(255, 255, 255, 0.15); }
 .footer-legal a { color: inherit; text-decoration: underline; }
+
+/* ---------- Aviso de respaldo ---------- */
+.aviso-respaldo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.75rem 1rem; margin-bottom: 1rem; border-radius: 12px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; font-weight: 600; }

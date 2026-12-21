@@ -5,6 +5,7 @@ import { Funciones, type DatosUsuarioPersonal } from '../../api/funciones';
 import { claves, useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { Aviso, Cargando, Campo, Modal, Vacio } from '../../components/ui';
+import { TarjetaRespaldo } from '../../components/Respaldo';
 import { ESPECIALIDADES, NOMBRE_ROL } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { pesos } from '../../lib/texto';
@@ -134,6 +135,8 @@ export function Equipo() {
           </div>
         )}
       </div>
+
+      <TarjetaRespaldo />
 
       <AltaUsuario abierto={altaUsuario} alCerrar={() => setAltaUsuario(false)} medicos={medicos}
         alGuardar={async (texto) => { setAltaUsuario(false); setMensaje({ tipo: 'ok', texto }); await qc.invalidateQueries({ queryKey: ['equipo'] }); await qc.invalidateQueries({ queryKey: claves.medicos }); }} />

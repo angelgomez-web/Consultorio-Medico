@@ -14,6 +14,7 @@ import { CIUDAD_CAPITAL, PROVINCIA_LOCAL } from '../../config/ubicacion';
 import { mensajeError } from '../../lib/errores';
 import { fechaConDia, fechaCorta, hoyLocal, primerDiaDelMes, sumarDias, ultimoDiaDelMes } from '../../lib/fechas';
 import { pesos } from '../../lib/texto';
+import { imprimirCierreCaja } from '../../lib/imprimir';
 import { desglosarPor, nombreCobertura } from '../../logic/estadisticas';
 import type { Turno } from '../../types';
 
@@ -216,6 +217,7 @@ function desglosar(turnos: Turno[]): { total: Desglose & { enEspera: number }; p
 
 function PanelDelDia({ medicoId, quien }: { medicoId: string; quien: string }) {
   const hoy = hoyLocal();
+  const { usuario } = useUsuario();
   const [dia, setDia] = useState(hoy);
   const [turnos, setTurnos] = useState<Turno[] | null>(null);
   const [error, setError] = useState<Error | null>(null);
@@ -258,6 +260,11 @@ function PanelDelDia({ medicoId, quien }: { medicoId: string; quien: string }) {
           </div>
 
           {turnos && <CajaDelDia turnos={turnos} />}
+          {turnos && (
+            <div className="fila-botones" style={{ marginBottom: '0.75rem' }}>
+              <button type="button" className="btn btn-outline" onClick={() => imprimirCierreCaja(dia, turnos, usuario.nombre)}>🧾 Imprimir cierre de caja del día</button>
+            </div>
+          )}
           {turnos && datos.total.agendados > 0 && <ResaltarPendientes filas={coberturasDelDia(turnos)} cuando={cuando} />}
 
           <div className="graficos-dia">

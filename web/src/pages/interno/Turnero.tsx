@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { cambiarEstadoTurno, suscribirTurnos } from '../../api/datos';
+import { cambiarEstadoTurno, suscribirTurnos, turnosDelDia } from '../../api/datos';
 import { useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { Aviso, Cargando, EstudioBadge, Paginacion, Vacio } from '../../components/ui';
@@ -8,7 +8,7 @@ import { ESTADOS_TURNO, ESTADO_TURNO_ESTILO, TIPOS_ESTUDIO, type EstadoTurno } f
 import { descargarCSV } from '../../lib/csv';
 import { mensajeError } from '../../lib/errores';
 import { diaSemana, fechaConDia, hoyLocal, primerDiaDelMes, sumarDias, ultimoDiaDelMes } from '../../lib/fechas';
-import { imprimirTabla } from '../../lib/imprimir';
+import { imprimirCierreCaja, imprimirTabla } from '../../lib/imprimir';
 import { normalizar } from '../../lib/texto';
 import { linkConfirmacionTurno } from '../../lib/whatsapp';
 import type { Turno } from '../../types';
@@ -130,6 +130,15 @@ export function Turnero() {
 
   const [atendiendo, setAtendiendo] = useState<Turno | null>(null);
 
+  async function cierreDeCaja() {
+    try {
+      const lista = await turnosDelDia(hoy, esMedico ? miMedicoId : null);
+      imprimirCierreCaja(hoy, lista, usuario.nombre);
+    } catch (e) {
+      setError(mensajeError(e));
+    }
+  }
+
   async function cambiarEstado(t: Turno, estado: EstadoTurno) {
     if (estado === 'CANCELADO' && !confirm(`¿Cancelar el turno de ${t.pacienteNombre} (${fechaConDia(t.fecha)} ${t.hora} hs)? El horario queda libre y no se puede deshacer.`)) return;
     try {
@@ -155,7 +164,10 @@ export function Turnero() {
           <h2>📅 Turnero</h2>
           <p className="texto-suave">{esMedico ? 'Tus turnos.' : 'Turnos de toda la clínica.'} Se actualiza solo cuando alguien reserva o cambia un turno.</p>
         </div>
-        <AsignarTurno />
+        <div className="fila-botones">
+          <button type="button" className="btn btn-outline" onClick={() => void cierreDeCaja()} title="Imprimir lo cobrado hoy, por medio de pago">🧾 Cierre de caja</button>
+          <AsignarTurno />
+        </div>
       </div>
 
       {/* ----- Barra de filtros ----- */}

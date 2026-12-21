@@ -4,6 +4,7 @@ import { useUsuario } from '../../auth/AuthContext';
 import { Avatar } from '../../components/ui';
 import { NOMBRE_ROL } from '../../config/constants';
 import { AlertaInformes } from './AlertaInformes';
+import { AvisoRespaldo } from '../../components/Respaldo';
 import { seccionesPara } from './secciones';
 import { useTema } from './temas';
 import { guardarSonido, Sonidos, sonidoActivo } from '../../lib/sonidos';
@@ -77,6 +78,7 @@ export function IntranetLayout() {
           </nav>
         </aside>
         <main className="intranet__principal" id="contenido">
+          {rol === 'ADMIN' && <AvisoRespaldo />}
           <Outlet />
         </main>
       </div>

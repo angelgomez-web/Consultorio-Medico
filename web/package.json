@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",
+    "fflate": "^0.8.4",
     "firebase": "^13.5.1",
     "jspdf": "^4.2.1",
     "qrcode.react": "^4.2.0",

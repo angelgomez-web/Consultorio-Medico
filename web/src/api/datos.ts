@@ -239,6 +239,15 @@ export async function actualizarPaciente(dni: string, cambios: Partial<DatosPaci
 
 // ---------------- Turnos ----------------
 /** Escucha en tiempo real los turnos de un rango de fechas (opcionalmente de un profesional). */
+/** Los turnos de un día (una sola lectura), por ejemplo para el cierre de caja. */
+export async function turnosDelDia(fecha: string, medicoId?: string | null): Promise<Turno[]> {
+  // Sin orderBy en la consulta (evita un índice extra): se ordena acá.
+  const filtros: QueryConstraint[] = [where('fecha', '==', fecha)];
+  if (medicoId) filtros.unshift(where('medicoId', '==', medicoId));
+  const snap = await getDocs(query(collection(db, 'turnos'), ...filtros));
+  return snap.docs.map((d) => conId<Turno>(d)).sort((a, b) => a.hora.localeCompare(b.hora));
+}
+
 export function suscribirTurnos(
   params: { desde: string; hasta: string; medicoId?: string | null },
   alCambiar: (turnos: Turno[], truncado: boolean) => void,

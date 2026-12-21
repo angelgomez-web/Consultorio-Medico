@@ -4,6 +4,7 @@ import { guardarAgenda, obtenerAgenda } from '../../api/datos';
 import { claves, useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { Aviso, Cargando, Campo } from '../../components/ui';
+import { TarjetaAparatos } from '../../components/Aparatos';
 import { mensajeError } from '../../lib/errores';
 import { aMinutos, fechaConDia, generarRangoHoras, hoyLocal } from '../../lib/fechas';
 import type { Agenda, Franjas } from '../../types';
@@ -114,6 +115,7 @@ export function Horarios() {
         </div>
       )}
       {medicoId && <EditorAgenda key={medicoId} medicoId={medicoId} nombre={medico?.nombre ?? ''} soloLectura={!puedeEditar} />}
+      {puedeEditar && <TarjetaAparatos />}
     </div>
   );
 }

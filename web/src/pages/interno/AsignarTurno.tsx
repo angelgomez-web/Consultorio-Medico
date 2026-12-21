@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { obtenerPaciente } from '../../api/datos';
 import { Funciones } from '../../api/funciones';
 import { useMedicos } from '../../api/hooks';
@@ -10,7 +10,8 @@ import { TIPOS_ESTUDIO } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { fechaConDia, hoyLocal } from '../../lib/fechas';
 import { soloDigitos } from '../../lib/texto';
-import type { Paciente } from '../../types';
+import type { Estudio, Paciente } from '../../types';
+import { AvisoAparatos } from '../../components/Aparatos';
 import { UBICACION_INICIAL } from '../../config/ubicacion';
 
 const INICIAL = {
@@ -20,8 +21,15 @@ const INICIAL = {
   obraSocial: '', medicoId: '', fecha: '', hora: '',
 };
 
-/** Botón + formulario para que recepción (o el médico, en su agenda) asigne un turno. */
-export function AsignarTurno({ dniInicial = '' }: { dniInicial?: string }) {
+/**
+ * Botón + formulario para que recepción (o el médico, en su agenda) asigne un turno.
+ * Con `pedido` no muestra botón: se abre para darle turno a un estudio que pidió el médico.
+ */
+export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
+  dniInicial?: string;
+  pedido?: Estudio | null;
+  alTerminarPedido?: () => void;
+}) {
   const { rol, medicoId: miMedicoId } = useUsuario();
   const esMedico = rol === 'MEDICO';
   const { data: medicos = [] } = useMedicos();
@@ -35,12 +43,30 @@ export function AsignarTurno({ dniInicial = '' }: { dniInicial?: string }) {
 
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
-  function abrir() {
-    setF({ ...INICIAL, fecha: hoyLocal(), dni: dniInicial, medicoId: esMedico ? (miMedicoId ?? '') : '' });
+  const modoPedido = pedido !== undefined;
+  const [estudioId, setEstudioId] = useState('');
+
+  function abrir(dni = dniInicial, motivo: string = INICIAL.motivo) {
+    // Si hay un solo profesional, ya queda elegido.
+    const unico = medicos.length === 1 ? medicos[0].id : '';
+    setF({ ...INICIAL, fecha: hoyLocal(), dni, motivo, medicoId: esMedico ? (miMedicoId ?? '') : unico });
     setPaciente(undefined);
     setMensaje(null);
     setAbierto(true);
-    if (dniInicial) void buscar(dniInicial);
+    if (dni) void buscar(dni);
+  }
+
+  useEffect(() => {
+    if (!pedido) return;
+    setEstudioId(pedido.id);
+    abrir(pedido.pacienteId, pedido.tipo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedido]);
+
+  function cerrar() {
+    setAbierto(false);
+    setEstudioId('');
+    if (modoPedido) alTerminarPedido?.();
   }
 
   async function buscar(valor = f.dni) {
@@ -80,8 +106,14 @@ export function AsignarTurno({ dniInicial = '' }: { dniInicial?: string }) {
         obraSocial: f.obraSocial,
         pacienteDni: soloDigitos(f.dni),
         pacienteNuevo: paciente ? undefined : { nombre: f.nombre, telefono: f.telefono, email: f.email },
+        estudioId: estudioId || undefined,
       });
       void qc.invalidateQueries({ queryKey: ['horarios'] });
+      void qc.invalidateQueries({ queryKey: ['aparatos'] });
+      if (estudioId) {
+        void qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
+        setEstudioId('');
+      }
       setMensaje({ tipo: 'ok', texto: `✅ Turno asignado a ${f.nombre}: ${fechaConDia(f.fecha)} a las ${f.hora} hs.` });
       setF((x) => ({ ...x, hora: '' }));
     } catch (err) {
@@ -94,8 +126,14 @@ export function AsignarTurno({ dniInicial = '' }: { dniInicial?: string }) {
 
   return (
     <>
-      <button type="button" className="btn-nav-pill btn-nav-solid" onClick={abrir}>+ Asignar turno</button>
-      <Modal titulo="Asignar nuevo turno" abierto={abierto} alCerrar={() => setAbierto(false)} ancho={720}>
+      {!modoPedido && <button type="button" className="btn-nav-pill btn-nav-solid" onClick={() => abrir()}>+ Asignar turno</button>}
+      <Modal titulo={modoPedido ? 'Dar turno al estudio pedido' : 'Asignar nuevo turno'} abierto={abierto} alCerrar={cerrar} ancho={720}>
+        {modoPedido && pedido && estudioId && (
+          <Aviso tipo="info" sonido={false}>
+            🔬 <strong>{pedido.tipo}</strong> pedido{pedido.solicitante ? ` por ${pedido.solicitante}` : ''} el {fechaConDia(pedido.fecha)}
+            {pedido.motivo ? ` · ${pedido.motivo}` : ''}. Al guardar, sale de la lista de estudios para dar turno.
+          </Aviso>
+        )}
         <form onSubmit={enviar}>
           <fieldset className="grupo">
             <legend>Paciente</legend>
@@ -162,11 +200,12 @@ export function AsignarTurno({ dniInicial = '' }: { dniInicial?: string }) {
                 <SelectorHorario medicoId={f.medicoId} fecha={f.fecha} valor={f.hora} alCambiar={(h) => set('hora', h)} />
               </Campo>
             </div>
+            <AvisoAparatos motivo={f.motivo} fecha={f.fecha} />
           </fieldset>
 
           {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
           <div className="fila-botones fila-botones--fin">
-            <button type="button" className="btn btn-outline" onClick={() => setAbierto(false)}>Cerrar</button>
+            <button type="button" className="btn btn-outline" onClick={cerrar}>Cerrar</button>
             <button type="submit" className="btn btn-primary" disabled={enviando}>{enviando ? 'Guardando...' : 'Guardar turno'}</button>
           </div>
         </form>

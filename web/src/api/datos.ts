@@ -6,6 +6,7 @@ import {
 import type { EstadoEstudio, EstadoTurno, MedioPago, TipoDocumento } from '../config/constants';
 import { auth, db } from '../lib/firebase';
 import { idOcupacion } from '../logic/agenda';
+import { aparatoDelMotivo, APARATOS_POR_DEFECTO, TIPOS_APARATO, type TipoAparato } from '../logic/dominio';
 import type { DatosArchivo } from '../lib/archivoEstudio';
 import { hoyLocal } from '../lib/fechas';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
@@ -283,6 +284,15 @@ export async function turnosDePaciente(dni: string, medicoId?: string | null): P
  * Cambia el estado de un turno. En la misma escritura deja constancia en la auditoría y,
  * si se cancela, libera el horario para que otra persona lo pueda reservar.
  */
+/** Al cancelar: libera el horario y, si era Holter/MAPA, el aparato de ese día. */
+async function liberarCandados(b: ReturnType<typeof writeBatch>, id: string, t: Turno): Promise<void> {
+  const refs = [doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora))];
+  const tipo = aparatoDelMotivo(t.motivo);
+  if (tipo && typeof t.aparato === 'number') refs.push(doc(db, 'aparatos', `${tipo}_${t.fecha}_${t.aparato}`));
+  const snaps = await Promise.all(refs.map((r) => getDoc(r).catch(() => null)));
+  snaps.forEach((c, i) => { if (c?.exists() && c.data().turnoId === id) b.delete(refs[i]); });
+}
+
 export async function cambiarEstadoTurno(id: string, estado: EstadoTurno, uid: string): Promise<void> {
   const ref = doc(db, 'turnos', id);
   const snap = await getDoc(ref);
@@ -299,11 +309,7 @@ export async function cambiarEstadoTurno(id: string, estado: EstadoTurno, uid: s
   b.set(doc(collection(db, 'auditoria')), {
     tipo: 'CAMBIO_ESTADO_TURNO', turnoId: id, de: t.estado, a: estado, porUid: uid, en: serverTimestamp(),
   });
-  if (estado === 'CANCELADO') {
-    const candado = doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora));
-    const c = await getDoc(candado);
-    if (c.exists() && c.data().turnoId === id) b.delete(candado);
-  }
+  if (estado === 'CANCELADO') await liberarCandados(b, id, t);
   await b.commit();
 }
 
@@ -346,11 +352,7 @@ export async function guardarAtencionTurno(id: string, datos: DatosAtencion, uid
     b.set(doc(collection(db, 'auditoria')), {
       tipo: 'CAMBIO_ESTADO_TURNO', turnoId: id, de: t.estado, a: datos.estado, porUid: uid, en: serverTimestamp(),
     });
-    if (datos.estado === 'CANCELADO') {
-      const candado = doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora));
-      const c = await getDoc(candado);
-      if (c.exists() && c.data().turnoId === id) b.delete(candado);
-    }
+    if (datos.estado === 'CANCELADO') await liberarCandados(b, id, t);
   }
   await b.commit();
 }
@@ -415,6 +417,8 @@ export async function crearEstudio(params: {
   informe: string;
   profesional: string;
   creadoPorUid: string;
+  /** Pedido por el médico para que secretaría le dé turno. */
+  pendienteDeTurno?: boolean;
 }): Promise<string> {
   const { paciente } = params;
   // Copia de quiénes atienden al paciente, leída en el momento (las reglas exigen que coincida)
@@ -438,9 +442,50 @@ export async function crearEstudio(params: {
     creadoPorUid: params.creadoPorUid,
     realizadoEn: params.estado === 'INDICADO' ? null : serverTimestamp(),
     informadoEn: params.estado === 'INFORMADO' ? serverTimestamp() : null,
+    ...(params.pendienteDeTurno ? { pendienteDeTurno: true } : {}),
     creadoEn: serverTimestamp(),
   });
   return r.id;
+}
+
+// ---------------- Estudios pedidos: tarea de secretaría ----------------
+/** Estudios que pidió el médico y todavía no tienen turno (más viejos primero). */
+export async function estudiosParaDarTurno(): Promise<Estudio[]> {
+  const snap = await getDocs(query(collection(db, 'estudios'), where('pendienteDeTurno', '==', true), limit(100)));
+  return snap.docs.map((d) => conId<Estudio>(d)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+/** Se le dio turno al estudio pedido: sale de la lista de tareas. */
+export async function vincularEstudioConTurno(estudioId: string, turnoId: string, turnoFecha: string): Promise<void> {
+  await updateDoc(doc(db, 'estudios', estudioId), { pendienteDeTurno: false, turnoId, turnoFecha });
+}
+
+/** Sacar de la lista sin turno (por ejemplo, se lo hace en otro lado). */
+export async function descartarPedidoDeTurno(estudioId: string): Promise<void> {
+  await updateDoc(doc(db, 'estudios', estudioId), { pendienteDeTurno: false });
+}
+
+// ---------------- Aparatos (Holter / MAPA) ----------------
+export type Equipos = Record<TipoAparato, number>;
+
+export async function obtenerEquipos(): Promise<Equipos> {
+  const snaps = await Promise.all(TIPOS_APARATO.map((t) => getDoc(doc(db, 'equipos', t))));
+  const r = {} as Equipos;
+  TIPOS_APARATO.forEach((t, i) => {
+    const c = snaps[i].data()?.cantidad;
+    r[t] = typeof c === 'number' ? c : APARATOS_POR_DEFECTO;
+  });
+  return r;
+}
+
+export async function guardarEquipo(tipo: TipoAparato, cantidad: number, uid: string): Promise<void> {
+  await setDoc(doc(db, 'equipos', tipo), { cantidad: Math.max(0, Math.min(20, Math.round(cantidad))), actualizadoEn: serverTimestamp(), actualizadoPor: uid });
+}
+
+/** Números de aparato ya tomados ese día. */
+export async function aparatosUsados(tipo: TipoAparato, fecha: string): Promise<number[]> {
+  const snap = await getDocs(query(collection(db, 'aparatos'), where('tipo', '==', tipo), where('fecha', '==', fecha)));
+  return snap.docs.map((d) => Number(d.data().numero));
 }
 
 /** Avanza el estado de un estudio. Opcional: el informe escrito y/o los datos del archivo subido. */

@@ -73,6 +73,7 @@ beforeEach(async () => {
       franjasPorDia: { 5: { manana: true, mananaInicio: '08:00', mananaFin: '12:00', tarde: true, tardeInicio: '17:00', tardeFin: '18:00' } },
     };
     await setDoc(doc(db, 'agendas/sosa'), { medicoId: 'sosa', ...agenda });
+    await setDoc(doc(db, 'equipos/holter'), { cantidad: 2 });
     await setDoc(doc(db, 'agendas/m2'), { medicoId: 'm2', ...agenda });
     await setDoc(doc(db, 'turnos/t1'), turnoBase);
     await setDoc(doc(db, 'turnos/t2'), { ...turnoBase, medicoId: 'm2', pacienteId: '22222222', pacienteUid: 'uid-pac2' });
@@ -104,6 +105,9 @@ interface Reserva {
   sumarMedico?: boolean;
   sinCandado?: boolean;
   pacienteNuevo?: Record<string, unknown>;
+  /** Holter con este número de aparato (toma también su candado). */
+  aparato?: number;
+  sinCandadoAparato?: boolean;
 }
 function reservar(r: Reserva) {
   const medicoId = r.medicoId ?? 'sosa';
@@ -119,7 +123,8 @@ function reservar(r: Reserva) {
     pacienteId, pacienteDni: pacienteId, pacienteUid: r.pacienteUid === undefined ? 'uid-pac' : r.pacienteUid,
     pacienteNombre: r.pacienteNombre ?? 'Ana', pacienteTelefono: '', pacienteEmail: '',
     medicoId, medicoNombre: medicoId === 'sosa' ? 'Dra. Sosa' : 'Dr. Otro', especialidad: 'Cardiología',
-    fecha, hora, motivo: 'Consulta', modalidadPago,
+    fecha, hora, motivo: r.aparato === undefined ? 'Consulta' : 'Holter', modalidadPago,
+    ...(r.aparato === undefined ? {} : { aparato: r.aparato }),
     obraSocialNombre: modalidadPago === 'Particular' ? 'Particular' : 'IOSFA',
     arancel: r.arancel ?? (modalidadPago === 'Particular' ? 18000 : 0),
     estado: 'PENDIENTE', creadoPorUid: r.uid, creadoPorNombre: r.creadoPorNombre, creadoPorRol: r.rol,
@@ -130,6 +135,9 @@ function reservar(r: Reserva) {
     b.set(doc(r.db, `ocupacion/${medicoId}_${fecha}_${hora.replace(':', '')}`), {
       turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp(),
     });
+  }
+  if (r.aparato !== undefined && !r.sinCandadoAparato) {
+    b.set(doc(r.db, `aparatos/holter_${fecha}_${r.aparato}`), { tipo: 'holter', fecha, numero: r.aparato, turnoId: turnoRef.id, creadoEn: serverTimestamp() });
   }
   return b.commit();
 }
@@ -351,6 +359,27 @@ describe('reserva de turnos (sin servidor)', () => {
   it('la auditoría tiene que coincidir con el cambio real', async () => {
     const db = recepcion().firestore();
     await assertFails(setDoc(doc(db, 'auditoria/x2'), { tipo: 'CAMBIO_ESTADO_TURNO', turnoId: 't1', de: 'PENDIENTE', a: 'ATENDIDO', porUid: 'uid-rec', en: serverTimestamp() }));
+  });
+});
+
+describe('aparatos de Holter y MAPA', () => {
+  it('recepción cambia la cantidad de aparatos; el médico y el paciente no', async () => {
+    await assertSucceeds(setDoc(doc(recepcion().firestore(), 'equipos/holter'), { cantidad: 3 }));
+    await assertFails(setDoc(doc(medico().firestore(), 'equipos/holter'), { cantidad: 9 }));
+    await assertFails(setDoc(doc(paciente().firestore(), 'equipos/presurometria'), { cantidad: 1 }));
+    await assertFails(setDoc(doc(recepcion().firestore(), 'equipos/ecografo'), { cantidad: 1 }));
+  });
+  it('con 2 Holter, se dan 2 por día y el tercero no', async () => {
+    await assertSucceeds(comoRecepcion({ hora: '09:00', aparato: 0 }));
+    await assertSucceeds(comoRecepcion({ hora: '09:30', aparato: 1 }));
+    await assertFails(comoRecepcion({ hora: '10:00', aparato: 1 }));
+    await assertFails(comoRecepcion({ hora: '10:00', aparato: 2 }));
+    // Sin tomar un aparato, un Holter no se puede dar
+    await assertFails(comoRecepcion({ hora: '10:30', extra: { motivo: 'Holter' } }));
+  });
+  it('un turno puede vincular el estudio pedido y el turno que reprograma', async () => {
+    await assertSucceeds(comoRecepcion({ extra: { estudioId: 'e1', reprogramadoDe: 't1' } }));
+    await assertFails(comoRecepcion({ hora: '09:30', extra: { estudioId: 123 } }));
   });
 });
 

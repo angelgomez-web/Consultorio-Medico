@@ -13,6 +13,7 @@ import { normalizar } from '../../lib/texto';
 import { linkConfirmacionTurno } from '../../lib/whatsapp';
 import type { Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
+import { EstudiosParaDarTurno } from '../../components/EstudiosParaDarTurno';
 import { Sonidos } from '../../lib/sonidos';
 import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
 
@@ -169,6 +170,8 @@ export function Turnero() {
           <AsignarTurno />
         </div>
       </div>
+
+      {!esMedico && <EstudiosParaDarTurno />}
 
       {/* ----- Barra de filtros ----- */}
       <section className="card filtros" aria-label="Filtros">

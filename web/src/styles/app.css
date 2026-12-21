@@ -632,3 +632,38 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 
 /* ---------- Aviso de respaldo ---------- */
 .aviso-respaldo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; padding: 0.75rem 1rem; margin-bottom: 1rem; border-radius: 12px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; font-weight: 600; }
+
+/* ---------- Pedir estudios / reprogramar (modal Atender) ---------- */
+.atender__pedir, .atender__reprogramar {
+  border: 1px solid var(--borde, #e2e8f0); border-radius: 12px; padding: 0.6rem 0.85rem; margin: 0.75rem 0;
+  display: grid; gap: 0.6rem;
+}
+.atender__pedir > summary, .atender__reprogramar > summary { cursor: pointer; font-weight: 600; }
+.atender__pedidos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.45rem; }
+.atender__pedido {
+  display: flex; align-items: center; gap: 0.45rem; padding: 0.45rem 0.6rem; border: 1.5px solid var(--borde, #e2e8f0);
+  border-radius: 10px; cursor: pointer; font-size: 0.92rem; transition: background 0.15s, border-color 0.15s;
+}
+.atender__pedido:has(input:disabled) { opacity: 0.6; cursor: default; }
+.atender__pedido--activo { font-weight: 600; }
+.contador-rojo {
+  display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 0.35rem; margin-left: 0.35rem;
+  border-radius: 999px; background: #dc2626; color: #fff; font-size: 0.75rem; font-weight: 700; vertical-align: middle;
+}
+
+/* ---------- Tareas de secretaría: estudios para dar turno ---------- */
+.tareas-estudios { border-left: 4px solid #f59e0b; }
+.tareas-estudios summary { cursor: pointer; }
+.tareas-estudios__lista { list-style: none; margin: 0.75rem 0 0; padding: 0; display: grid; gap: 0.5rem; }
+.tareas-estudios__item {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem;
+  padding: 0.6rem 0.75rem; border: 1px solid var(--borde, #e2e8f0); border-radius: 10px; background: #fffbeb;
+}
+.tareas-estudios__datos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; }
+
+/* ---------- Aparatos de Holter y MAPA ---------- */
+.aparatos__lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
+.aparatos__item { display: grid; gap: 0.4rem; justify-items: center; text-align: center; padding: 0.85rem; border: 1px solid var(--borde, #e2e8f0); border-radius: 12px; }
+.aparatos__control { display: flex; align-items: center; gap: 0.75rem; }
+.aparatos__control .btn { width: 2.6rem; height: 2.6rem; padding: 0; font-size: 1.3rem; }
+.aparatos__numero { font-size: 2rem; font-weight: 700; min-width: 2ch; }

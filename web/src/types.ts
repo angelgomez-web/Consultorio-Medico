@@ -100,6 +100,12 @@ export interface Turno {
   medioPago?: MedioPago;
   cobradoPor?: string;
   cobradoEn?: Timestamp | null;
+  /** Estudio pedido por el médico al que corresponde este turno. */
+  estudioId?: string;
+  /** Turno anterior, si este es una reprogramación. */
+  reprogramadoDe?: string;
+  /** Holter / MAPA: número de aparato asignado ese día (0, 1, ...). */
+  aparato?: number;
 }
 
 export interface Estudio {
@@ -127,6 +133,10 @@ export interface Estudio {
   creadoPorUid: string;
   realizadoEn?: Timestamp | null;
   informadoEn?: Timestamp | null;
+  /** El médico lo pidió y secretaría todavía tiene que darle turno. */
+  pendienteDeTurno?: boolean;
+  turnoId?: string;
+  turnoFecha?: string;
 }
 
 export interface HistoriaClinica {

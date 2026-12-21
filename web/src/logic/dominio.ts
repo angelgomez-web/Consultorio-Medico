@@ -19,6 +19,16 @@ export const TIPOS_ESTUDIO = [
   'Ergometría',
 ] as const;
 
+/** Estudios que usan un aparato que el paciente se lleva 24 hs (hay pocos). */
+export const TIPOS_APARATO = ['holter', 'presurometria'] as const;
+export type TipoAparato = (typeof TIPOS_APARATO)[number];
+export const NOMBRE_APARATO: Record<TipoAparato, string> = { holter: 'Holter', presurometria: 'MAPA (Presurometría)' };
+/** Aparatos de cada tipo si todavía no se configuró la cantidad. */
+export const APARATOS_POR_DEFECTO = 2;
+export function aparatoDelMotivo(motivo: string): TipoAparato | null {
+  return motivo === 'Holter' ? 'holter' : motivo === 'Presurometría' ? 'presurometria' : null;
+}
+
 export const MODALIDADES = ['Obra Social', 'Particular'] as const;
 export type Modalidad = (typeof MODALIDADES)[number];
 

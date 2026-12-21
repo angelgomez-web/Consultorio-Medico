@@ -1,13 +1,17 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { actualizarPaciente, agregarEvolucion, guardarAtencionTurno, obtenerPaciente } from '../api/datos';
+import { actualizarPaciente, agregarEvolucion, crearEstudio, estudiosDePaciente, guardarAtencionTurno, obtenerPaciente } from '../api/datos';
+import { Funciones } from '../api/funciones';
+import { AvisoAparatos } from './Aparatos';
+import { SelectorHorario } from './SelectorHorario';
+import { ESTADOS_ABIERTOS } from '../logic/dominio';
 import { UBICACION_INICIAL, type Ubicacion } from '../config/ubicacion';
 import { CamposUbicacion } from './CamposUbicacion';
 import { useUsuario } from '../auth/AuthContext';
-import { ESTADOS_TURNO, ESTADO_TURNO_ESTILO, MEDIOS_PAGO, type EstadoTurno, type MedioPago } from '../config/constants';
+import { ESTADOS_TURNO, ESTADO_TURNO_ESTILO, MEDIOS_PAGO, TIPOS_ESTUDIO, type EstadoTurno, type MedioPago } from '../config/constants';
 import { mensajeError } from '../lib/errores';
-import { fechaConDia } from '../lib/fechas';
+import { fechaConDia, hoyLocal } from '../lib/fechas';
 import { Sonidos } from '../lib/sonidos';
 import { pesos } from '../lib/texto';
 import type { Turno } from '../types';
@@ -64,6 +68,18 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
     queryFn: () => obtenerPaciente(turno!.pacienteDni).catch(() => null),
     enabled: !!turno,
   });
+  // Estudios que ya tiene pedidos (para no pedirlos dos veces).
+  const { data: estudiosPac = [] } = useQuery({
+    queryKey: ['estudios', turno?.pacienteDni],
+    queryFn: () => estudiosDePaciente(turno!.pacienteDni).catch(() => []),
+    enabled: !!turno,
+  });
+  const qc = useQueryClient();
+  const [pedidos, setPedidos] = useState<string[]>([]);
+  const [motivoPedido, setMotivoPedido] = useState('');
+  const [nuevaFecha, setNuevaFecha] = useState('');
+  const [nuevaHora, setNuevaHora] = useState('');
+  const [reprogramando, setReprogramando] = useState(false);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
 
@@ -77,6 +93,10 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
     setMedio(turno.medioPago ?? 'Efectivo');
     setError('');
     setUbicacionTocada(false);
+    setPedidos([]);
+    setMotivoPedido('');
+    setNuevaFecha('');
+    setNuevaHora('');
   }, [turno]);
 
   useEffect(() => {
@@ -87,6 +107,29 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
   const cancelado = turno.estado === 'CANCELADO';
   const esMedico = rol === 'MEDICO';
   const particular = turno.modalidadPago === 'Particular';
+  const abierto = ESTADOS_ABIERTOS.includes(turno.estado);
+  const yaPedidos = new Set(estudiosPac.filter((e) => e.estado === 'INDICADO').map((e) => e.tipo));
+  const tiposPedibles = TIPOS_ESTUDIO.filter((t) => t.nombre !== 'Consulta');
+
+  async function reprogramar() {
+    if (!turno || !nuevaFecha || !nuevaHora) return;
+    if (!confirm(`¿Pasar el turno de ${turno.pacienteNombre} al ${fechaConDia(nuevaFecha)} a las ${nuevaHora} hs? El horario actual queda libre.`)) return;
+    setReprogramando(true);
+    setError('');
+    try {
+      await Funciones.reprogramarTurno({ turnoId: turno.id, fecha: nuevaFecha, hora: nuevaHora });
+      Sonidos.estado();
+      void qc.invalidateQueries({ queryKey: ['horarios'] });
+      void qc.invalidateQueries({ queryKey: ['aparatos'] });
+      alGuardar?.();
+      alCerrar();
+    } catch (err) {
+      setError(mensajeError(err));
+      void qc.invalidateQueries({ queryKey: ['horarios', turno.medicoId, nuevaFecha] });
+    } finally {
+      setReprogramando(false);
+    }
+  }
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
@@ -107,6 +150,19 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
       }, usuario.uid);
       if (ficha && ubicacionTocada) {
         await actualizarPaciente(turno.pacienteDni, { provincia: ubicacion.provincia, ciudad: ubicacion.ciudad.trim(), barrio: ubicacion.barrio.trim() });
+      }
+      if (pedidos.length) {
+        if (!ficha) throw new Error('No se pudo leer la ficha del paciente para pedir los estudios. Probá de nuevo.');
+        const solicitante = esMedico ? usuario.nombre : turno.medicoNombre;
+        for (const tipo of pedidos) {
+          await crearEstudio({
+            paciente: ficha, tipo, titulo: tipo, motivo: motivoPedido.trim(), solicitante,
+            fecha: hoyLocal(), estado: 'INDICADO', informe: '', profesional: '', creadoPorUid: usuario.uid,
+            pendienteDeTurno: true,
+          });
+        }
+        void qc.invalidateQueries({ queryKey: ['estudios'] });
+        void qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
       }
       if (esMedico && aHistoria && notas.trim()) {
         await agregarEvolucion(turno.pacienteDni, `${turno.motivo || 'Consulta'} — ${notas.trim()}`, usuario.nombre, usuario.uid);
@@ -134,6 +190,8 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
         </div>
         <div className="atender__etiquetas">
           <EstudioBadge nombre={turno.motivo} />
+          {typeof turno.aparato === 'number' && <span className="texto-suave">🔌 Aparato n.º {turno.aparato + 1}</span>}
+          {turno.reprogramadoDe && <span className="texto-suave">↪ Reprogramado</span>}
           <span className="texto-suave">{particular ? `Particular · ${pesos(turno.arancel || 0)}` : turno.obraSocialNombre}</span>
         </div>
       </div>
@@ -184,6 +242,54 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
                 {ficha.ciudad ? <span className="texto-suave">({ficha.ciudad}{ficha.barrio ? `, ${ficha.barrio}` : ''})</span> : <span className="atender__falta">falta completar</span>}
               </summary>
               <CamposUbicacion obligatorio={false} valor={ubicacion} alCambiar={(u) => { setUbicacion((x) => ({ ...x, ...u })); setUbicacionTocada(true); }} />
+            </details>
+          )}
+
+          {ficha && (
+            <details className="atender__pedir" open={pedidos.length > 0}>
+              <summary>
+                🔬 Pedir estudios{pedidos.length ? <span className="contador-rojo">{pedidos.length}</span> : null}
+                <span className="texto-suave"> · secretaría le da el turno</span>
+              </summary>
+              <div className="atender__pedidos">
+                {tiposPedibles.map((t) => {
+                  const ya = yaPedidos.has(t.nombre);
+                  const marcado = pedidos.includes(t.nombre);
+                  return (
+                    <label key={t.nombre} className={`atender__pedido${marcado ? ' atender__pedido--activo' : ''}`}
+                      style={marcado ? { borderColor: t.color, background: t.bg } : undefined}>
+                      <input type="checkbox" checked={marcado} disabled={ya}
+                        onChange={(e) => setPedidos((p) => (e.target.checked ? [...p, t.nombre] : p.filter((x) => x !== t.nombre)))} />
+                      {t.nombre}{ya && <small className="texto-suave"> (ya pedido)</small>}
+                    </label>
+                  );
+                })}
+              </div>
+              {pedidos.length > 0 && (
+                <Campo etiqueta="Motivo / diagnóstico presuntivo (opcional)">
+                  <input maxLength={300} value={motivoPedido} onChange={(e) => setMotivoPedido(e.target.value)} placeholder="Ej.: palpitaciones, control de HTA" />
+                </Campo>
+              )}
+              {pedidos.length > 0 && <p className="texto-suave" style={{ margin: 0 }}>Al guardar, quedan en la ficha como pedidos y le aparecen a secretaría en el Turnero para darle turno.</p>}
+            </details>
+          )}
+
+          {abierto && (
+            <details className="atender__reprogramar">
+              <summary>📅 Reprogramar este turno</summary>
+              <div className="grilla-2">
+                <Campo etiqueta="Nuevo día">
+                  <input type="date" value={nuevaFecha} min={hoyLocal()} onChange={(e) => { setNuevaFecha(e.target.value); setNuevaHora(''); }} />
+                </Campo>
+                <Campo etiqueta="Nuevo horario">
+                  <SelectorHorario medicoId={turno.medicoId} fecha={nuevaFecha} valor={nuevaHora} alCambiar={setNuevaHora} />
+                </Campo>
+              </div>
+              <AvisoAparatos motivo={turno.motivo} fecha={nuevaFecha} />
+              <button type="button" className="btn btn-outline" disabled={!nuevaFecha || !nuevaHora || reprogramando} onClick={() => void reprogramar()}>
+                {reprogramando ? 'Reprogramando…' : 'Reprogramar'}
+              </button>
+              <p className="texto-suave" style={{ margin: 0 }}>Se da el turno nuevo con los mismos datos y el actual queda cancelado (su horario se libera).</p>
             </details>
           )}
 

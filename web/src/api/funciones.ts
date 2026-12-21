@@ -12,15 +12,15 @@ import {
   arrayUnion, collection, doc, getCountFromServer, getDoc, getDocs, limit, query, runTransaction,
   serverTimestamp, setDoc, updateDoc, where, writeBatch, type QueryConstraint,
 } from 'firebase/firestore';
-import { obtenerUsuario, perfilActual } from './datos';
+import { aparatosUsados, cambiarEstadoTurno, obtenerUsuario, perfilActual, vincularEstudioConTurno } from './datos';
 import { auth, configFirebase, db, usarEmuladores } from '../lib/firebase';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
 import { agendaPorDefecto, evaluarDisponibilidad, idOcupacion, type Agenda } from '../logic/agenda';
-import { ESTADOS_ABIERTOS, MODALIDADES, ROLES_PERSONAL, TIPOS_ESTUDIO, type EstadoTurno, type Modalidad } from '../logic/dominio';
+import { aparatoDelMotivo, APARATOS_POR_DEFECTO, ESTADOS_ABIERTOS, MODALIDADES, NOMBRE_APARATO, type TipoAparato, ROLES_PERSONAL, TIPOS_ESTUDIO, type EstadoTurno, type Modalidad } from '../logic/dominio';
 import { calcularEstadisticas, periodoAnterior, type ResultadoEstadisticas as ResultadoCalculo, type TurnoParaEstadistica } from '../logic/estadisticas';
 import { ahoraLocal, diasEntre, esFechaValida, esHoraValida, sumarDias } from '../logic/fechas';
 import { calcularGeografia, type UbicacionPaciente } from '../logic/ubicacion';
-import type { Disponibilidad, Usuario } from '../types';
+import type { Disponibilidad, Turno, Usuario } from '../types';
 
 export interface DatosRegistroPaciente {
   nombre: string;
@@ -46,6 +46,18 @@ export interface DatosReserva {
   pacienteDni?: string;
   /** Solo personal: datos para dar de alta al paciente si no existe. */
   pacienteNuevo?: { nombre: string; telefono: string; email: string; provincia?: string; ciudad?: string; barrio?: string };
+  /** Estudio pedido por el médico al que corresponde este turno (sale de las tareas de secretaría). */
+  estudioId?: string;
+  /** Turno que se reprograma. */
+  reprogramadoDe?: string;
+}
+
+export interface AparatosDelDia {
+  tipo: TipoAparato;
+  nombre: string;
+  cantidad: number;
+  usados: number[];
+  libres: number;
 }
 
 export interface DatosUsuarioPersonal {
@@ -306,6 +318,17 @@ async function horariosDisponibles({ medicoId, fecha }: { medicoId: string; fech
   });
 }
 
+/** Holter / MAPA: cuántos aparatos hay y cuántos quedan libres ese día. null si el estudio no usa aparato. */
+async function aparatosLibres({ motivo, fecha }: { motivo: string; fecha: string }): Promise<AparatosDelDia | null> {
+  const tipo = aparatoDelMotivo(motivo);
+  if (!tipo || !esFechaValida(fecha)) return null;
+  const [eq, usados] = await Promise.all([getDoc(doc(db, 'equipos', tipo)), aparatosUsados(tipo, fecha)]);
+  const c = eq.data()?.cantidad;
+  const cantidad = typeof c === 'number' ? c : APARATOS_POR_DEFECTO;
+  const enUso = usados.filter((n) => n < cantidad);
+  return { tipo, nombre: NOMBRE_APARATO[tipo], cantidad, usados: enUso, libres: Math.max(0, cantidad - enUso.length) };
+}
+
 async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string }> {
   const { uid, perfil } = await sesion();
   const rol = perfil.rol;
@@ -345,6 +368,28 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
   if (!medicoSnap.exists() || medicoSnap.data().activo === false) falla('El profesional no está disponible.');
   const medico = medicoSnap.data();
   if (!disp.slots.find((s) => s.hora === hora && s.disponible)) falla(disp.motivo || 'Ese horario ya no está disponible. Elegí otro.');
+
+  // Holter / MAPA: hay pocos aparatos y cada uno se coloca una vez por día (se retira a las 24 hs).
+  const tipoAparato = aparatoDelMotivo(d.motivo);
+  let aparato: number | null = null;
+  if (tipoAparato) {
+    const equipoRef = doc(db, 'equipos', tipoAparato);
+    const [eq, usados] = await Promise.all([getDoc(equipoRef), aparatosUsados(tipoAparato, fecha)]);
+    if (!eq.exists()) {
+      // La primera vez se guarda la cantidad por defecto (las reglas la necesitan para validar).
+      if (rol !== 'ADMIN' && rol !== 'RECEPCIONISTA') falla('Para este estudio pedí el turno a recepción.');
+      await setDoc(equipoRef, { cantidad: APARATOS_POR_DEFECTO, actualizadoEn: serverTimestamp(), actualizadoPor: uid });
+    }
+    const cantidad = eq.exists() ? Number(eq.data().cantidad) : APARATOS_POR_DEFECTO;
+    for (let n = 0; n < cantidad; n++) if (!usados.includes(n)) { aparato = n; break; }
+    if (aparato === null) {
+      falla(cantidad === 0
+        ? `No hay aparatos de ${NOMBRE_APARATO[tipoAparato]} disponibles (están todos fuera de servicio).`
+        : `Ese día ya están ocupados los ${cantidad} aparatos de ${NOMBRE_APARATO[tipoAparato]}. Elegí otro día.`);
+    }
+  }
+  const estudioId = d.estudioId ? texto(d.estudioId, 'estudio', { max: 40 }) : '';
+  const reprogramadoDe = d.reprogramadoDe ? texto(d.reprogramadoDe, 'turno anterior', { max: 40 }) : '';
   const paciente: Record<string, unknown> | null = pacienteLeido;
 
   if (rol === 'PACIENTE' && mios) {
@@ -378,9 +423,11 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
   const turnoRef = doc(collection(db, 'turnos'));
   const candadoRef = doc(db, 'ocupacion', idOcupacion(medicoId, fecha, hora));
   const nombrePac = String(datosPac.nombre);
+  const aparatoRef = tipoAparato && aparato !== null ? doc(db, 'aparatos', `${tipoAparato}_${fecha}_${aparato}`) : null;
   try {
     await runTransaction(db, async (tx) => {
       if ((await tx.get(candadoRef)).exists()) falla('Ese horario se acaba de ocupar. Elegí otro.');
+      if (aparatoRef && (await tx.get(aparatoRef)).exists()) falla('Ese aparato se acaba de asignar a otro paciente. Probá de nuevo.');
       if (nuevo) tx.set(pacRef, nuevo);
       // El profesional del turno pasa a ver la ficha y la historia de este paciente.
       else if (!asignados.includes(medicoId)) tx.update(pacRef, { medicosIds: arrayUnion(medicoId) });
@@ -407,7 +454,11 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
         busqueda: `${normalizar(nombrePac)} ${dni}`.slice(0, 200),
         recordatorio24hEnviado: fecha <= sumarDias(ahoraLocal().fecha, 1),
         creadoEn: serverTimestamp(),
+        ...(aparato !== null ? { aparato } : {}),
+        ...(estudioId ? { estudioId } : {}),
+        ...(reprogramadoDe ? { reprogramadoDe } : {}),
       });
+      if (aparatoRef) tx.set(aparatoRef, { tipo: tipoAparato, fecha, numero: aparato, turnoId: turnoRef.id, creadoEn: serverTimestamp() });
       tx.set(candadoRef, { turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp() });
     });
   } catch (e) {
@@ -417,7 +468,29 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
     }
     throw e;
   }
+  // El estudio pedido ya tiene turno: sale de las tareas de secretaría.
+  if (estudioId) await vincularEstudioConTurno(estudioId, turnoRef.id, fecha).catch(() => undefined);
   return { ok: true, id: turnoRef.id };
+}
+
+/**
+ * Reprogramar: se da un turno nuevo con los mismos datos (profesional, estudio, cobertura)
+ * y recién entonces se cancela el anterior, así nunca queda el paciente sin turno.
+ */
+async function reprogramarTurno({ turnoId, fecha, hora }: { turnoId: string; fecha: string; hora: string }): Promise<{ ok: boolean; id: string }> {
+  const { uid } = await sesion();
+  const snap = await getDoc(doc(db, 'turnos', turnoId));
+  if (!snap.exists()) falla('El turno ya no existe.');
+  const t = { id: snap.id, ...snap.data() } as Turno;
+  if (!ESTADOS_ABIERTOS.includes(t.estado as EstadoTurno)) falla('Solo se pueden reprogramar turnos que todavía no se atendieron ni se cancelaron.');
+  if (t.fecha === fecha && t.hora === hora) falla('Elegí un día u horario distinto al actual.');
+  const r = await reservarTurno({
+    medicoId: t.medicoId, fecha, hora, motivo: t.motivo,
+    modalidadPago: t.modalidadPago as Modalidad, obraSocial: t.obraSocialNombre,
+    pacienteDni: t.pacienteId, reprogramadoDe: t.id, estudioId: t.estudioId,
+  });
+  await cambiarEstadoTurno(t.id, 'CANCELADO', uid);
+  return r;
 }
 
 // ---------------- Estadísticas ----------------
@@ -592,6 +665,8 @@ export const Funciones = {
   cambiarAccesoUsuario,
   horariosDisponibles,
   reservarTurno,
+  reprogramarTurno,
+  aparatosLibres,
   estadisticas,
   sembrarDatosIniciales,
   recalcularAsignaciones,

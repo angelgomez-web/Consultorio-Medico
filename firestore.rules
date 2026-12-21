@@ -252,6 +252,38 @@ service cloud.firestore {
       allow write: if gestiona();
     }
 
+    // ---------- Aparatos (Holter y MAPA): cuántos hay de cada uno ----------
+    // id = 'holter' | 'presurometria'. Recepción y administración suben o bajan la cantidad
+    // (si se compra uno o se rompe). Cada aparato se coloca una vez por día (se retira a las 24 hs).
+    match /equipos/{tipo} {
+      allow read: if tieneRol();
+      allow write: if gestiona()
+        && tipo in ['holter', 'presurometria']
+        && request.resource.data.keys().hasOnly(['cantidad', 'actualizadoEn', 'actualizadoPor'])
+        && request.resource.data.cantidad is int
+        && request.resource.data.cantidad >= 0 && request.resource.data.cantidad <= 20;
+    }
+
+    // Uso de un aparato en un día (id = tipo_fecha_número). Se toma junto con el turno:
+    // si ya estaba tomado falla, y no se puede usar un número mayor a la cantidad de aparatos.
+    match /aparatos/{id} {
+      allow read: if tieneRol();
+      allow create: if tieneRol()
+        && request.resource.data.keys().hasOnly(['tipo', 'fecha', 'numero', 'turnoId', 'creadoEn'])
+        && request.resource.data.tipo in ['holter', 'presurometria']
+        && request.resource.data.numero is int && request.resource.data.numero >= 0
+        && request.resource.data.numero < get(/databases/$(database)/documents/equipos/$(request.resource.data.tipo)).data.cantidad
+        && id == request.resource.data.tipo + '_' + request.resource.data.fecha + '_' + string(request.resource.data.numero)
+        && request.resource.data.turnoId is string
+        && !exists(rutaTurno(request.resource.data.turnoId))
+        && getAfter(rutaTurno(request.resource.data.turnoId)).data.fecha == request.resource.data.fecha
+        && getAfter(rutaTurno(request.resource.data.turnoId)).data.aparato == request.resource.data.numero;
+      // Se libera cuando su turno se cancela.
+      allow delete: if tieneRol()
+        && getAfter(rutaTurno(resource.data.turnoId)).data.estado == 'CANCELADO';
+      allow update: if false;
+    }
+
     // ---------- Turnos ----------
     function rutaTurno(turnoId) { return /databases/$(database)/documents/turnos/$(turnoId); }
     function idOcupacion(medicoId, fecha, hora) { return medicoId + '_' + fecha + '_' + hora.replace(':', ''); }
@@ -270,7 +302,13 @@ service cloud.firestore {
           'pacienteId', 'pacienteUid', 'pacienteNombre', 'pacienteDni', 'pacienteTelefono', 'pacienteEmail',
           'medicoId', 'medicoNombre', 'especialidad', 'fecha', 'hora', 'motivo', 'modalidadPago',
           'obraSocialNombre', 'arancel', 'estado', 'creadoPorUid', 'creadoPorNombre', 'creadoPorRol',
-          'busqueda', 'recordatorio24hEnviado', 'creadoEn'])
+          'busqueda', 'recordatorio24hEnviado', 'creadoEn', 'estudioId', 'reprogramadoDe', 'aparato'])
+        && (!('estudioId' in d) || (d.estudioId is string && d.estudioId.size() <= 40))
+        && (!('reprogramadoDe' in d) || (d.reprogramadoDe is string && d.reprogramadoDe.size() <= 40))
+        && (!('aparato' in d) || (d.aparato is int && d.aparato >= 0 && d.aparato < 20))
+        // Holter y MAPA: hay pocos aparatos; el turno tiene que tomar uno libre de ese día.
+        && (!(d.motivo in ['Holter', 'Presurometría']) || ('aparato' in d
+          && getAfter(/databases/$(database)/documents/aparatos/$((d.motivo == 'Holter' ? 'holter' : 'presurometria') + '_' + d.fecha + '_' + string(d.aparato))).data.turnoId == turnoId))
         && d.estado == 'PENDIENTE'
         && d.creadoPorUid == miUid() && d.creadoPorRol == miRol && d.creadoPorNombre == miPerfil.get('nombre', '')
         && d.creadoEn == request.time

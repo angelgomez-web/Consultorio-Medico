@@ -1,0 +1,91 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { descartarPedidoDeTurno, estudiosParaDarTurno } from '../api/datos';
+import { CLINICA } from '../config/constants';
+import { AsignarTurno } from '../pages/interno/AsignarTurno';
+import { mensajeError } from '../lib/errores';
+import { diasEntre } from '../logic/fechas';
+import { fechaConDia, hoyLocal } from '../lib/fechas';
+import { Sonidos } from '../lib/sonidos';
+import { linkWhatsApp } from '../lib/whatsapp';
+import type { Estudio } from '../types';
+import { Aviso, EstudioBadge } from './ui';
+
+/** Cuántos estudios pedidos esperan turno (para el número rojo del menú). */
+export function useEstudiosParaDarTurno(habilitado: boolean) {
+  return useQuery({
+    queryKey: ['estudios-para-turno'],
+    queryFn: estudiosParaDarTurno,
+    enabled: habilitado,
+    refetchInterval: 60_000,
+  });
+}
+
+/**
+ * Tarea de secretaría: los estudios que pidió el médico al atender y todavía no tienen turno.
+ * "Dar turno" abre el formulario con el paciente y el estudio ya cargados.
+ */
+export function EstudiosParaDarTurno() {
+  const qc = useQueryClient();
+  const { data = [], error } = useEstudiosParaDarTurno(true);
+  const [pedido, setPedido] = useState<Estudio | null>(null);
+  const [errorAccion, setErrorAccion] = useState('');
+  const hoy = hoyLocal();
+
+  async function quitar(e: Estudio) {
+    if (!confirm(`¿Sacar el ${e.tipo} de ${e.pacienteNombre} de esta lista sin darle turno? (El estudio sigue en su ficha como pedido.)`)) return;
+    setErrorAccion('');
+    try {
+      await descartarPedidoDeTurno(e.id);
+      Sonidos.borrado();
+      await qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
+    } catch (err) {
+      setErrorAccion(mensajeError(err));
+    }
+  }
+
+  // El formulario queda montado aunque la lista se vacíe al dar el último turno (así se ve el "listo").
+  const formulario = <AsignarTurno pedido={pedido} alTerminarPedido={() => setPedido(null)} />;
+  if (error) return <Aviso tipo="error" sonido={false}>No se pudieron leer los estudios pedidos: {mensajeError(error)}</Aviso>;
+  if (!data.length) return formulario;
+
+  return (
+    <section className="card tareas-estudios" aria-label="Estudios para dar turno">
+      <details open>
+        <summary>
+          <strong>📋 Estudios pedidos para dar turno</strong> <span className="contador-rojo">{data.length}</span>
+          <span className="texto-suave"> · los pidió el médico al atender; hay que llamar al paciente y darle el turno</span>
+        </summary>
+        {errorAccion && <Aviso tipo="error">{errorAccion}</Aviso>}
+        <ul className="tareas-estudios__lista">
+          {data.map((e) => {
+            const dias = diasEntre(e.fecha, hoy);
+            const wa = e.pacienteTelefono
+              ? linkWhatsApp(e.pacienteTelefono, `Hola ${e.pacienteNombre}, te escribimos de ${CLINICA.nombre} para darte el turno del estudio ${e.tipo} que te indicaron. ¿Qué día te queda bien?`)
+              : '';
+            return (
+              <li key={e.id} className="tareas-estudios__item">
+                <div className="tareas-estudios__datos">
+                  <EstudioBadge nombre={e.tipo} />
+                  <Link to={`/intranet/pacientes/${e.pacienteId}`}><strong>{e.pacienteNombre}</strong></Link>
+                  <span className="texto-suave">
+                    DNI {e.pacienteId}{e.solicitante ? ` · pidió ${e.solicitante}` : ''} · {fechaConDia(e.fecha)}
+                    {dias > 0 ? ` (hace ${dias} día${dias === 1 ? '' : 's'})` : ' (hoy)'}
+                  </span>
+                  {e.motivo && <span className="texto-suave">Motivo: {e.motivo}</span>}
+                </div>
+                <div className="fila-botones">
+                  {wa && <a className="btn btn-outline" href={wa} target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>}
+                  <button type="button" className="btn btn-primary" onClick={() => setPedido(e)}>📅 Dar turno</button>
+                  <button type="button" className="btn btn-outline" onClick={() => void quitar(e)} title="Sacar de la lista sin turno">✖</button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+      {formulario}
+    </section>
+  );
+}

@@ -5,6 +5,7 @@ import { Funciones } from '../../api/funciones';
 import { useMedicos } from '../../api/hooks';
 import { Aviso, Campo, OpcionesObraSocial } from '../../components/ui';
 import { SelectorHorario } from '../../components/SelectorHorario';
+import { AvisoAparatos } from '../../components/Aparatos';
 import { ESPECIALIDADES, TIPOS_ESTUDIO } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { hoyLocal, sumarDias } from '../../lib/fechas';
@@ -116,6 +117,7 @@ export function NuevoTurno() {
             <SelectorHorario medicoId={medicoId} fecha={fecha} valor={hora} alCambiar={setHora} />
           </Campo>
         </div>
+        <AvisoAparatos motivo={motivo} fecha={fecha} />
         <Aviso tipo="error">{error}</Aviso>
         <button type="submit" className="btn btn-primary" disabled={enviando || !hora}>{enviando ? 'Reservando...' : 'Confirmar reserva'}</button>
       </form>

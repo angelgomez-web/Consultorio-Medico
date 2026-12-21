@@ -85,7 +85,7 @@ export const Sonidos = {
     tono(c, 700, c.currentTime + 0.025, 0.06, 0.04, 'sine');
   }),
   /** Pasar el mouse por encima: un roce muy corto y bajito. */
-  pasar: siActivo((c) => tono(c, 1900, c.currentTime, 0.04, 0.022, 'sine')),
+  pasar: siActivo((c) => tono(c, 1320, c.currentTime, 0.06, 0.06, 'triangle')),
   /** Algo se guardó bien: dos notas que suben. */
   exito: siActivo((c) => {
     tono(c, 659.25, c.currentTime, 0.12, 0.09, 'triangle');
@@ -128,6 +128,11 @@ export const Sonidos = {
  * su propio sonido (data-sonido) no suenan dos veces. Se instala una sola vez.
  */
 export function instalarSonidoDeBotones(): void {
+  // El navegador no deja sonar nada hasta que la persona toca la página: al primer clic o tecla se habilita.
+  const habilitar = () => { if (sonidoActivo()) contexto(); };
+  document.addEventListener('pointerdown', habilitar, { capture: true });
+  document.addEventListener('keydown', habilitar, { capture: true });
+
   document.addEventListener('click', (e) => {
     const el = (e.target as HTMLElement | null)?.closest('button, a, summary, select, input[type="checkbox"], input[type="radio"], .side-nav-btn, .cuadro-dato, .mapa-estudio');
     if (!el || el.hasAttribute('data-sonido') || (el as HTMLButtonElement).disabled) return;
@@ -141,11 +146,11 @@ export function instalarSonidoDeBotones(): void {
   document.addEventListener('pointerover', (e) => {
     if (e.pointerType !== 'mouse') return;
     if (!/^\/(intranet|portal)/.test(location.pathname)) return;
-    const el = (e.target as HTMLElement | null)?.closest('button:not(:disabled), a, summary, select, label:has(input[type="checkbox"]), .side-nav-btn, .cuadro-dato, .mapa-estudio');
+    const el = (e.target as HTMLElement | null)?.closest('button:not(:disabled), a, summary, select, input:not([type="hidden"]):not(:disabled), textarea, label:has(input), [role="button"], [role="tab"], .chip, .side-nav-btn, .cuadro-dato, .mapa-estudio, tbody tr, .card');
     if (!el || el === ultimo) return;
     ultimo = el;
     const ahora = performance.now();
-    if (ahora - ultimaVez < 70) return; // al barrer rápido con el mouse no se amontonan
+    if (ahora - ultimaVez < 90) return; // al barrer rápido con el mouse no se amontonan
     ultimaVez = ahora;
     Sonidos.pasar();
   });

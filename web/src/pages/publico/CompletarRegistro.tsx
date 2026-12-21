@@ -26,7 +26,7 @@ export function CompletarRegistro() {
 
   async function verificarCorreo() {
     setOcupado(true);
-    await s.recargar();
+    await s.recargar(true);
     setOcupado(false);
     if (!cuenta.emailVerified) setMensaje({ tipo: 'error', texto: 'Todavía no vemos el correo confirmado. Abrí el enlace que te enviamos y volvé a tocar el botón.' });
     else setMensaje(null);
@@ -52,7 +52,7 @@ export function CompletarRegistro() {
       await cuenta.getIdToken(true);
       const r = await Funciones.registrarPaciente(d.data);
       registroPendiente.borrar();
-      await s.recargar();
+      await s.recargar(true);
       navigate('/portal', { replace: true, state: { bienvenida: r.vinculado ? 'vinculado' : 'nuevo' } });
     } catch (err) {
       setMensaje({ tipo: 'error', texto: mensajeError(err) });
@@ -68,7 +68,7 @@ export function CompletarRegistro() {
       await cuenta.getIdToken(true);
       await Funciones.activarAdminInicial({ nombre: datos.nombre.trim() });
       registroPendiente.borrar();
-      await s.recargar();
+      await s.recargar(true);
       navigate('/intranet', { replace: true });
     } catch (err) {
       setMensaje({ tipo: 'error', texto: mensajeError(err) });

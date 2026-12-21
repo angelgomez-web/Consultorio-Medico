@@ -1,6 +1,6 @@
 import { onIdTokenChanged, signOut, type User } from 'firebase/auth';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { obtenerUsuario } from '../api/datos';
+import { olvidarPerfil, perfilActual } from '../api/datos';
 import { ROLES_PERSONAL, type Rol } from '../config/constants';
 import { auth } from '../lib/firebase';
 import type { Usuario } from '../types';
@@ -21,8 +21,11 @@ interface EstadoSesion {
 
 interface ValorSesion extends EstadoSesion {
   esPersonal: boolean;
-  /** Vuelve a leer el token y el perfil (después de registrarse o confirmar el correo). */
-  recargar: () => Promise<void>;
+  /**
+   * Vuelve a leer el perfil. Con forzar: también recarga la cuenta y renueva el token
+   * (solo hace falta después de confirmar el correo).
+   */
+  recargar: (forzar?: boolean) => Promise<EstadoSesion>;
   cerrarSesion: () => Promise<void>;
 }
 
@@ -34,7 +37,8 @@ async function leerSesion(cuenta: User | null, forzar = false): Promise<EstadoSe
   if (!cuenta) return { ...INICIAL, cargando: false };
   // Token nuevo si se pide (p. ej. después de confirmar el correo): las reglas leen email_verified de ahí.
   if (forzar) await cuenta.getIdToken(true);
-  const perfil = await obtenerUsuario(cuenta.uid);
+  olvidarPerfil();
+  const perfil = await perfilActual(cuenta.uid);
   const usuario = perfil && perfil.activo !== false ? perfil : null;
   const rol = (usuario?.rol as Rol | undefined) ?? null;
   return {
@@ -61,10 +65,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const recargar = useCallback(async () => {
+  const recargar = useCallback(async (forzar = false) => {
     const cuenta = auth.currentUser;
-    if (cuenta) await cuenta.reload();
-    setEstado(await leerSesion(auth.currentUser, true));
+    if (cuenta && forzar) await cuenta.reload();
+    const nuevo = await leerSesion(auth.currentUser, forzar);
+    setEstado(nuevo);
+    return nuevo;
   }, []);
 
   const cerrarSesion = useCallback(async () => {

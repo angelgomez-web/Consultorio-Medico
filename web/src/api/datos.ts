@@ -22,6 +22,26 @@ export async function obtenerUsuario(uid: string): Promise<Usuario | null> {
   return snap.exists() ? ({ uid, ...snap.data() } as Usuario) : null;
 }
 
+/**
+ * Perfil de quien usa la app, leído una sola vez y guardado en memoria: lo consultan casi
+ * todos los listados (para saber si es médico o paciente) y no hace falta ir al servidor cada vez.
+ */
+let perfilEnMemoria: { uid: string; perfil: Promise<Usuario | null> } | null = null;
+
+export function perfilActual(uid: string): Promise<Usuario | null> {
+  if (!perfilEnMemoria || perfilEnMemoria.uid !== uid) {
+    const perfil = obtenerUsuario(uid);
+    perfilEnMemoria = { uid, perfil };
+    perfil.catch(() => { perfilEnMemoria = null; });
+  }
+  return perfilEnMemoria.perfil;
+}
+
+/** Descarta el perfil guardado (al cerrar sesión, registrarse o cambiar datos). */
+export function olvidarPerfil(): void {
+  perfilEnMemoria = null;
+}
+
 export async function actualizarMiPerfil(uid: string, cambios: Partial<Pick<Usuario, 'nombre' | 'telefono' | 'fotoPerfil' | 'firmaDigital'>>) {
   await updateDoc(doc(db, 'usuarios', uid), { ...cambios, actualizadoEn: serverTimestamp() });
 }
@@ -90,13 +110,13 @@ export async function quitarFeriado(fecha: string): Promise<void> {
 async function medicoActual(): Promise<string | null> {
   const u = auth.currentUser;
   if (!u) return null;
-  const perfil = await obtenerUsuario(u.uid);
+  const perfil = await perfilActual(u.uid);
   return perfil?.rol === 'MEDICO' && typeof perfil.medicoId === 'string' ? perfil.medicoId : null;
 }
 
 /** DNI del paciente con sesión iniciada (de su perfil). */
 async function pacienteDeLaCuenta(uid: string): Promise<string> {
-  const perfil = await obtenerUsuario(uid);
+  const perfil = await perfilActual(uid);
   if (!perfil?.pacienteId) throw new Error('Tu cuenta no tiene una ficha de paciente asociada.');
   return perfil.pacienteId;
 }

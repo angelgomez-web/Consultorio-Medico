@@ -7,7 +7,6 @@ import { z } from 'zod';
 import { useSesion } from '../../auth/AuthContext';
 import { Aviso, Campo, Modal } from '../../components/ui';
 import { mensajeError } from '../../lib/errores';
-import { obtenerUsuario } from '../../api/datos';
 import { auth } from '../../lib/firebase';
 import { CamposDatosPaciente, DATOS_VACIOS, esquemaDatosPaciente, registroPendiente } from './DatosPaciente';
 
@@ -55,14 +54,13 @@ function FormLogin({ alRecuperar, alRegistrar, volverA, alEntrar }: { alRecupera
     setError('');
     setEnviando(true);
     try {
-      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-      await recargar();
-      const perfil = await obtenerUsuario(cred.user.uid);
-      if (perfil && perfil.activo === false) {
+      await signInWithEmailAndPassword(auth, email.trim(), password);
+      const sesion = await recargar();
+      if (sesion.desactivado) {
         await auth.signOut();
         throw new Error('Tu usuario está desactivado. Consultá con la administración.');
       }
-      const rol = perfil?.rol;
+      const rol = sesion.rol;
       alEntrar();
       if (!rol) navigate('/completar-registro');
       else if (volverA && volverA !== '/') navigate(volverA);

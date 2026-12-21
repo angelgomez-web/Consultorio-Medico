@@ -1,0 +1,427 @@
+rules_version = '2';
+
+// Reglas de seguridad de Firestore — CEMECARD (versión sin servidor, plan Spark)
+//
+// No hay Cloud Functions: TODA la seguridad está en estas reglas.
+// El rol de cada usuario está en su perfil usuarios/{uid} (campo "rol"). Nadie puede
+// darse un rol a sí mismo: los del equipo los crea el administrador; el paciente solo
+// puede crearse un perfil de PACIENTE ligado a su propia ficha (y con su correo verificado).
+//   PACIENTE       → solo ve y gestiona lo suyo (perfil.pacienteId = DNI)
+//   MEDICO         → su agenda, sus turnos y SOLO sus pacientes (pacientes.medicosIds) con sus
+//                    historias, estudios y documentos (perfil.medicoId)
+//   RECEPCIONISTA  → turnos, pacientes, horarios y feriados de toda la clínica
+//   ADMIN          → todo lo anterior + equipo y profesionales
+// Un usuario con activo == false no tiene ningún rol (no ve nada).
+//
+// Todo lo que no está permitido explícitamente queda denegado
+// (incluidas las colecciones viejas "clinica_*").
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Sesión y rol ----------
+    function autenticado() { return request.auth != null; }
+    function miUid() { return request.auth.uid; }
+    function rutaPerfil() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
+    function tienePerfil() { return autenticado() && exists(rutaPerfil()); }
+    function perfil() { return get(rutaPerfil()).data; }
+    function rol() {
+      return tienePerfil() && perfil().get('activo', false) == true ? perfil().get('rol', '') : '';
+    }
+    function esAdmin() { return rol() == 'ADMIN'; }
+    function esRecepcion() { return rol() == 'RECEPCIONISTA'; }
+    function esMedico() { return rol() == 'MEDICO'; }
+    function esPaciente() { return rol() == 'PACIENTE'; }
+    function tieneRol() { return rol() in ['PACIENTE', 'MEDICO', 'RECEPCIONISTA', 'ADMIN']; }
+    // Gestión administrativa de toda la clínica (horarios, feriados, turnos de todos)
+    function gestiona() { return esAdmin() || esRecepcion(); }
+    function miMedicoId() { return esMedico() ? perfil().get('medicoId', '') : ''; }
+    function miPacienteId() { return esPaciente() ? perfil().get('pacienteId', '') : ''; }
+    function correo() { return request.auth.token.get('email', '').lower(); }
+    function correoVerificado() { return request.auth.token.get('email_verified', false) == true; }
+
+    // ---------- Utilidades ----------
+    function soloCambia(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
+    function textoCorto(campo, max) {
+      return !(campo in request.resource.data)
+        || (request.resource.data[campo] is string && request.resource.data[campo].size() <= max);
+    }
+    function listaDeIds(campo) {
+      return !(campo in request.resource.data)
+        || (request.resource.data[campo] is list && request.resource.data[campo].size() <= 50);
+    }
+    function rutaPaciente(pacienteId) { return /databases/$(database)/documents/pacientes/$(pacienteId); }
+    // El uid de la cuenta de portal vinculada al paciente (o null si no tiene)
+    function uidDePaciente(pacienteId) { return get(rutaPaciente(pacienteId)).data.get('uid', null); }
+    // Profesionales que atienden al paciente (se agregan al reservar un turno, o recepción a mano)
+    function medicosDePaciente(pacienteId) { return get(rutaPaciente(pacienteId)).data.get('medicosIds', []); }
+    // ¿El médico que pide es uno de los que atienden a este paciente?
+    function atiendeA(pacienteId) { return esMedico() && miMedicoId() in medicosDePaciente(pacienteId); }
+    // La lista de médicos del paciente solo puede crecer de a uno (al sacar turno con otro profesional)
+    function agregaHastaUnMedico() {
+      let antes = resource.data.get('medicosIds', []);
+      let despues = request.resource.data.get('medicosIds', []);
+      return despues is list && despues.hasAll(antes) && despues.size() <= antes.size() + 1;
+    }
+    function dniValido(dni) { return dni is string && dni.matches('^[0-9]{6,9}$'); }
+
+    // ---------- Horarios: ¿el turno cae dentro de la agenda del profesional? ----------
+    function aMinutos(hora) {
+      let p = hora.split(':');
+      return int(p[0]) * 60 + int(p[1]);
+    }
+    function enFranjaDesde(m, dur, ini, fin) {
+      return m >= ini && m + dur <= fin && (m - ini) % dur == 0;
+    }
+    function enFranja(m, dur, activa, inicio, fin) {
+      return activa == true && enFranjaDesde(m, dur, aMinutos(inicio), aMinutos(fin));
+    }
+    function horarioEnAgenda(medicoId, fecha, hora) {
+      let ag = get(/databases/$(database)/documents/agendas/$(medicoId)).data;
+      let f = fecha.split('-');
+      let dia = timestamp.date(int(f[0]), int(f[1]), int(f[2]));
+      let diaSemana = dia.dayOfWeek() % 7; // 0 = domingo ... 6 = sábado
+      let fr = ag.get('franjasPorDia', {}).get(string(diaSemana), ag);
+      let m = aMinutos(hora);
+      let dur = ag.duracionTurno;
+      return diaSemana in ag.diasSemana
+        && !(fecha in ag.get('fechasBloqueadas', []))
+        && !exists(/databases/$(database)/documents/feriados/$(fecha))
+        && (enFranja(m, dur, fr.get('manana', false), fr.get('mananaInicio', '00:00'), fr.get('mananaFin', '00:00'))
+          || enFranja(m, dur, fr.get('tarde', false), fr.get('tardeInicio', '00:00'), fr.get('tardeFin', '00:00')))
+        // En el futuro (Argentina = UTC-3) y como mucho a un año
+        && dia + duration.value(m + 180, 'm') > request.time
+        && dia < request.time + duration.value(366, 'd');
+    }
+
+    // ---------- Cuentas de usuario (perfil y rol) ----------
+    match /usuarios/{uid} {
+      allow read: if autenticado() && (miUid() == uid || esAdmin());
+
+      // Paciente que completa su registro: perfil de PACIENTE ligado a SU ficha (misma escritura)
+      allow create: if autenticado() && miUid() == uid && correoVerificado()
+        && request.resource.data.keys().hasOnly(['nombre', 'email', 'rol', 'pacienteId', 'telefono', 'fotoPerfil', 'activo', 'creadoEn'])
+        && request.resource.data.rol == 'PACIENTE'
+        && request.resource.data.activo == true
+        && request.resource.data.email == correo()
+        && dniValido(request.resource.data.pacienteId)
+        && getAfter(rutaPaciente(request.resource.data.pacienteId)).data.get('uid', null) == uid
+        && textoCorto('nombre', 120) && textoCorto('telefono', 30) && textoCorto('fotoPerfil', 200000);
+
+      // Primer administrador: solo el correo cargado a mano en configuracion/inicial (consola de Firebase)
+      allow create: if autenticado() && miUid() == uid && correoVerificado()
+        && exists(/databases/$(database)/documents/configuracion/inicial)
+        && correo() != ''
+        && correo() == get(/databases/$(database)/documents/configuracion/inicial).data.adminEmail.lower()
+        && request.resource.data.keys().hasOnly(['nombre', 'email', 'rol', 'telefono', 'fotoPerfil', 'activo', 'creadoEn'])
+        && request.resource.data.rol == 'ADMIN'
+        && request.resource.data.activo == true
+        && request.resource.data.email == correo()
+        && textoCorto('nombre', 120);
+
+      // El administrador da de alta al equipo
+      allow create: if esAdmin()
+        && request.resource.data.keys().hasOnly(['nombre', 'email', 'rol', 'medicoId', 'telefono', 'fotoPerfil', 'activo', 'creadoEn'])
+        && request.resource.data.rol in ['MEDICO', 'RECEPCIONISTA', 'ADMIN']
+        && request.resource.data.activo == true
+        && (request.resource.data.rol != 'MEDICO'
+          || (request.resource.data.medicoId is string
+            && exists(/databases/$(database)/documents/medicos/$(request.resource.data.medicoId))))
+        && textoCorto('nombre', 120) && textoCorto('telefono', 30) && textoCorto('email', 120);
+
+      // Cada uno edita solo sus datos de contacto. Rol, email, vínculos y "activo" no.
+      allow update: if autenticado() && miUid() == uid
+        && soloCambia(['nombre', 'telefono', 'fotoPerfil', 'firmaDigital', 'actualizadoEn'])
+        && (rol() in ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['nombre', 'firmaDigital']))
+        && textoCorto('nombre', 120) && textoCorto('telefono', 30)
+        && textoCorto('fotoPerfil', 200000) && textoCorto('firmaDigital', 300000);
+
+      // El administrador activa o desactiva a alguien del equipo (nunca a sí mismo ni a pacientes)
+      allow update: if esAdmin() && uid != miUid()
+        && resource.data.rol in ['MEDICO', 'RECEPCIONISTA', 'ADMIN']
+        && soloCambia(['activo', 'actualizadoEn'])
+        && request.resource.data.activo is bool;
+
+      allow delete: if false;
+    }
+
+    // Datos que solo se cargan a mano desde la consola (p. ej. el correo del primer administrador)
+    match /configuracion/{id} {
+      allow read, write: if false;
+    }
+
+    // ---------- Pacientes (ficha administrativa; id del documento = DNI) ----------
+    // Recepción y administración ven a todos. Cada médico ve SOLO a los pacientes que atiende
+    // (medicosIds). El paciente ve solo su ficha.
+    match /pacientes/{dni} {
+      allow read: if gestiona()
+        || (esMedico() && miMedicoId() in resource.data.get('medicosIds', []))
+        || (esPaciente() && dni == miPacienteId());
+
+      allow create: if (gestiona() || (esMedico() && request.resource.data.get('medicosIds', []) == [miMedicoId()]))
+        && request.resource.data.dni == dni
+        && dniValido(dni)
+        && request.resource.data.nombre is string && request.resource.data.nombre.size() > 1
+        && !('uid' in request.resource.data)
+        && listaDeIds('medicosIds')
+        && textoCorto('nombre', 120) && textoCorto('telefono', 30) && textoCorto('email', 120);
+
+      // Registro desde el portal: la persona crea SU ficha con SU correo verificado, junto con su perfil.
+      allow create: if autenticado() && !tienePerfil() && correoVerificado()
+        && request.resource.data.dni == dni
+        && dniValido(dni)
+        && request.resource.data.uid == miUid()
+        && request.resource.data.email == correo()
+        && request.resource.data.nombre is string && request.resource.data.nombre.size() > 2
+        && request.resource.data.get('medicosIds', []) is list
+        && request.resource.data.get('medicosIds', []).size() <= 1
+        && getAfter(rutaPerfil()).data.pacienteId == dni
+        && textoCorto('nombre', 120) && textoCorto('telefono', 30) && textoCorto('email', 120)
+        && textoCorto('obraSocial', 80) && textoCorto('nroAfiliado', 40)
+        && textoCorto('provincia', 60) && textoCorto('ciudad', 80) && textoCorto('barrio', 80);
+
+      // Registro desde el portal de alguien que la clínica ya tenía cargado: solo se vincula
+      // si el correo de la ficha coincide con el de la cuenta (así nadie se apropia de un DNI ajeno).
+      allow update: if autenticado() && !tienePerfil() && correoVerificado()
+        && resource.data.get('uid', null) == null
+        && correo() != ''
+        && resource.data.get('email', '') is string
+        && resource.data.get('email', '').lower() == correo()
+        && request.resource.data.uid == miUid()
+        && soloCambia(['uid', 'medicosIds', 'medicoCabeceraId', 'actualizadoEn'])
+        && agregaHastaUnMedico()
+        && getAfter(rutaPerfil()).data.pacienteId == dni;
+
+      // Recepción y administración editan la ficha y asignan profesionales.
+      // El DNI y el vínculo con la cuenta no se tocan desde el cliente.
+      allow update: if gestiona()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['dni', 'uid', 'creadoEn'])
+        && listaDeIds('medicosIds')
+        && textoCorto('nombre', 120) && textoCorto('telefono', 30) && textoCorto('email', 120);
+
+      // Un médico edita la ficha de SUS pacientes, pero no cambia quién los atiende.
+      allow update: if esMedico() && miMedicoId() in resource.data.get('medicosIds', [])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['dni', 'uid', 'creadoEn', 'medicosIds'])
+        && textoCorto('nombre', 120) && textoCorto('telefono', 30) && textoCorto('email', 120);
+
+      // El paciente actualiza sus datos de contacto y cobertura. Al sacar turno con un
+      // profesional nuevo, lo suma a su lista (de a uno, sin quitar a nadie).
+      allow update: if esPaciente() && dni == miPacienteId()
+        && soloCambia(['telefono', 'obraSocial', 'nroAfiliado', 'barrio', 'ciudad', 'provincia', 'medicosIds', 'actualizadoEn'])
+        && agregaHastaUnMedico()
+        && textoCorto('telefono', 30) && textoCorto('obraSocial', 80) && textoCorto('nroAfiliado', 40);
+
+      allow delete: if esAdmin();
+    }
+
+    // ---------- Profesionales (listado público para sacar turno) ----------
+    match /medicos/{medicoId} {
+      allow read: if true;
+      allow write: if esAdmin();
+    }
+
+    // ---------- Horarios de atención (id = medicoId) ----------
+    // Los lee cualquiera con sesión (hacen falta para ver horarios libres; no tienen datos de pacientes).
+    // Solo recepción y administración los modifican.
+    match /agendas/{medicoId} {
+      allow read: if tieneRol();
+      allow write: if gestiona()
+        && request.resource.data.medicoId == medicoId
+        && request.resource.data.diasSemana is list
+        && request.resource.data.duracionTurno in [10, 15, 20, 30, 45, 60]
+        && request.resource.data.fechasBloqueadas is list
+        && request.resource.data.fechasBloqueadas.size() <= 366;
+    }
+
+    // ---------- Feriados (id = fecha YYYY-MM-DD) ----------
+    match /feriados/{fecha} {
+      allow read: if true;
+      allow write: if gestiona();
+    }
+
+    // ---------- Turnos ----------
+    function rutaTurno(turnoId) { return /databases/$(database)/documents/turnos/$(turnoId); }
+    function idOcupacion(medicoId, fecha, hora) { return medicoId + '_' + fecha + '_' + hora.replace(':', ''); }
+    function rutaOcupacion(medicoId, fecha, hora) {
+      return /databases/$(database)/documents/ocupacion/$(idOcupacion(medicoId, fecha, hora));
+    }
+
+    // Un turno nuevo es válido si: los datos son coherentes con el paciente y el profesional,
+    // el horario está dentro de su agenda (futuro, sin feriado ni bloqueo) y se toma su
+    // "candado" de ocupación en la misma escritura (si ya estaba tomado, falla: no hay dobles turnos).
+    function turnoNuevoValido(turnoId, miRol, miPerfil) {
+      let d = request.resource.data;
+      let pac = getAfter(rutaPaciente(d.pacienteId)).data;
+      let med = get(/databases/$(database)/documents/medicos/$(d.medicoId)).data;
+      return d.keys().hasOnly([
+          'pacienteId', 'pacienteUid', 'pacienteNombre', 'pacienteDni', 'pacienteTelefono', 'pacienteEmail',
+          'medicoId', 'medicoNombre', 'especialidad', 'fecha', 'hora', 'motivo', 'modalidadPago',
+          'obraSocialNombre', 'arancel', 'estado', 'creadoPorUid', 'creadoPorNombre', 'creadoPorRol',
+          'busqueda', 'recordatorio24hEnviado', 'creadoEn'])
+        && d.estado == 'PENDIENTE'
+        && d.creadoPorUid == miUid() && d.creadoPorRol == miRol && d.creadoPorNombre == miPerfil.get('nombre', '')
+        && d.creadoEn == request.time
+        && d.fecha is string && d.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.hora is string && d.hora.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && d.motivo in ['Consulta', 'Riesgo Quirúrgico', 'ECG', 'EcoDoppler', 'Vasos del Cuello',
+          'Eco de Miembros Inferiores', 'Holter', 'Presurometría', 'Ergometría']
+        && d.modalidadPago in ['Obra Social', 'Particular']
+        && d.obraSocialNombre is string && d.obraSocialNombre.size() > 0 && d.obraSocialNombre.size() <= 80
+        && (d.modalidadPago != 'Particular' || d.obraSocialNombre == 'Particular')
+        && med.get('activo', true) != false
+        && d.medicoNombre == med.nombre
+        && d.especialidad == med.get('especialidad', '')
+        && d.arancel == (d.modalidadPago == 'Particular' ? med.get('valorConsulta', 0) : 0)
+        && dniValido(d.pacienteId) && d.pacienteDni == d.pacienteId
+        && d.pacienteNombre == pac.nombre
+        && d.pacienteUid == pac.get('uid', null)
+        && d.medicoId in pac.get('medicosIds', [])
+        && d.pacienteTelefono is string && d.pacienteTelefono.size() <= 30
+        && d.pacienteEmail is string && d.pacienteEmail.size() <= 120
+        && d.busqueda is string && d.busqueda.size() <= 200
+        && d.recordatorio24hEnviado is bool
+        && !exists(rutaOcupacion(d.medicoId, d.fecha, d.hora))
+        && getAfter(rutaOcupacion(d.medicoId, d.fecha, d.hora)).data.turnoId == turnoId
+        && horarioEnAgenda(d.medicoId, d.fecha, d.hora);
+    }
+
+    // El rol y el perfil se leen una sola vez (las reglas tienen un tope de 1000 operaciones por escritura)
+    function puedeCrearTurno(turnoId, r) {
+      let p = perfil();
+      let d = request.resource.data;
+      return (r == 'ADMIN' || r == 'RECEPCIONISTA'
+          || (r == 'MEDICO' && d.medicoId == p.get('medicoId', ''))
+          || (r == 'PACIENTE' && d.pacienteId == p.get('pacienteId', '')))
+        && turnoNuevoValido(turnoId, r, p);
+    }
+
+    match /turnos/{turnoId} {
+      allow read: if gestiona()
+        || (esMedico() && resource.data.medicoId == miMedicoId())
+        || (esPaciente() && resource.data.pacienteId == miPacienteId());
+
+      // Recepción/administración: cualquier profesional. Médico: solo en su agenda.
+      // Paciente: solo para sí mismo.
+      allow create: if puedeCrearTurno(turnoId, rol());
+
+      allow delete: if false;
+
+      // Cambio de estado por el personal. Un turno cancelado no se reactiva (se saca uno nuevo).
+      allow update: if (gestiona() || (esMedico() && resource.data.medicoId == miMedicoId()))
+        && resource.data.estado != 'CANCELADO'
+        && request.resource.data.estado in ['PENDIENTE', 'CONFIRMADO', 'EN_ESPERA', 'ATENDIDO', 'AUSENTE', 'CANCELADO']
+        && request.resource.data.actualizadoPor == miUid()
+        && soloCambia(['estado', 'notas', 'actualizadoPor', 'actualizadoEn', 'canceladoEn']);
+
+      // El paciente solo puede cancelar sus turnos pendientes o confirmados.
+      allow update: if esPaciente() && resource.data.pacienteId == miPacienteId()
+        && resource.data.estado in ['PENDIENTE', 'CONFIRMADO']
+        && request.resource.data.estado == 'CANCELADO'
+        && request.resource.data.actualizadoPor == miUid()
+        && soloCambia(['estado', 'actualizadoPor', 'actualizadoEn', 'canceladoEn']);
+    }
+
+    // Candados de horario (id = medico_fecha_HHMM). Solo dicen qué horario está tomado, sin datos del paciente.
+    match /ocupacion/{id} {
+      allow read: if tieneRol();
+      // Se toma junto con el turno nuevo, en la misma escritura.
+      allow create: if tieneRol()
+        && request.resource.data.keys().hasOnly(['turnoId', 'medicoId', 'fecha', 'hora', 'creadoEn'])
+        && request.resource.data.turnoId is string
+        && request.resource.data.hora is string
+        && id == idOcupacion(request.resource.data.medicoId, request.resource.data.fecha, request.resource.data.hora)
+        && !exists(rutaTurno(request.resource.data.turnoId))
+        && getAfter(rutaTurno(request.resource.data.turnoId)).data.medicoId == request.resource.data.medicoId
+        && getAfter(rutaTurno(request.resource.data.turnoId)).data.fecha == request.resource.data.fecha
+        && getAfter(rutaTurno(request.resource.data.turnoId)).data.hora == request.resource.data.hora;
+      // Se libera solo cuando su turno queda cancelado.
+      allow delete: if tieneRol()
+        && getAfter(rutaTurno(resource.data.turnoId)).data.estado == 'CANCELADO';
+      allow update: if false;
+    }
+
+    // ---------- Historias clínicas (id = DNI del paciente) ----------
+    // Información clínica sensible: solo los médicos que atienden al paciente, y administración.
+    match /historias/{dni} {
+      allow read: if esAdmin() || atiendeA(dni);
+      allow create, update: if atiendeA(dni)
+        && request.resource.data.pacienteId == dni
+        && textoCorto('antecedentes', 20000) && textoCorto('alergias', 2000) && textoCorto('medicacionActual', 5000);
+      allow delete: if false;
+
+      // Evoluciones: se agregan, nunca se editan ni se borran (registro médico inalterable).
+      match /evoluciones/{evolucionId} {
+        allow read: if esAdmin() || atiendeA(dni);
+        allow create: if atiendeA(dni)
+          && request.resource.data.profesionalUid == miUid()
+          && request.resource.data.creadoEn == request.time
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 20000;
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- Estudios ----------
+    // medicosIds es una copia de la del paciente: permite al médico listar "mis estudios" de un vistazo.
+    match /estudios/{estudioId} {
+      allow read: if gestiona()
+        || (esMedico() && miMedicoId() in resource.data.get('medicosIds', []))
+        || atiendeA(resource.data.pacienteId)
+        || (esPaciente() && resource.data.pacienteId == miPacienteId());
+
+      allow create: if (gestiona() || atiendeA(request.resource.data.pacienteId))
+        && request.resource.data.estado in ['INDICADO', 'REALIZADO', 'INFORMADO']
+        && request.resource.data.pacienteUid == uidDePaciente(request.resource.data.pacienteId)
+        && request.resource.data.get('medicosIds', []) == medicosDePaciente(request.resource.data.pacienteId)
+        && request.resource.data.creadoPorUid == miUid()
+        && textoCorto('titulo', 200) && textoCorto('informe', 20000);
+
+      // Avance de estado e informe. El paciente al que pertenece no se puede cambiar.
+      allow update: if (gestiona() || atiendeA(resource.data.pacienteId))
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pacienteId', 'pacienteUid', 'creadoPorUid', 'creadoEn', 'medicosIds'])
+        && request.resource.data.estado in ['INDICADO', 'REALIZADO', 'INFORMADO']
+        && textoCorto('informe', 20000);
+
+      // Administración vuelve a copiar la lista de médicos del paciente (botón "Recalcular").
+      allow update: if esAdmin()
+        && soloCambia(['medicosIds'])
+        && request.resource.data.medicosIds == medicosDePaciente(resource.data.pacienteId);
+
+      allow delete: if esAdmin();
+    }
+
+    // ---------- Documentos clínicos: recetas, certificados, informes ----------
+    // Solo los emite un médico que atiende al paciente, quedan firmados a su nombre y no se modifican.
+    match /documentos/{documentoId} {
+      allow read: if esAdmin()
+        || (esMedico() && resource.data.get('medicoUid', null) == miUid())
+        || atiendeA(resource.data.pacienteId)
+        || (esPaciente() && resource.data.pacienteId == miPacienteId());
+      allow create: if atiendeA(request.resource.data.pacienteId)
+        && request.resource.data.medicoUid == miUid()
+        && request.resource.data.tipo in ['receta', 'certificado', 'riesgo', 'ecg']
+        && request.resource.data.pacienteUid == uidDePaciente(request.resource.data.pacienteId)
+        && request.resource.data.creadoEn == request.time
+        && request.resource.data.texto is string && request.resource.data.texto.size() <= 20000;
+      allow update, delete: if false;
+    }
+
+    // ---------- Auditoría de cambios de estado de turnos ----------
+    // Se escribe junto con el cambio de estado; debe coincidir con lo que realmente cambió.
+    match /auditoria/{id} {
+      allow read: if esAdmin();
+      allow create: if tieneRol()
+        && request.resource.data.keys().hasOnly(['tipo', 'turnoId', 'de', 'a', 'porUid', 'en'])
+        && request.resource.data.tipo == 'CAMBIO_ESTADO_TURNO'
+        && request.resource.data.porUid == miUid()
+        && request.resource.data.en == request.time
+        && get(rutaTurno(request.resource.data.turnoId)).data.estado == request.resource.data.de
+        && getAfter(rutaTurno(request.resource.data.turnoId)).data.estado == request.resource.data.a;
+      allow update, delete: if false;
+    }
+
+    match /mail/{id} { allow read, write: if false; }
+  }
+}

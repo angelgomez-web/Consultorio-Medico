@@ -1,0 +1,80 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useUsuario } from '../../auth/AuthContext';
+import { Avatar } from '../../components/ui';
+import { NOMBRE_ROL } from '../../config/constants';
+import { AlertaInformes } from './AlertaInformes';
+import { seccionesPara } from './secciones';
+import { useTema } from './temas';
+
+export function IntranetLayout() {
+  const { usuario, rol, cerrarSesion } = useUsuario();
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const [lateralAbierto, setLateralAbierto] = useState(false);
+  const { tema } = useTema();
+  const navigate = useNavigate();
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const cerrar = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuAbierto(false);
+    };
+    document.addEventListener('click', cerrar);
+    return () => document.removeEventListener('click', cerrar);
+  }, []);
+
+  const claseLink = ({ isActive }: { isActive: boolean }) => `side-nav-btn${isActive ? ' active' : ''}`;
+
+  return (
+    <div className="intranet" style={{ background: tema.fondo }}>
+      <header className="intranet__cabecera">
+        <div className="intranet__cabecera-inner">
+          <button type="button" className="boton-menu" onClick={() => setLateralAbierto(!lateralAbierto)} aria-label="Abrir menú" aria-expanded={lateralAbierto}>☰</button>
+          <Link to="/intranet" className="clinic-logo">
+            <div className="logo-icon logo-icon--corazon" aria-hidden="true">♥</div>
+            <div className="logo-text"><strong>CEMECARD</strong><span>Sistema interno de gestión</span></div>
+          </Link>
+          <div className="fila-botones">
+            <Link to="/" className="btn btn-outline">← Sitio público</Link>
+            <div className="menu-usuario" ref={menuRef}>
+              <button type="button" className="menu-usuario__boton" onClick={() => setMenuAbierto(!menuAbierto)} aria-expanded={menuAbierto} aria-haspopup="menu">
+                <Avatar nombre={usuario.nombre} foto={usuario.fotoPerfil} />
+                <span className="menu-usuario__texto">
+                  <strong>{usuario.nombre} ▾</strong>
+                  <span className="badge-rol">{NOMBRE_ROL[rol]}</span>
+                </span>
+              </button>
+              {menuAbierto && (
+                <div className="menu-usuario__lista" role="menu">
+                  <button type="button" role="menuitem" onClick={() => { setMenuAbierto(false); navigate('/intranet/perfil'); }}>👤 Mi perfil</button>
+                  <button type="button" role="menuitem" onClick={() => { setMenuAbierto(false); navigate('/intranet/ajustes'); }}>⚙️ Apariencia</button>
+                  <button type="button" role="menuitem" className="texto-peligro" onClick={() => void cerrarSesion().then(() => navigate('/'))}>🚪 Cerrar sesión</button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div className="intranet__cuerpo">
+        <aside className={`intranet__lateral${lateralAbierto ? ' abierto' : ''}`} onClick={() => setLateralAbierto(false)}>
+          <nav aria-label="Secciones">
+            <NavLink to="/intranet" end className={claseLink}>🏠 Inicio</NavLink>
+            {seccionesPara(rol).map((s) => (
+              <NavLink key={s.ruta} to={`/intranet/${s.ruta}`} className={claseLink}>{s.icono} {s.titulo}</NavLink>
+            ))}
+            <div className="intranet__lateral-pie">
+              <NavLink to="/intranet/perfil" className={claseLink}>👤 Mi perfil</NavLink>
+              <NavLink to="/intranet/ajustes" className={claseLink}>⚙️ Apariencia</NavLink>
+            </div>
+          </nav>
+        </aside>
+        <main className="intranet__principal" id="contenido">
+          <Outlet />
+        </main>
+      </div>
+
+      {(rol === 'MEDICO' || rol === 'ADMIN') && <AlertaInformes />}
+    </div>
+  );
+}

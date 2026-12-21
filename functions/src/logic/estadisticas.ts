@@ -1,0 +1,226 @@
+import { horariosOfrecidos, type Agenda } from './agenda.js';
+import { ESTADOS_ABIERTOS, type EstadoTurno } from './dominio.js';
+import { diaSemana, diasEntre, sumarDias } from './fechas.js';
+
+/** Campos del turno que usan las estadísticas. */
+export interface TurnoParaEstadistica {
+  fecha: string;
+  hora: string;
+  estado: EstadoTurno;
+  medicoId: string;
+  motivo: string;
+  modalidadPago: string;
+  obraSocialNombre: string;
+  arancel: number;
+  creadoPorRol: string;
+  pacienteId: string;
+}
+
+/**
+ * Definiciones (las mismas que se muestran en pantalla):
+ * - agendados: turnos reservados que no se cancelaron.
+ * - atendidos: el paciente vino y fue atendido.
+ * - ausentes: el paciente no vino y no avisó.
+ * - sinCerrar: turnos de días ya pasados que siguen como pendientes/confirmados/en espera,
+ *   o sea que nadie registró si el paciente vino o no.
+ * - tasaAusentismo: ausentes / (atendidos + ausentes). Solo cuenta turnos cerrados.
+ * - tasaCancelacion: cancelados / todos los turnos reservados en el período.
+ * - cobradoParticular: suma del arancel de los turnos particulares ATENDIDOS.
+ */
+export interface Resumen {
+  total: number;
+  agendados: number;
+  atendidos: number;
+  ausentes: number;
+  cancelados: number;
+  sinCerrar: number;
+  tasaAusentismo: number | null;
+  tasaCancelacion: number | null;
+  cobradoParticular: number;
+  pacientesUnicos: number;
+}
+
+export interface ResultadoEstadisticas {
+  desde: string;
+  hasta: string;
+  resumen: Resumen;
+  anterior: Resumen & { desde: string; hasta: string };
+  granularidad: 'dia' | 'mes';
+  /** Una fila por día o por mes. agendados = atendidos + ausentes + pendientes (los cancelados van aparte). */
+  evolucion: ({ periodo: string } & Desglose)[];
+  ocupacion: { medicoId: string; nombre: string; ofrecidos: number; agendados: number; porcentaje: number | null }[];
+  /** Turnos por tipo de estudio, con el mismo desglose por estado. */
+  porEstudio: ({ nombre: string } & Desglose)[];
+  /** Turnos reservados (sin cancelados) de cada estudio en cada período de `evolucion`, en el mismo orden. */
+  estudiosPorPeriodo: { nombre: string; valores: number[]; total: number }[];
+  porCobertura: { nombre: string; atendidos: number }[];
+  porDiaSemana: { dia: string; cantidad: number }[];
+  porHora: { hora: string; cantidad: number }[];
+  porOrigen: { origen: string; cantidad: number }[];
+}
+
+/** Cómo terminaron los turnos de un grupo. agendados = atendidos + ausentes + pendientes. */
+export interface Desglose {
+  agendados: number;
+  atendidos: number;
+  ausentes: number;
+  /** Todavía abiertos: por atender (hoy o a futuro) o sin cerrar (días pasados). */
+  pendientes: number;
+  cancelados: number;
+}
+
+const desgloseVacio = (): Desglose => ({ agendados: 0, atendidos: 0, ausentes: 0, pendientes: 0, cancelados: 0 });
+
+function sumarAlDesglose(d: Desglose, estado: EstadoTurno): void {
+  if (estado === 'CANCELADO') {
+    d.cancelados++;
+    return;
+  }
+  d.agendados++;
+  if (estado === 'ATENDIDO') d.atendidos++;
+  else if (estado === 'AUSENTE') d.ausentes++;
+  else d.pendientes++;
+}
+
+const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+function porcentaje(parte: number, total: number): number | null {
+  return total > 0 ? Math.round((parte / total) * 1000) / 10 : null;
+}
+
+export function calcularResumen(turnos: TurnoParaEstadistica[], hoy: string): Resumen {
+  let atendidos = 0, ausentes = 0, cancelados = 0, sinCerrar = 0, cobrado = 0;
+  const pacientes = new Set<string>();
+  for (const t of turnos) {
+    if (t.estado === 'ATENDIDO') {
+      atendidos++;
+      pacientes.add(t.pacienteId);
+      if (t.modalidadPago === 'Particular') cobrado += Number(t.arancel) || 0;
+    } else if (t.estado === 'AUSENTE') ausentes++;
+    else if (t.estado === 'CANCELADO') cancelados++;
+    else if (ESTADOS_ABIERTOS.includes(t.estado) && t.fecha < hoy) sinCerrar++;
+  }
+  return {
+    total: turnos.length,
+    agendados: turnos.length - cancelados,
+    atendidos,
+    ausentes,
+    cancelados,
+    sinCerrar,
+    tasaAusentismo: porcentaje(ausentes, atendidos + ausentes),
+    tasaCancelacion: porcentaje(cancelados, turnos.length),
+    cobradoParticular: cobrado,
+    pacientesUnicos: pacientes.size,
+  };
+}
+
+/** El período anterior de la misma duración, para comparar (ej.: diciembre → noviembre). */
+export function periodoAnterior(desde: string, hasta: string): { desde: string; hasta: string } {
+  const dias = diasEntre(desde, hasta) + 1;
+  return { desde: sumarDias(desde, -dias), hasta: sumarDias(desde, -1) };
+}
+
+function ordenarDesc<T extends { cantidad: number }>(lista: T[]): T[] {
+  return lista.sort((a, b) => b.cantidad - a.cantidad);
+}
+
+function contar<K extends string>(items: K[]): Map<K, number> {
+  const m = new Map<K, number>();
+  for (const k of items) m.set(k, (m.get(k) ?? 0) + 1);
+  return m;
+}
+
+export function calcularEstadisticas(params: {
+  turnos: TurnoParaEstadistica[];
+  turnosAnteriores: TurnoParaEstadistica[];
+  medicos: { id: string; nombre: string }[];
+  agendas: Map<string, Agenda>;
+  feriados: ReadonlySet<string>;
+  desde: string;
+  hasta: string;
+  hoy: string;
+}): ResultadoEstadisticas {
+  const { turnos, turnosAnteriores, medicos, agendas, feriados, desde, hasta, hoy } = params;
+  const noCancelados = turnos.filter((t) => t.estado !== 'CANCELADO');
+  const atendidos = turnos.filter((t) => t.estado === 'ATENDIDO');
+
+  // Evolución: por día si el período es corto, por mes si es largo.
+  const dias = diasEntre(desde, hasta) + 1;
+  const granularidad = dias <= 62 ? 'dia' : 'mes';
+  const clave = (fecha: string) => (granularidad === 'dia' ? fecha : fecha.slice(0, 7));
+  const evolucionMap = new Map<string, Desglose>();
+  for (let f = desde; f <= hasta; f = sumarDias(f, 1)) {
+    if (!evolucionMap.has(clave(f))) evolucionMap.set(clave(f), desgloseVacio());
+  }
+  const periodos = [...evolucionMap.keys()];
+
+  // Por estudio: el mismo desglose, y además cuántos hubo en cada período.
+  const estudiosMap = new Map<string, { desglose: Desglose; porPeriodo: Map<string, number> }>();
+  for (const t of turnos) {
+    const fila = evolucionMap.get(clave(t.fecha));
+    if (!fila) continue;
+    sumarAlDesglose(fila, t.estado);
+    const nombre = t.motivo || 'Consulta';
+    let e = estudiosMap.get(nombre);
+    if (!e) {
+      e = { desglose: desgloseVacio(), porPeriodo: new Map() };
+      estudiosMap.set(nombre, e);
+    }
+    sumarAlDesglose(e.desglose, t.estado);
+    if (t.estado !== 'CANCELADO') e.porPeriodo.set(clave(t.fecha), (e.porPeriodo.get(clave(t.fecha)) ?? 0) + 1);
+  }
+  const porEstudio = [...estudiosMap]
+    .map(([nombre, e]) => ({ nombre, ...e.desglose }))
+    .sort((a, b) => b.agendados - a.agendados || b.cancelados - a.cancelados);
+  const estudiosPorPeriodo = porEstudio
+    .filter((e) => e.agendados > 0)
+    .map((e) => ({
+      nombre: e.nombre,
+      valores: periodos.map((p) => estudiosMap.get(e.nombre)!.porPeriodo.get(p) ?? 0),
+      total: e.agendados,
+    }));
+
+  // Ocupación: turnos reservados sobre los horarios que la agenda de cada profesional ofrece.
+  const agendadosPorMedico = contar(noCancelados.map((t) => t.medicoId));
+  const ocupacion = medicos.map((m) => {
+    const agenda = agendas.get(m.id);
+    let ofrecidos = 0;
+    if (agenda) {
+      for (let f = desde; f <= hasta; f = sumarDias(f, 1)) ofrecidos += horariosOfrecidos(agenda, f, feriados.has(f)).length;
+    }
+    const agendados = agendadosPorMedico.get(m.id) ?? 0;
+    return { medicoId: m.id, nombre: m.nombre, ofrecidos, agendados, porcentaje: porcentaje(agendados, ofrecidos) };
+  }).sort((a, b) => (b.porcentaje ?? -1) - (a.porcentaje ?? -1));
+
+  const porCobertura = [...contar(atendidos.map((t) => (t.modalidadPago === 'Particular' ? 'Particular' : t.obraSocialNombre || 'Sin especificar')))]
+    .map(([nombre, atendidos]) => ({ nombre, atendidos }))
+    .sort((a, b) => b.atendidos - a.atendidos);
+
+  const diaCount = contar(noCancelados.map((t) => String(diaSemana(t.fecha))));
+  // Lunes primero; domingo al final.
+  const porDiaSemana = [1, 2, 3, 4, 5, 6, 0].map((d) => ({ dia: DIAS[d], cantidad: diaCount.get(String(d)) ?? 0 }));
+
+  const horaCount = contar(noCancelados.map((t) => t.hora.slice(0, 2)));
+  const porHora = [...horaCount.keys()].sort().map((h) => ({ hora: `${h} hs`, cantidad: horaCount.get(h) ?? 0 }));
+
+  const etiquetaOrigen = (rol: string) =>
+    rol === 'PACIENTE' ? 'Portal web (el paciente)' : rol === 'MEDICO' ? 'Médico' : 'Recepción / Administración';
+  const porOrigen = ordenarDesc([...contar(noCancelados.map((t) => etiquetaOrigen(t.creadoPorRol)))].map(([origen, cantidad]) => ({ origen, cantidad })));
+
+  const ant = periodoAnterior(desde, hasta);
+  return {
+    desde,
+    hasta,
+    resumen: calcularResumen(turnos, hoy),
+    anterior: { ...calcularResumen(turnosAnteriores, hoy), ...ant },
+    granularidad,
+    evolucion: [...evolucionMap].map(([periodo, v]) => ({ periodo, ...v })),
+    ocupacion,
+    porEstudio,
+    estudiosPorPeriodo,
+    porCobertura,
+    porDiaSemana,
+    porHora,
+    porOrigen,
+  };
+}

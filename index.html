@@ -3,13 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Clínica Integral | Gestión de Turnos</title>
-  <link rel="stylesheet" href="./assets/css/style.css" />
+  <title>Clínica Integral | Portal Web y Gestión</title>
+  <link rel="stylesheet" href="./assets/css/style.css?v=2" />
 </head>
 <body>
   <div id="app"></div>
 
-  <!-- Punto de entrada modular ES6 -->
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  <script>
+    window.EMAILJS_CONFIG = {
+      publicKey: "TU_PUBLIC_KEY",
+      serviceId: "TU_SERVICE_ID",
+      templateId: "TU_TEMPLATE_ID"
+    };
+    if (window.emailjs && window.EMAILJS_CONFIG.publicKey !== "TU_PUBLIC_KEY") {
+      emailjs.init(window.EMAILJS_CONFIG.publicKey);
+    }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script type="module" src="./src/app.js"></script>
 </body>
 </html>

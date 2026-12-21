@@ -1,0 +1,515 @@
+/**
+ * Pruebas de las reglas de seguridad de Firestore contra el emulador (versión sin servidor).
+ * Cada prueba se hace pasar por un rol e intenta algo permitido o prohibido.
+ * Correr con: npm test (desde esta carpeta). Necesita Java 25.
+ */
+import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import {
+  arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
+  type Firestore,
+} from 'firebase/firestore';
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+
+let env: RulesTestEnvironment;
+
+beforeAll(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-cemecard',
+    firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8'), host: '127.0.0.1', port: 8080 },
+  });
+});
+afterAll(async () => { await env?.cleanup(); });
+
+// ---------- Personas de prueba (el rol sale de usuarios/{uid}, no del token) ----------
+const anonimo = () => env.unauthenticatedContext();
+const cuenta = (uid: string, email: string, verificado = true) => env.authenticatedContext(uid, { email, email_verified: verificado });
+const sinRol = () => cuenta('uid-nuevo', 'nuevo@test.com');
+const paciente = () => cuenta('uid-pac', 'ana@test.com');
+const otroPaciente = () => cuenta('uid-pac2', 'beto@test.com');
+const medico = () => cuenta('uid-med', 'sosa@test.com');
+const otroMedico = () => cuenta('uid-med2', 'otro@test.com');
+const recepcion = () => cuenta('uid-rec', 'rec@test.com');
+const admin = () => cuenta('uid-adm', 'adm@test.com');
+const desactivado = () => cuenta('uid-baja', 'baja@test.com');
+const rolInventado = () => cuenta('uid-hack', 'hack@test.com');
+
+/** Un lunes dentro de 2 a 3 semanas (para que la prueba no "venza"). */
+function proximoLunes(): string {
+  const d = new Date(Date.now() + 14 * 86_400_000);
+  while (d.getUTCDay() !== 1) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+const LUNES = proximoLunes();
+const masDias = (fecha: string, n: number) => new Date(Date.parse(fecha) + n * 86_400_000).toISOString().slice(0, 10);
+
+const turnoBase = {
+  medicoId: 'sosa', pacienteId: '11111111', pacienteUid: 'uid-pac', fecha: '2026-12-28', hora: '09:00', estado: 'PENDIENTE',
+};
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const perfil = (uid: string, datos: Record<string, unknown>) => setDoc(doc(db, `usuarios/${uid}`), { telefono: '', activo: true, ...datos });
+    await perfil('uid-pac', { nombre: 'Ana', rol: 'PACIENTE', pacienteId: '11111111' });
+    await perfil('uid-pac2', { nombre: 'Beto', rol: 'PACIENTE', pacienteId: '22222222' });
+    await perfil('uid-med', { nombre: 'Dra. Sosa', rol: 'MEDICO', medicoId: 'sosa' });
+    await perfil('uid-med2', { nombre: 'Dr. Otro', rol: 'MEDICO', medicoId: 'm2' });
+    await perfil('uid-rec', { nombre: 'Recepción', rol: 'RECEPCIONISTA' });
+    await perfil('uid-adm', { nombre: 'Admin', rol: 'ADMIN' });
+    await perfil('uid-baja', { nombre: 'Ex recepción', rol: 'RECEPCIONISTA', activo: false });
+    await perfil('uid-hack', { nombre: 'Hack', rol: 'SUPERADMIN' });
+    await setDoc(doc(db, 'configuracion/inicial'), { adminEmail: 'Jefe@Test.com' });
+    await setDoc(doc(db, 'pacientes/11111111'), { dni: '11111111', nombre: 'Ana', uid: 'uid-pac', telefono: '', medicosIds: ['sosa'], nombreNormalizado: 'ana' });
+    await setDoc(doc(db, 'pacientes/22222222'), { dni: '22222222', nombre: 'Beto', uid: 'uid-pac2', telefono: '', medicosIds: ['m2'], nombreNormalizado: 'beto' });
+    // Cargado por recepción, sin cuenta todavía
+    await setDoc(doc(db, 'pacientes/33333333'), { dni: '33333333', nombre: 'Carla', email: 'carla@test.com', telefono: '', medicosIds: [] });
+    await setDoc(doc(db, 'medicos/sosa'), { nombre: 'Dra. Sosa', especialidad: 'Cardiología', activo: true, uid: 'uid-med', valorConsulta: 18000 });
+    await setDoc(doc(db, 'medicos/m2'), { nombre: 'Dr. Otro', especialidad: 'Cardiología', activo: false, uid: 'uid-med2' });
+    const agenda = {
+      diasSemana: [1, 2, 3, 4, 5], duracionTurno: 30, fechasBloqueadas: [],
+      manana: true, mananaInicio: '08:00', mananaFin: '12:00', tarde: true, tardeInicio: '17:00', tardeFin: '21:00',
+      franjasPorDia: { 5: { manana: true, mananaInicio: '08:00', mananaFin: '12:00', tarde: true, tardeInicio: '17:00', tardeFin: '18:00' } },
+    };
+    await setDoc(doc(db, 'agendas/sosa'), { medicoId: 'sosa', ...agenda });
+    await setDoc(doc(db, 'agendas/m2'), { medicoId: 'm2', ...agenda });
+    await setDoc(doc(db, 'turnos/t1'), turnoBase);
+    await setDoc(doc(db, 'turnos/t2'), { ...turnoBase, medicoId: 'm2', pacienteId: '22222222', pacienteUid: 'uid-pac2' });
+    await setDoc(doc(db, 'ocupacion/sosa_2026-12-28_0900'), { turnoId: 't1', medicoId: 'sosa', fecha: '2026-12-28', hora: '09:00' });
+    await setDoc(doc(db, 'historias/11111111'), { pacienteId: '11111111', antecedentes: 'HTA' });
+    await setDoc(doc(db, 'historias/11111111/evoluciones/e1'), { texto: 'Control', profesionalUid: 'uid-med' });
+    await setDoc(doc(db, 'estudios/s1'), { pacienteId: '11111111', pacienteUid: 'uid-pac', estado: 'INDICADO', medicosIds: ['sosa'], fecha: '2026-12-01' });
+    await setDoc(doc(db, 'documentos/d1'), { pacienteId: '11111111', pacienteUid: 'uid-pac', medicoUid: 'uid-med', tipo: 'receta', texto: 'x', fecha: '2026-12-01' });
+    await setDoc(doc(db, 'auditoria/a1'), { accion: 'x' });
+    await setDoc(doc(db, 'clinica_usuarios/viejo'), { password: '1234' });
+  });
+});
+
+// ---------- Reserva de turnos (igual que lo hace la app: turno + candado en una sola escritura) ----------
+interface Reserva {
+  db: Firestore;
+  uid: string;
+  rol: string;
+  creadoPorNombre: string;
+  pacienteId?: string;
+  pacienteNombre?: string;
+  pacienteUid?: string | null;
+  medicoId?: string;
+  fecha?: string;
+  hora?: string;
+  modalidadPago?: string;
+  arancel?: number;
+  extra?: Record<string, unknown>;
+  sumarMedico?: boolean;
+  sinCandado?: boolean;
+  pacienteNuevo?: Record<string, unknown>;
+}
+function reservar(r: Reserva) {
+  const medicoId = r.medicoId ?? 'sosa';
+  const fecha = r.fecha ?? LUNES;
+  const hora = r.hora ?? '09:00';
+  const pacienteId = r.pacienteId ?? '11111111';
+  const modalidadPago = r.modalidadPago ?? 'Obra Social';
+  const turnoRef = doc(collection(r.db, 'turnos'));
+  const b = writeBatch(r.db);
+  if (r.pacienteNuevo) b.set(doc(r.db, `pacientes/${pacienteId}`), r.pacienteNuevo);
+  if (r.sumarMedico) b.update(doc(r.db, `pacientes/${pacienteId}`), { medicosIds: arrayUnion(medicoId) });
+  b.set(turnoRef, {
+    pacienteId, pacienteDni: pacienteId, pacienteUid: r.pacienteUid === undefined ? 'uid-pac' : r.pacienteUid,
+    pacienteNombre: r.pacienteNombre ?? 'Ana', pacienteTelefono: '', pacienteEmail: '',
+    medicoId, medicoNombre: medicoId === 'sosa' ? 'Dra. Sosa' : 'Dr. Otro', especialidad: 'Cardiología',
+    fecha, hora, motivo: 'Consulta', modalidadPago,
+    obraSocialNombre: modalidadPago === 'Particular' ? 'Particular' : 'IOSFA',
+    arancel: r.arancel ?? (modalidadPago === 'Particular' ? 18000 : 0),
+    estado: 'PENDIENTE', creadoPorUid: r.uid, creadoPorNombre: r.creadoPorNombre, creadoPorRol: r.rol,
+    busqueda: 'ana 11111111', recordatorio24hEnviado: false, creadoEn: serverTimestamp(),
+    ...r.extra,
+  });
+  if (!r.sinCandado) {
+    b.set(doc(r.db, `ocupacion/${medicoId}_${fecha}_${hora.replace(':', '')}`), {
+      turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp(),
+    });
+  }
+  return b.commit();
+}
+const comoPaciente = (extra: Partial<Reserva> = {}) =>
+  reservar({ db: paciente().firestore(), uid: 'uid-pac', rol: 'PACIENTE', creadoPorNombre: 'Ana', ...extra });
+const comoRecepcion = (extra: Partial<Reserva> = {}) =>
+  reservar({ db: recepcion().firestore(), uid: 'uid-rec', rol: 'RECEPCIONISTA', creadoPorNombre: 'Recepción', ...extra });
+
+describe('sin iniciar sesión', () => {
+  it('no ve datos de pacientes, turnos, historias ni usuarios', async () => {
+    const db = anonimo().firestore();
+    await assertFails(getDoc(doc(db, 'pacientes/11111111')));
+    await assertFails(getDoc(doc(db, 'turnos/t1')));
+    await assertFails(getDoc(doc(db, 'historias/11111111')));
+    await assertFails(getDoc(doc(db, 'usuarios/uid-pac')));
+    await assertFails(getDoc(doc(db, 'estudios/s1')));
+    await assertFails(getDoc(doc(db, 'documentos/d1')));
+    await assertFails(getDoc(doc(db, 'configuracion/inicial')));
+  });
+  it('sí ve la lista de profesionales y feriados (página pública)', async () => {
+    const db = anonimo().firestore();
+    await assertSucceeds(getDoc(doc(db, 'medicos/sosa')));
+    await assertSucceeds(getDocs(collection(db, 'feriados')));
+  });
+  it('no puede escribir nada', async () => {
+    const db = anonimo().firestore();
+    await assertFails(setDoc(doc(db, 'medicos/falso'), { nombre: 'Falso' }));
+    await assertFails(setDoc(doc(db, 'feriados/2026-12-31'), { motivo: 'x' }));
+  });
+  it('la app vieja (clinica_*) queda cerrada', async () => {
+    await assertFails(getDoc(doc(anonimo().firestore(), 'clinica_usuarios/viejo')));
+    await assertFails(getDoc(doc(admin().firestore(), 'clinica_usuarios/viejo')));
+  });
+});
+
+describe('cuentas y roles', () => {
+  it('nadie puede darse un rol de personal ni cambiarse el rol', async () => {
+    const perfilBase = { nombre: 'Yo', email: 'nuevo@test.com', activo: true, telefono: '', fotoPerfil: '', creadoEn: serverTimestamp() };
+    await assertFails(setDoc(doc(sinRol().firestore(), 'usuarios/uid-nuevo'), { ...perfilBase, rol: 'ADMIN' }));
+    await assertFails(setDoc(doc(sinRol().firestore(), 'usuarios/uid-nuevo'), { ...perfilBase, rol: 'MEDICO', medicoId: 'sosa' }));
+    await assertFails(updateDoc(doc(paciente().firestore(), 'usuarios/uid-pac'), { rol: 'ADMIN' }));
+    await assertFails(updateDoc(doc(medico().firestore(), 'usuarios/uid-med'), { medicoId: 'm2' }));
+    await assertFails(updateDoc(doc(desactivado().firestore(), 'usuarios/uid-baja'), { activo: true }));
+  });
+  it('cada uno edita solo su teléfono/foto, y no el de otro', async () => {
+    await assertSucceeds(updateDoc(doc(paciente().firestore(), 'usuarios/uid-pac'), { telefono: '3704000000' }));
+    await assertFails(updateDoc(doc(otroPaciente().firestore(), 'usuarios/uid-pac'), { telefono: '1' }));
+  });
+  it('un rol inventado no da acceso a nada', async () => {
+    const db = rolInventado().firestore();
+    await assertFails(getDoc(doc(db, 'pacientes/11111111')));
+    await assertFails(getDoc(doc(db, 'historias/11111111')));
+    await assertFails(getDocs(collection(db, 'turnos')));
+    await assertFails(getDoc(doc(db, 'agendas/sosa')));
+  });
+  it('un usuario desactivado no ve nada', async () => {
+    const db = desactivado().firestore();
+    await assertFails(getDoc(doc(db, 'pacientes/11111111')));
+    await assertFails(getDocs(collection(db, 'turnos')));
+  });
+  it('el primer administrador: solo el correo de configuracion/inicial, verificado', async () => {
+    const perfil = { nombre: 'Jefe', email: 'jefe@test.com', rol: 'ADMIN', telefono: '', fotoPerfil: '', activo: true, creadoEn: serverTimestamp() };
+    await assertFails(setDoc(doc(cuenta('uid-j', 'jefe@test.com', false).firestore(), 'usuarios/uid-j'), perfil));
+    await assertFails(setDoc(doc(cuenta('uid-x', 'otro@test.com').firestore(), 'usuarios/uid-x'), { ...perfil, email: 'otro@test.com' }));
+    await assertSucceeds(setDoc(doc(cuenta('uid-j', 'jefe@test.com').firestore(), 'usuarios/uid-j'), perfil));
+  });
+  it('el administrador da de alta al equipo y lo desactiva; recepción no', async () => {
+    const nuevo = { nombre: 'Nueva', email: 'n@test.com', rol: 'RECEPCIONISTA', telefono: '', fotoPerfil: '', activo: true, creadoEn: serverTimestamp() };
+    await assertFails(setDoc(doc(recepcion().firestore(), 'usuarios/uid-n'), nuevo));
+    await assertSucceeds(setDoc(doc(admin().firestore(), 'usuarios/uid-n'), nuevo));
+    await assertFails(setDoc(doc(admin().firestore(), 'usuarios/uid-m'), { ...nuevo, rol: 'MEDICO', medicoId: 'noexiste' }));
+    await assertFails(setDoc(doc(admin().firestore(), 'usuarios/uid-p'), { ...nuevo, rol: 'PACIENTE' }));
+    await assertSucceeds(updateDoc(doc(admin().firestore(), 'usuarios/uid-rec'), { activo: false }));
+    await assertFails(updateDoc(doc(admin().firestore(), 'usuarios/uid-adm'), { activo: false }));
+    await assertFails(updateDoc(doc(admin().firestore(), 'usuarios/uid-pac'), { activo: false }));
+  });
+});
+
+describe('registro de pacientes desde el portal', () => {
+  const perfilPac = (dni: string, email: string) => ({
+    nombre: 'Nuevo', email, rol: 'PACIENTE', pacienteId: dni, telefono: '', fotoPerfil: '', activo: true, creadoEn: serverTimestamp(),
+  });
+  it('crea su ficha y su perfil juntos, con su correo verificado', async () => {
+    const db = sinRol().firestore();
+    const b = writeBatch(db);
+    b.set(doc(db, 'pacientes/44444444'), { dni: '44444444', nombre: 'Nuevo', email: 'nuevo@test.com', uid: 'uid-nuevo', medicosIds: ['sosa'] });
+    b.set(doc(db, 'usuarios/uid-nuevo'), perfilPac('44444444', 'nuevo@test.com'));
+    await assertSucceeds(b.commit());
+  });
+  it('sin verificar el correo, no', async () => {
+    const db = cuenta('uid-nuevo', 'nuevo@test.com', false).firestore();
+    const b = writeBatch(db);
+    b.set(doc(db, 'pacientes/44444444'), { dni: '44444444', nombre: 'Nuevo', email: 'nuevo@test.com', uid: 'uid-nuevo' });
+    b.set(doc(db, 'usuarios/uid-nuevo'), perfilPac('44444444', 'nuevo@test.com'));
+    await assertFails(b.commit());
+  });
+  it('no puede apropiarse de la ficha de otro (DNI ajeno)', async () => {
+    const db = sinRol().firestore();
+    const b = writeBatch(db);
+    b.update(doc(db, 'pacientes/11111111'), { uid: 'uid-nuevo' });
+    b.set(doc(db, 'usuarios/uid-nuevo'), perfilPac('11111111', 'nuevo@test.com'));
+    await assertFails(b.commit());
+    // Ni con un perfil que apunte a un DNI que no es suyo
+    await assertFails(setDoc(doc(db, 'usuarios/uid-nuevo'), perfilPac('11111111', 'nuevo@test.com')));
+  });
+  it('se vincula a la ficha que cargó recepción solo si el correo coincide', async () => {
+    const carla = cuenta('uid-carla', 'Carla@Test.com').firestore();
+    const b = writeBatch(carla);
+    b.update(doc(carla, 'pacientes/33333333'), { uid: 'uid-carla', medicosIds: arrayUnion('sosa') });
+    b.set(doc(carla, 'usuarios/uid-carla'), perfilPac('33333333', 'carla@test.com'));
+    await assertSucceeds(b.commit());
+
+    const intruso = sinRol().firestore();
+    const b2 = writeBatch(intruso);
+    b2.update(doc(intruso, 'pacientes/33333333'), { uid: 'uid-nuevo' });
+    b2.set(doc(intruso, 'usuarios/uid-nuevo'), perfilPac('33333333', 'nuevo@test.com'));
+    await assertFails(b2.commit());
+  });
+});
+
+describe('pacientes', () => {
+  it('un paciente ve su ficha pero no la de otro', async () => {
+    await assertSucceeds(getDoc(doc(paciente().firestore(), 'pacientes/11111111')));
+    await assertFails(getDoc(doc(paciente().firestore(), 'pacientes/22222222')));
+  });
+  it('un paciente no puede listar a todos los pacientes', async () => {
+    await assertFails(getDocs(collection(paciente().firestore(), 'pacientes')));
+  });
+  it('un paciente actualiza su teléfono, pero no su DNI, su cuenta ni quita médicos', async () => {
+    const db = paciente().firestore();
+    await assertSucceeds(updateDoc(doc(db, 'pacientes/11111111'), { telefono: '3704111111' }));
+    await assertFails(updateDoc(doc(db, 'pacientes/11111111'), { dni: '99999999' }));
+    await assertFails(updateDoc(doc(db, 'pacientes/11111111'), { uid: 'uid-pac2' }));
+    await assertFails(updateDoc(doc(db, 'pacientes/11111111'), { medicosIds: [] }));
+    await assertFails(updateDoc(doc(db, 'pacientes/11111111'), { medicosIds: ['sosa', 'a', 'b'] }));
+  });
+  it('recepción carga un paciente nuevo, pero no puede vincularlo a una cuenta', async () => {
+    const db = recepcion().firestore();
+    await assertSucceeds(setDoc(doc(db, 'pacientes/55555555'), { dni: '55555555', nombre: 'Eva' }));
+    await assertFails(setDoc(doc(db, 'pacientes/66666666'), { dni: '66666666', nombre: 'Dani', uid: 'uid-pac' }));
+  });
+  it('solo administración borra pacientes', async () => {
+    await assertFails(deleteDoc(doc(recepcion().firestore(), 'pacientes/22222222')));
+    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'pacientes/22222222')));
+  });
+});
+
+describe('reserva de turnos (sin servidor)', () => {
+  it('un paciente reserva un horario libre de la agenda', async () => {
+    await assertSucceeds(comoPaciente());
+  });
+  it('el mismo horario no se puede reservar dos veces', async () => {
+    await assertSucceeds(comoPaciente());
+    await assertFails(comoRecepcion({ pacienteId: '33333333', pacienteNombre: 'Carla', pacienteUid: null, sumarMedico: true }));
+  });
+  it('sin tomar el candado del horario, no', async () => {
+    await assertFails(comoPaciente({ sinCandado: true }));
+  });
+  it('fuera de la agenda: hora que no corresponde, fin de semana, viernes a la noche, pasado', async () => {
+    await assertFails(comoPaciente({ hora: '09:10' })); // no cae en el paso de 30 min
+    await assertFails(comoPaciente({ hora: '03:00' })); // de madrugada
+    await assertFails(comoPaciente({ hora: '11:45' })); // terminaría después de las 12
+    await assertSucceeds(comoPaciente({ hora: '20:30' })); // último del lunes
+    await assertFails(comoPaciente({ fecha: masDias(LUNES, 5) })); // sábado
+    await assertFails(comoPaciente({ fecha: masDias(LUNES, 4), hora: '19:00' })); // el viernes termina 18 hs
+    await assertSucceeds(comoPaciente({ fecha: masDias(LUNES, 4), hora: '17:30' }));
+    await assertFails(comoPaciente({ fecha: '2026-01-05' })); // ya pasó
+  });
+  it('feriados no', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `feriados/${LUNES}`), { fecha: LUNES, motivo: 'Feriado' });
+    });
+    await assertFails(comoPaciente());
+  });
+  it('un paciente no reserva a nombre de otro ni inventa datos', async () => {
+    await assertFails(comoPaciente({ pacienteId: '22222222', pacienteNombre: 'Beto', pacienteUid: 'uid-pac2' }));
+    await assertFails(comoPaciente({ pacienteNombre: 'Otro nombre' }));
+    await assertFails(comoPaciente({ modalidadPago: 'Particular', arancel: 0 })); // arancel falso
+    await assertFails(comoPaciente({ extra: { estado: 'ATENDIDO' } }));
+    await assertFails(comoPaciente({ extra: { creadoPorRol: 'ADMIN' } }));
+    await assertFails(comoPaciente({ extra: { motivo: 'Cualquier cosa' } }));
+  });
+  it('con un profesional nuevo, el paciente lo suma a su lista en la misma reserva', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'medicos/m2'), { activo: true });
+    });
+    await assertFails(comoPaciente({ medicoId: 'm2' }));
+    await assertSucceeds(comoPaciente({ medicoId: 'm2', sumarMedico: true }));
+  });
+  it('con un profesional inactivo, no', async () => {
+    await assertFails(comoPaciente({ medicoId: 'm2', sumarMedico: true }));
+  });
+  it('un médico no gana acceso a un paciente ajeno sacándole un turno', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'medicos/m2'), { activo: true });
+    });
+    const db = otroMedico().firestore();
+    await assertFails(reservar({ db, uid: 'uid-med2', rol: 'MEDICO', creadoPorNombre: 'Dr. Otro', medicoId: 'm2', sumarMedico: true }));
+    await assertFails(reservar({ db, uid: 'uid-med2', rol: 'MEDICO', creadoPorNombre: 'Dr. Otro', medicoId: 'sosa' }));
+  });
+  it('el médico da turno en su agenda a su paciente', async () => {
+    await assertSucceeds(reservar({ db: medico().firestore(), uid: 'uid-med', rol: 'MEDICO', creadoPorNombre: 'Dra. Sosa' }));
+  });
+  it('recepción da turno y da de alta al paciente en la misma operación', async () => {
+    await assertSucceeds(comoRecepcion({
+      pacienteId: '77777777', pacienteNombre: 'Gabi', pacienteUid: null,
+      pacienteNuevo: { dni: '77777777', nombre: 'Gabi', medicosIds: ['sosa'] },
+    }));
+  });
+  it('el candado solo se libera si el turno queda cancelado', async () => {
+    const db = recepcion().firestore();
+    await assertFails(deleteDoc(doc(db, 'ocupacion/sosa_2026-12-28_0900')));
+    const b = writeBatch(db);
+    b.update(doc(db, 'turnos/t1'), { estado: 'CANCELADO', actualizadoPor: 'uid-rec', actualizadoEn: serverTimestamp() });
+    b.delete(doc(db, 'ocupacion/sosa_2026-12-28_0900'));
+    b.set(doc(db, 'auditoria/x1'), { tipo: 'CAMBIO_ESTADO_TURNO', turnoId: 't1', de: 'PENDIENTE', a: 'CANCELADO', porUid: 'uid-rec', en: serverTimestamp() });
+    await assertSucceeds(b.commit());
+  });
+  it('la auditoría tiene que coincidir con el cambio real', async () => {
+    const db = recepcion().firestore();
+    await assertFails(setDoc(doc(db, 'auditoria/x2'), { tipo: 'CAMBIO_ESTADO_TURNO', turnoId: 't1', de: 'PENDIENTE', a: 'ATENDIDO', porUid: 'uid-rec', en: serverTimestamp() }));
+  });
+});
+
+describe('turnos', () => {
+  it('un paciente ve sus turnos, no los de otro', async () => {
+    const db = paciente().firestore();
+    await assertSucceeds(getDoc(doc(db, 'turnos/t1')));
+    await assertFails(getDoc(doc(db, 'turnos/t2')));
+    await assertSucceeds(getDocs(query(collection(db, 'turnos'), where('pacienteId', '==', '11111111'))));
+    await assertFails(getDocs(collection(db, 'turnos')));
+  });
+  it('un paciente cancela su turno, pero no puede marcarlo atendido ni cambiar la hora', async () => {
+    const db = paciente().firestore();
+    await assertFails(updateDoc(doc(db, 'turnos/t1'), { estado: 'ATENDIDO', actualizadoPor: 'uid-pac' }));
+    await assertFails(updateDoc(doc(db, 'turnos/t1'), { hora: '10:00', actualizadoPor: 'uid-pac' }));
+    await assertFails(updateDoc(doc(otroPaciente().firestore(), 'turnos/t1'), { estado: 'CANCELADO', actualizadoPor: 'uid-pac2' }));
+    await assertSucceeds(updateDoc(doc(db, 'turnos/t1'), { estado: 'CANCELADO', actualizadoPor: 'uid-pac', actualizadoEn: serverTimestamp() }));
+  });
+  it('un médico ve y gestiona solo sus turnos', async () => {
+    const db = medico().firestore();
+    await assertSucceeds(getDoc(doc(db, 'turnos/t1')));
+    await assertFails(getDoc(doc(db, 'turnos/t2')));
+    await assertSucceeds(getDocs(query(collection(db, 'turnos'), where('medicoId', '==', 'sosa'))));
+    await assertFails(getDocs(query(collection(db, 'turnos'), where('medicoId', '==', 'm2'))));
+    await assertSucceeds(updateDoc(doc(db, 'turnos/t1'), { estado: 'ATENDIDO', actualizadoPor: 'uid-med' }));
+    await assertFails(updateDoc(doc(db, 'turnos/t2'), { estado: 'ATENDIDO', actualizadoPor: 'uid-med' }));
+  });
+  it('nadie se hace pasar por otro al actualizar un turno', async () => {
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'turnos/t1'), { estado: 'CONFIRMADO', actualizadoPor: 'uid-med' }));
+  });
+});
+
+describe('horarios (agendas)', () => {
+  it('cualquiera con sesión ve los horarios, pero un médico no los modifica', async () => {
+    const db = medico().firestore();
+    await assertSucceeds(getDoc(doc(db, 'agendas/sosa')));
+    await assertSucceeds(getDoc(doc(paciente().firestore(), 'agendas/sosa')));
+    await assertFails(getDoc(doc(anonimo().firestore(), 'agendas/sosa')));
+    await assertFails(updateDoc(doc(db, 'agendas/sosa'), { duracionTurno: 10 }));
+  });
+  it('recepción modifica todos los horarios', async () => {
+    const db = recepcion().firestore();
+    await assertSucceeds(updateDoc(doc(db, 'agendas/m2'), { duracionTurno: 20 }));
+    await assertFails(updateDoc(doc(db, 'agendas/m2'), { duracionTurno: 7 }));
+  });
+});
+
+describe('profesionales', () => {
+  it('un médico no puede activarse solo ni ponerse en la página', async () => {
+    await assertFails(updateDoc(doc(otroMedico().firestore(), 'medicos/m2'), { activo: true }));
+    await assertFails(updateDoc(doc(otroMedico().firestore(), 'medicos/m2'), { mostrarEnWeb: true }));
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'medicos/m2'), { activo: true }));
+    await assertSucceeds(updateDoc(doc(admin().firestore(), 'medicos/m2'), { activo: true, mostrarEnWeb: true }));
+  });
+});
+
+describe('información clínica', () => {
+  it('pacientes y recepción no leen historias clínicas', async () => {
+    await assertFails(getDoc(doc(paciente().firestore(), 'historias/11111111')));
+    await assertFails(getDoc(doc(recepcion().firestore(), 'historias/11111111')));
+    await assertSucceeds(getDoc(doc(medico().firestore(), 'historias/11111111')));
+  });
+  it('las evoluciones no se editan ni se borran, ni siquiera el administrador', async () => {
+    await assertFails(updateDoc(doc(medico().firestore(), 'historias/11111111/evoluciones/e1'), { texto: 'cambiado' }));
+    await assertFails(deleteDoc(doc(admin().firestore(), 'historias/11111111/evoluciones/e1')));
+  });
+  it('un médico no firma una evolución a nombre de otro', async () => {
+    await assertFails(setDoc(doc(medico().firestore(), 'historias/11111111/evoluciones/e2'), {
+      texto: 'x', profesionalUid: 'uid-med2', creadoEn: serverTimestamp(),
+    }));
+    await assertSucceeds(setDoc(doc(medico().firestore(), 'historias/11111111/evoluciones/e3'), {
+      texto: 'Control normal', profesionalUid: 'uid-med', creadoEn: serverTimestamp(),
+    }));
+  });
+  it('recetas: solo las emite un médico a su nombre; el paciente ve solo las suyas', async () => {
+    const receta = { pacienteId: '11111111', pacienteUid: 'uid-pac', tipo: 'receta', texto: 'x', creadoEn: serverTimestamp() };
+    await assertFails(setDoc(doc(paciente().firestore(), 'documentos/d2'), { ...receta, medicoUid: 'uid-pac' }));
+    await assertFails(setDoc(doc(medico().firestore(), 'documentos/d3'), { ...receta, medicoUid: 'uid-med2' }));
+    await assertSucceeds(setDoc(doc(medico().firestore(), 'documentos/d4'), { ...receta, medicoUid: 'uid-med' }));
+    await assertSucceeds(getDoc(doc(paciente().firestore(), 'documentos/d1')));
+    await assertFails(getDoc(doc(otroPaciente().firestore(), 'documentos/d1')));
+    await assertFails(updateDoc(doc(medico().firestore(), 'documentos/d1'), { texto: 'otro' }));
+  });
+  it('un paciente ve sus estudios y no los de otro', async () => {
+    await assertSucceeds(getDoc(doc(paciente().firestore(), 'estudios/s1')));
+    await assertSucceeds(getDocs(query(collection(paciente().firestore(), 'estudios'), where('pacienteId', '==', '11111111'))));
+    await assertFails(getDoc(doc(otroPaciente().firestore(), 'estudios/s1')));
+  });
+});
+
+describe('cada médico ve solo a sus pacientes', () => {
+  it('ficha: la Dra. Sosa ve a su paciente y no al del otro médico', async () => {
+    await assertSucceeds(getDoc(doc(medico().firestore(), 'pacientes/11111111')));
+    await assertFails(getDoc(doc(medico().firestore(), 'pacientes/22222222')));
+    await assertFails(getDoc(doc(otroMedico().firestore(), 'pacientes/11111111')));
+  });
+  it('listado: solo puede pedir "mis pacientes", no todos ni los de otro', async () => {
+    const db = medico().firestore();
+    await assertSucceeds(getDocs(query(collection(db, 'pacientes'), where('medicosIds', 'array-contains', 'sosa'))));
+    await assertFails(getDocs(collection(db, 'pacientes')));
+    await assertFails(getDocs(query(collection(db, 'pacientes'), where('medicosIds', 'array-contains', 'm2'))));
+  });
+  it('historia clínica y evoluciones: solo quien atiende al paciente', async () => {
+    await assertSucceeds(getDoc(doc(medico().firestore(), 'historias/11111111')));
+    await assertFails(getDoc(doc(otroMedico().firestore(), 'historias/11111111')));
+    await assertFails(getDocs(collection(otroMedico().firestore(), 'historias/11111111/evoluciones')));
+    await assertFails(setDoc(doc(otroMedico().firestore(), 'historias/11111111'), { pacienteId: '11111111', antecedentes: 'x' }));
+    await assertFails(setDoc(doc(otroMedico().firestore(), 'historias/11111111/evoluciones/z'), {
+      texto: 'x', profesionalUid: 'uid-med2', creadoEn: serverTimestamp(),
+    }));
+  });
+  it('estudios: por paciente y en "mis estudios", nunca los de otro médico', async () => {
+    const sosa = medico().firestore();
+    const otro = otroMedico().firestore();
+    await assertSucceeds(getDoc(doc(sosa, 'estudios/s1')));
+    await assertFails(getDoc(doc(otro, 'estudios/s1')));
+    await assertSucceeds(getDocs(query(collection(sosa, 'estudios'), where('pacienteId', '==', '11111111'))));
+    await assertFails(getDocs(query(collection(otro, 'estudios'), where('pacienteId', '==', '11111111'))));
+    await assertSucceeds(getDocs(query(collection(sosa, 'estudios'), where('medicosIds', 'array-contains', 'sosa'))));
+    await assertFails(getDocs(collection(otro, 'estudios')));
+  });
+  it('recetas: las del paciente las ve quien lo atiende; el otro médico no', async () => {
+    await assertSucceeds(getDocs(query(collection(medico().firestore(), 'documentos'), where('pacienteId', '==', '11111111'))));
+    await assertSucceeds(getDocs(query(collection(medico().firestore(), 'documentos'), where('medicoUid', '==', 'uid-med'))));
+    await assertFails(getDoc(doc(otroMedico().firestore(), 'documentos/d1')));
+    await assertFails(getDocs(collection(otroMedico().firestore(), 'documentos')));
+    await assertFails(setDoc(doc(otroMedico().firestore(), 'documentos/z'), {
+      pacienteId: '11111111', pacienteUid: 'uid-pac', medicoUid: 'uid-med2', tipo: 'receta', texto: 'x', creadoEn: serverTimestamp(),
+    }));
+  });
+  it('un médico no se asigna pacientes ajenos ni suma a otro médico a los suyos', async () => {
+    await assertFails(updateDoc(doc(otroMedico().firestore(), 'pacientes/11111111'), { medicosIds: ['sosa', 'm2'] }));
+    await assertFails(updateDoc(doc(medico().firestore(), 'pacientes/11111111'), { medicosIds: ['sosa', 'm2'] }));
+    await assertSucceeds(updateDoc(doc(medico().firestore(), 'pacientes/11111111'), { telefono: '3704222222' }));
+    await assertSucceeds(updateDoc(doc(recepcion().firestore(), 'pacientes/11111111'), { medicosIds: ['sosa', 'm2'] }));
+  });
+  it('un médico da de alta un paciente nuevo solo asignado a sí mismo', async () => {
+    await assertSucceeds(setDoc(doc(medico().firestore(), 'pacientes/55555555'), { dni: '55555555', nombre: 'Eva', medicosIds: ['sosa'] }));
+    await assertFails(setDoc(doc(medico().firestore(), 'pacientes/66666666'), { dni: '66666666', nombre: 'Fede', medicosIds: ['m2'] }));
+    await assertFails(setDoc(doc(medico().firestore(), 'pacientes/77777777'), { dni: '77777777', nombre: 'Gabi' }));
+    await assertFails(setDoc(doc(otroMedico().firestore(), 'pacientes/11111111'), { dni: '11111111', nombre: 'X', medicosIds: ['m2'] }));
+  });
+  it('un estudio nuevo copia los médicos del paciente (no se puede esconder ni regalar)', async () => {
+    const base = { pacienteId: '11111111', pacienteUid: 'uid-pac', estado: 'INDICADO', creadoPorUid: 'uid-rec', titulo: 'Eco' };
+    await assertSucceeds(setDoc(doc(recepcion().firestore(), 'estudios/n1'), { ...base, medicosIds: ['sosa'] }));
+    await assertFails(setDoc(doc(recepcion().firestore(), 'estudios/n2'), { ...base, medicosIds: ['sosa', 'm2'] }));
+    await assertFails(setDoc(doc(otroMedico().firestore(), 'estudios/n3'), { ...base, creadoPorUid: 'uid-med2', medicosIds: ['sosa'] }));
+  });
+});
+
+describe('colecciones cerradas', () => {
+  it('una colección que no está en las reglas queda cerrada, incluso para el administrador', async () => {
+    await assertFails(getDoc(doc(admin().firestore(), 'cualquiera/x')));
+    await assertFails(setDoc(doc(admin().firestore(), 'invitaciones/x'), { estado: 'PENDIENTE' }));
+    await assertFails(setDoc(doc(admin().firestore(), 'configuracion/inicial'), { adminEmail: 'yo@test.com' }));
+  });
+  it('la auditoría no se inventa, no se edita ni se borra', async () => {
+    await assertFails(setDoc(doc(admin().firestore(), 'auditoria/a2'), { accion: 'x' }));
+    await assertFails(deleteDoc(doc(admin().firestore(), 'auditoria/a1')));
+    await assertFails(getDocs(collection(admin().firestore(), 'mail')));
+  });
+});

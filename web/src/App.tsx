@@ -1,0 +1,82 @@
+import { lazy, Suspense, type ReactNode } from 'react';
+import { createBrowserRouter, Link, Navigate, RouterProvider } from 'react-router-dom';
+import { RutaProtegida } from './auth/RutaProtegida';
+import { Cargando } from './components/ui';
+import { CompletarRegistro } from './pages/publico/CompletarRegistro';
+import { Inicio } from './pages/publico/Inicio';
+
+// La intranet y el portal se cargan solo cuando se usan (la página pública queda liviana).
+const Portal = lazy(() => import('./pages/paciente/Portal').then((m) => ({ default: m.Portal })));
+const NuevoTurno = lazy(() => import('./pages/paciente/NuevoTurno').then((m) => ({ default: m.NuevoTurno })));
+const MisTurnos = lazy(() => import('./pages/paciente/MisTurnos').then((m) => ({ default: m.MisTurnos })));
+const MisEstudios = lazy(() => import('./pages/paciente/MisEstudios').then((m) => ({ default: m.MisEstudios })));
+const MisDocumentos = lazy(() => import('./pages/paciente/MisEstudios').then((m) => ({ default: m.MisDocumentos })));
+const MisDatos = lazy(() => import('./pages/paciente/MisDatos').then((m) => ({ default: m.MisDatos })));
+
+const IntranetLayout = lazy(() => import('./pages/interno/IntranetLayout').then((m) => ({ default: m.IntranetLayout })));
+const Tablero = lazy(() => import('./pages/interno/Tablero').then((m) => ({ default: m.Tablero })));
+const Turnero = lazy(() => import('./pages/interno/Turnero').then((m) => ({ default: m.Turnero })));
+const Pacientes = lazy(() => import('./pages/interno/Pacientes').then((m) => ({ default: m.Pacientes })));
+const PacienteDetalle = lazy(() => import('./pages/interno/PacienteDetalle').then((m) => ({ default: m.PacienteDetalle })));
+const Historias = lazy(() => import('./pages/interno/Historias').then((m) => ({ default: m.Historias })));
+const HistoriaClinica = lazy(() => import('./pages/interno/Historias').then((m) => ({ default: m.HistoriaClinica })));
+const Estudios = lazy(() => import('./pages/interno/Estudios').then((m) => ({ default: m.Estudios })));
+const Documentos = lazy(() => import('./pages/interno/Documentos').then((m) => ({ default: m.Documentos })));
+const Estadisticas = lazy(() => import('./pages/interno/Estadisticas').then((m) => ({ default: m.Estadisticas })));
+const Horarios = lazy(() => import('./pages/interno/Horarios').then((m) => ({ default: m.Horarios })));
+const Feriados = lazy(() => import('./pages/interno/Feriados').then((m) => ({ default: m.Feriados })));
+const Equipo = lazy(() => import('./pages/interno/Equipo').then((m) => ({ default: m.Equipo })));
+const MiPerfil = lazy(() => import('./pages/interno/MiPerfil').then((m) => ({ default: m.MiPerfil })));
+const Ajustes = lazy(() => import('./pages/interno/MiPerfil').then((m) => ({ default: m.Ajustes })));
+
+const conCarga = (el: ReactNode) => <Suspense fallback={<Cargando />}>{el}</Suspense>;
+
+const router = createBrowserRouter([
+  { path: '/', element: <Inicio /> },
+  { path: '/completar-registro', element: <CompletarRegistro /> },
+  {
+    path: '/portal',
+    element: <RutaProtegida roles={['PACIENTE']}>{conCarga(<Portal />)}</RutaProtegida>,
+    children: [
+      { index: true, element: <Navigate to="turnos" replace /> },
+      { path: 'turnos', element: conCarga(<MisTurnos />) },
+      { path: 'turnos/nuevo', element: conCarga(<NuevoTurno />) },
+      { path: 'estudios', element: conCarga(<MisEstudios />) },
+      { path: 'documentos', element: conCarga(<MisDocumentos />) },
+      { path: 'perfil', element: conCarga(<MisDatos />) },
+    ],
+  },
+  {
+    path: '/intranet',
+    element: <RutaProtegida roles={['MEDICO', 'RECEPCIONISTA', 'ADMIN']}>{conCarga(<IntranetLayout />)}</RutaProtegida>,
+    children: [
+      { index: true, element: conCarga(<Tablero />) },
+      { path: 'turnos', element: conCarga(<Turnero />) },
+      { path: 'pacientes', element: conCarga(<Pacientes />) },
+      { path: 'pacientes/:dni', element: conCarga(<PacienteDetalle />) },
+      { path: 'historias', element: <RutaProtegida roles={['MEDICO', 'ADMIN']}>{conCarga(<Historias />)}</RutaProtegida> },
+      { path: 'historias/:dni', element: <RutaProtegida roles={['MEDICO', 'ADMIN']}>{conCarga(<HistoriaClinica />)}</RutaProtegida> },
+      { path: 'estudios', element: conCarga(<Estudios />) },
+      { path: 'documentos', element: <RutaProtegida roles={['MEDICO', 'ADMIN']}>{conCarga(<Documentos />)}</RutaProtegida> },
+      { path: 'estadisticas', element: conCarga(<Estadisticas />) },
+      { path: 'horarios', element: conCarga(<Horarios />) },
+      { path: 'feriados', element: conCarga(<Feriados />) },
+      { path: 'equipo', element: <RutaProtegida roles={['ADMIN']}>{conCarga(<Equipo />)}</RutaProtegida> },
+      { path: 'perfil', element: conCarga(<MiPerfil />) },
+      { path: 'ajustes', element: conCarga(<Ajustes />) },
+    ],
+  },
+  {
+    path: '*',
+    element: (
+      <div className="pantalla-centrada">
+        <h2>Página no encontrada</h2>
+        <Link to="/" className="btn btn-primary">Ir al inicio</Link>
+      </div>
+    ),
+  },
+]);
+
+export function App() {
+  return <RouterProvider router={router} />;
+}

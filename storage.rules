@@ -1,0 +1,27 @@
+rules_version = '2';
+
+// Archivos de estudios (PDF o imágenes), organizados por DNI del paciente.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function rol() { return request.auth != null ? request.auth.token.get('rol', '') : ''; }
+    function gestiona() { return rol() in ['ADMIN', 'RECEPCIONISTA']; }
+    // Un médico solo accede a los archivos de los pacientes que atiende
+    function atiendeA(dni) {
+      return rol() == 'MEDICO'
+        && request.auth.token.get('medicoId', '') in firestore.get(/databases/(default)/documents/pacientes/$(dni)).data.get('medicosIds', []);
+    }
+
+    match /estudios/{dni}/{archivo} {
+      allow read: if gestiona() || atiendeA(dni)
+        || (rol() == 'PACIENTE'
+            && firestore.get(/databases/(default)/documents/pacientes/$(dni)).data.get('uid', null) == request.auth.uid);
+
+      allow create: if (gestiona() || atiendeA(dni))
+        && request.resource.size < 15 * 1024 * 1024
+        && (request.resource.contentType == 'application/pdf' || request.resource.contentType.matches('image/.*'));
+
+      allow update: if false;
+      allow delete: if rol() == 'ADMIN';
+    }
+  }
+}

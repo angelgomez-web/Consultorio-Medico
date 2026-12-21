@@ -1,0 +1,160 @@
+import type { Timestamp } from 'firebase/firestore';
+import type { EstadoEstudio, EstadoTurno, Rol, TipoDocumento } from './config/constants';
+
+export interface Usuario {
+  uid: string;
+  nombre: string;
+  email: string;
+  rol: Rol;
+  telefono?: string;
+  fotoPerfil?: string;
+  firmaDigital?: string;
+  medicoId?: string | null;
+  pacienteId?: string;
+  activo?: boolean;
+}
+
+export interface Paciente {
+  id: string; // = DNI
+  dni: string;
+  nombre: string;
+  telefono: string;
+  email: string;
+  fechaNacimiento?: string;
+  obraSocial: string;
+  nroAfiliado?: string;
+  medicoCabeceraId?: string;
+  /** Profesionales que atienden al paciente: solo ellos ven su ficha, historia, estudios y documentos. */
+  medicosIds?: string[];
+  peso?: string;
+  altura?: string;
+  barrio?: string;
+  ciudad?: string;
+  provincia?: string;
+  uid?: string | null;
+}
+
+export interface Medico {
+  id: string;
+  nombre: string;
+  especialidad: string;
+  matricula?: string;
+  consultorio?: string;
+  valorConsulta: number;
+  uid?: string | null;
+  activo?: boolean;
+  /** Si aparece en la página pública, en "Nuestros profesionales". */
+  mostrarEnWeb?: boolean;
+}
+
+
+export interface Franjas {
+  manana: boolean;
+  mananaInicio: string;
+  mananaFin: string;
+  tarde: boolean;
+  tardeInicio: string;
+  tardeFin: string;
+}
+
+export interface Agenda extends Franjas {
+  medicoId: string;
+  diasSemana: number[];
+  /** Horario distinto para algún día de la semana (clave "0".."6"). Los demás usan las franjas generales. */
+  franjasPorDia?: Partial<Record<string, Franjas>>;
+  duracionTurno: number;
+  fechasBloqueadas: string[];
+}
+
+export interface Feriado {
+  id: string;
+  fecha: string;
+  motivo: string;
+}
+
+export interface Turno {
+  id: string;
+  pacienteId: string;
+  pacienteUid: string | null;
+  pacienteNombre: string;
+  pacienteDni: string;
+  pacienteTelefono: string;
+  pacienteEmail: string;
+  medicoId: string;
+  medicoNombre: string;
+  especialidad: string;
+  fecha: string;
+  hora: string;
+  motivo: string;
+  modalidadPago: 'Obra Social' | 'Particular';
+  obraSocialNombre: string;
+  arancel: number;
+  estado: EstadoTurno;
+  creadoPorNombre: string;
+  creadoPorRol: Rol;
+  busqueda: string;
+  notas?: string;
+}
+
+export interface Estudio {
+  id: string;
+  pacienteId: string;
+  pacienteUid: string | null;
+  pacienteNombre: string;
+  pacienteTelefono?: string;
+  pacienteEmail?: string;
+  tipo: string;
+  titulo: string;
+  fecha: string;
+  estado: EstadoEstudio;
+  informe: string;
+  archivoPath?: string;
+  archivoNombre?: string;
+  profesional: string;
+  creadoPorUid: string;
+  realizadoEn?: Timestamp | null;
+  informadoEn?: Timestamp | null;
+}
+
+export interface HistoriaClinica {
+  pacienteId: string;
+  antecedentes: string;
+  alergias: string;
+  medicacionActual: string;
+}
+
+export interface Evolucion {
+  id: string;
+  texto: string;
+  profesional: string;
+  profesionalUid: string;
+  fecha: string;
+  creadoEn?: Timestamp;
+}
+
+export interface DocumentoClinico {
+  id: string;
+  tipo: TipoDocumento;
+  pacienteId: string;
+  pacienteUid: string | null;
+  pacienteNombre: string;
+  pacienteDni: string;
+  texto: string;
+  fecha: string;
+  medicoUid: string;
+  medicoNombre: string;
+  medicoMatricula?: string;
+  firmaDigital?: string;
+}
+
+export interface Slot {
+  hora: string;
+  disponible: boolean;
+  estadoTexto: string;
+}
+
+export interface Disponibilidad {
+  ok: boolean;
+  motivo: string;
+  slots: Slot[];
+}

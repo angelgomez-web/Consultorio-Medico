@@ -1,0 +1,618 @@
+/**
+ * Operaciones que antes hacía el servidor (Cloud Functions) y ahora corren en el navegador,
+ * porque el proyecto está en el plan gratuito (Spark). La seguridad NO depende de este código:
+ * cada escritura la validan las reglas de Firestore (firestore.rules), probadas en pruebas-reglas/.
+ * Acá solo se arma la escritura correcta y se dan mensajes claros.
+ */
+import { deleteApp, FirebaseError, initializeApp } from 'firebase/app';
+import {
+  connectAuthEmulator, createUserWithEmailAndPassword, inMemoryPersistence, initializeAuth, signOut, updateProfile,
+} from 'firebase/auth';
+import {
+  arrayUnion, collection, doc, getCountFromServer, getDoc, getDocs, limit, query, runTransaction,
+  serverTimestamp, setDoc, updateDoc, where, writeBatch, type QueryConstraint,
+} from 'firebase/firestore';
+import { obtenerUsuario } from './datos';
+import { auth, configFirebase, db, usarEmuladores } from '../lib/firebase';
+import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
+import { agendaPorDefecto, evaluarDisponibilidad, idOcupacion, type Agenda } from '../logic/agenda';
+import { ESTADOS_ABIERTOS, MODALIDADES, ROLES_PERSONAL, TIPOS_ESTUDIO, type EstadoTurno, type Modalidad } from '../logic/dominio';
+import { calcularEstadisticas, periodoAnterior, type TurnoParaEstadistica } from '../logic/estadisticas';
+import { ahoraLocal, diasEntre, esFechaValida, esHoraValida, sumarDias } from '../logic/fechas';
+import { calcularGeografia, type UbicacionPaciente } from '../logic/ubicacion';
+import type { Disponibilidad, Usuario } from '../types';
+
+export interface DatosRegistroPaciente {
+  nombre: string;
+  dni: string;
+  telefono: string;
+  obraSocial: string;
+  nroAfiliado: string;
+  medicoCabeceraId: string;
+  fotoPerfil: string;
+  provincia: string;
+  ciudad: string;
+  barrio: string;
+}
+
+export interface DatosReserva {
+  medicoId: string;
+  fecha: string;
+  hora: string;
+  motivo: string;
+  modalidadPago: 'Obra Social' | 'Particular';
+  obraSocial: string;
+  /** Solo personal: DNI del paciente. */
+  pacienteDni?: string;
+  /** Solo personal: datos para dar de alta al paciente si no existe. */
+  pacienteNuevo?: { nombre: string; telefono: string; email: string; provincia: string; ciudad: string; barrio: string };
+}
+
+export interface DatosUsuarioPersonal {
+  email: string;
+  password: string;
+  nombre: string;
+  telefono: string;
+  rol: 'MEDICO' | 'RECEPCIONISTA' | 'ADMIN';
+  medico?: { medicoId?: string; especialidad?: string; matricula?: string; consultorio?: string; valorConsulta?: number };
+}
+
+export interface Resumen {
+  total: number;
+  agendados: number;
+  atendidos: number;
+  ausentes: number;
+  cancelados: number;
+  sinCerrar: number;
+  tasaAusentismo: number | null;
+  tasaCancelacion: number | null;
+  cobradoParticular: number;
+  pacientesUnicos: number;
+}
+
+/** Cómo terminaron los turnos de un grupo. agendados = atendidos + ausentes + pendientes. */
+export interface Desglose {
+  agendados: number;
+  atendidos: number;
+  ausentes: number;
+  pendientes: number;
+  cancelados: number;
+}
+
+/** ¿De dónde son los pacientes del período? (pacientes distintos, no turnos) */
+export interface Geografia {
+  pacientes: number;
+  sinDato: number;
+  porLocalidad: { nombre: string; provincia: string; pacientes: number }[];
+  porProvincia: { nombre: string; pacientes: number }[];
+  barriosCapital: { nombre: string; pacientes: number }[];
+  capitalSinBarrio: number;
+}
+
+export interface ResultadoEstadisticas {
+  desde: string;
+  hasta: string;
+  resumen: Resumen;
+  anterior: Resumen & { desde: string; hasta: string };
+  granularidad: 'dia' | 'mes';
+  evolucion: ({ periodo: string } & Desglose)[];
+  ocupacion: { medicoId: string; nombre: string; ofrecidos: number; agendados: number; porcentaje: number | null }[];
+  porEstudio: ({ nombre: string } & Desglose)[];
+  estudiosPorPeriodo: { nombre: string; valores: number[]; total: number }[];
+  porCobertura: { nombre: string; atendidos: number }[];
+  porDiaSemana: { dia: string; cantidad: number }[];
+  porHora: { hora: string; cantidad: number }[];
+  porOrigen: { origen: string; cantidad: number }[];
+  geografia: Geografia;
+  estudiosPendientes: number;
+  alcance: 'medico' | 'clinica';
+}
+
+
+// ---------------- Utilidades ----------------
+const MAX_TURNOS_ABIERTOS_PACIENTE = 5;
+
+const esDenegado = (e: unknown) => e instanceof FirebaseError && (e.code === 'permission-denied' || e.code === 'firestore/permission-denied');
+
+function falla(mensaje: string): never {
+  throw new Error(mensaje);
+}
+
+function texto(valor: unknown, campo: string, opts: { min?: number; max?: number; opcional?: boolean } = {}): string {
+  const { min = 1, max = 200, opcional = false } = opts;
+  const limpio = typeof valor === 'string' ? valor.trim() : '';
+  if (!limpio) return opcional ? '' : falla(`Falta completar: ${campo}.`);
+  if (limpio.length < min) falla(`El campo "${campo}" es demasiado corto.`);
+  if (limpio.length > max) falla(`El campo "${campo}" es demasiado largo.`);
+  return limpio;
+}
+
+function dniValido(valor: unknown): string {
+  const dni = soloDigitos(String(valor ?? ''));
+  if (!/^\d{6,9}$/.test(dni)) falla('El DNI debe tener entre 6 y 9 números, sin puntos.');
+  return dni;
+}
+
+function telefonoValido(valor: unknown, opcional = false): string {
+  const tel = String(valor ?? '').replace(/[^\d+]/g, '');
+  if (!tel && opcional) return '';
+  if (tel.replace(/\D/g, '').length < 8) falla('El teléfono no es válido.');
+  return tel;
+}
+
+function emailValido(valor: unknown, opcional = false): string {
+  const email = String(valor ?? '').trim().toLowerCase();
+  if (!email && opcional) return '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 120) falla('El correo electrónico no es válido.');
+  return email;
+}
+
+/** Quién está usando la app, con su perfil (rol) leído de Firestore. */
+async function sesion(): Promise<{ uid: string; perfil: Usuario }> {
+  const u = auth.currentUser;
+  if (!u) falla('Tenés que iniciar sesión.');
+  const perfil = await obtenerUsuario(u.uid);
+  if (!perfil || perfil.activo === false) falla('Tu usuario no tiene permisos para esta acción.');
+  return { uid: u.uid, perfil };
+}
+
+async function exigirRol(roles: readonly string[]) {
+  const s = await sesion();
+  if (!roles.includes(s.perfil.rol)) falla('No tenés permiso para realizar esta acción.');
+  return s;
+}
+
+/** Cuenta con el correo confirmado y el token al día (las reglas leen email_verified del token). */
+async function cuentaVerificada() {
+  const u = auth.currentUser;
+  if (!u) falla('Tenés que iniciar sesión.');
+  await u.reload();
+  if (!u.emailVerified || !u.email) falla('Primero confirmá tu correo con el enlace que te enviamos.');
+  await u.getIdToken(true);
+  return { uid: u.uid, email: u.email.toLowerCase() };
+}
+
+async function leerAgenda(medicoId: string): Promise<Agenda> {
+  const snap = await getDoc(doc(db, 'agendas', medicoId));
+  return { ...agendaPorDefecto(medicoId), ...(snap.exists() ? (snap.data() as Partial<Agenda>) : {}) };
+}
+
+// ---------------- Cuentas ----------------
+async function registrarPaciente(d: DatosRegistroPaciente): Promise<{ ok: boolean; vinculado: boolean }> {
+  const { uid, email } = await cuentaVerificada();
+  if (await obtenerUsuario(uid)) falla('Tu cuenta ya está registrada.');
+  const dni = dniValido(d.dni);
+  const nombre = texto(d.nombre, 'nombre', { min: 3, max: 120 });
+  const telefono = telefonoValido(d.telefono);
+  const cabecera = texto(d.medicoCabeceraId, 'profesional', { opcional: true, max: 60 });
+  if (d.fotoPerfil && (!d.fotoPerfil.startsWith('data:image/') || d.fotoPerfil.length > 200_000)) {
+    falla('La foto de perfil no es válida o es demasiado grande.');
+  }
+  const perfil = {
+    nombre, email, rol: 'PACIENTE', pacienteId: dni, telefono, fotoPerfil: d.fotoPerfil || '', activo: true, creadoEn: serverTimestamp(),
+  };
+  const pacRef = doc(db, 'pacientes', dni);
+  const usuarioRef = doc(db, 'usuarios', uid);
+
+  // 1) Ficha nueva. Si el DNI ya existe, las reglas lo rechazan y probamos vincularla.
+  try {
+    const b = writeBatch(db);
+    b.set(pacRef, {
+      dni, nombre, nombreNormalizado: normalizar(nombre), tokens: tokensBusqueda(nombre, dni),
+      telefono, email,
+      obraSocial: texto(d.obraSocial, 'obra social', { opcional: true, max: 80 }) || 'Particular',
+      nroAfiliado: texto(d.nroAfiliado, 'número de afiliado', { opcional: true, max: 40 }),
+      medicoCabeceraId: cabecera, medicosIds: cabecera ? [cabecera] : [],
+      provincia: texto(d.provincia, 'provincia', { max: 60 }),
+      ciudad: texto(d.ciudad, 'localidad', { min: 2, max: 80 }),
+      barrio: texto(d.barrio, 'barrio', { opcional: true, max: 80 }),
+      fechaNacimiento: '', uid, creadoEn: serverTimestamp(),
+    });
+    b.set(usuarioRef, perfil);
+    await b.commit();
+    return { ok: true, vinculado: false };
+  } catch (e) {
+    if (!esDenegado(e)) throw e;
+  }
+
+  // 2) La clínica ya lo tenía cargado: se vincula solo si el correo de la ficha es el mismo.
+  try {
+    const b = writeBatch(db);
+    b.update(pacRef, { uid, ...(cabecera ? { medicosIds: arrayUnion(cabecera) } : {}), actualizadoEn: serverTimestamp() });
+    b.set(usuarioRef, perfil);
+    await b.commit();
+    return { ok: true, vinculado: true };
+  } catch (e) {
+    if (esDenegado(e)) {
+      falla('Ese DNI ya está registrado en la clínica con otro correo (o sin correo). Pedile a recepción que cargue tu correo actual y volvé a intentarlo.');
+    }
+    throw e;
+  }
+}
+
+async function activarAdminInicial({ nombre }: { nombre: string }): Promise<{ ok: boolean }> {
+  const { uid, email } = await cuentaVerificada();
+  if (await obtenerUsuario(uid)) falla('Tu cuenta ya tiene un rol asignado.');
+  try {
+    await setDoc(doc(db, 'usuarios', uid), {
+      nombre: texto(nombre, 'nombre', { min: 3, max: 120 }), email, rol: 'ADMIN', telefono: '', fotoPerfil: '', activo: true, creadoEn: serverTimestamp(),
+    });
+  } catch (e) {
+    if (esDenegado(e)) falla('Esta cuenta no está habilitada como administrador inicial.');
+    throw e;
+  }
+  return { ok: true };
+}
+
+/** Crea la cuenta con una "segunda sesión" aparte, así el administrador no pierde la suya. */
+async function crearCuentaAparte(email: string, password: string, nombre: string): Promise<string> {
+  const app = initializeApp(configFirebase, `altas-${Date.now()}`);
+  try {
+    const authAparte = initializeAuth(app, { persistence: inMemoryPersistence });
+    if (usarEmuladores) connectAuthEmulator(authAparte, 'http://127.0.0.1:9099', { disableWarnings: true });
+    const cred = await createUserWithEmailAndPassword(authAparte, email, password);
+    await updateProfile(cred.user, { displayName: nombre });
+    await signOut(authAparte);
+    return cred.user.uid;
+  } catch (e) {
+    if (e instanceof FirebaseError && e.code === 'auth/email-already-in-use') falla('Ya existe una cuenta con ese correo.');
+    throw e;
+  } finally {
+    await deleteApp(app);
+  }
+}
+
+async function crearUsuarioPersonal(d: DatosUsuarioPersonal): Promise<{ ok: boolean; uid: string }> {
+  await exigirRol(['ADMIN']);
+  const email = emailValido(d.email);
+  const nombre = texto(d.nombre, 'nombre', { min: 3, max: 120 });
+  const telefono = telefonoValido(d.telefono, true);
+  const password = texto(d.password, 'contraseña', { min: 8, max: 100 });
+  if (!['MEDICO', 'RECEPCIONISTA', 'ADMIN'].includes(d.rol)) falla('El rol no es válido.');
+
+  // Médicos: vincular a un profesional existente o crear uno nuevo.
+  let medicoId: string | null = null;
+  let medicoNuevo: Record<string, unknown> | null = null;
+  if (d.rol === 'MEDICO') {
+    const m = d.medico ?? {};
+    if (m.medicoId) {
+      medicoId = m.medicoId;
+      const snap = await getDoc(doc(db, 'medicos', medicoId));
+      if (!snap.exists()) falla('El profesional elegido no existe.');
+      if (snap.data().uid) falla('Ese profesional ya tiene un usuario asignado.');
+    } else {
+      medicoId = doc(collection(db, 'medicos')).id;
+      medicoNuevo = {
+        nombre,
+        especialidad: texto(m.especialidad, 'especialidad', { max: 80 }),
+        matricula: texto(m.matricula, 'matrícula', { opcional: true, max: 40 }),
+        consultorio: texto(m.consultorio, 'consultorio', { opcional: true, max: 80 }),
+        valorConsulta: Math.max(0, Math.round(Number(m.valorConsulta) || 0)),
+        activo: true,
+      };
+    }
+  }
+
+  const uid = await crearCuentaAparte(email, password, nombre);
+  const b = writeBatch(db);
+  if (medicoId && medicoNuevo) {
+    b.set(doc(db, 'medicos', medicoId), { ...medicoNuevo, uid });
+    b.set(doc(db, 'agendas', medicoId), agendaPorDefecto(medicoId));
+  } else if (medicoId) {
+    b.update(doc(db, 'medicos', medicoId), { uid });
+  }
+  b.set(doc(db, 'usuarios', uid), {
+    nombre, email, rol: d.rol, telefono, fotoPerfil: '', medicoId, activo: true, creadoEn: serverTimestamp(),
+  });
+  try {
+    await b.commit();
+  } catch (e) {
+    throw new Error(`Se creó la cuenta de ${email}, pero no se pudo guardar su perfil (${(e as Error).message}). Volvé a intentarlo o avisá al soporte.`);
+  }
+  return { ok: true, uid };
+}
+
+/** Desactivar quita todo el acceso a los datos al instante (las reglas lo miran en cada lectura). */
+async function cambiarAccesoUsuario({ uid, activo }: { uid: string; activo: boolean }): Promise<{ ok: boolean }> {
+  const s = await exigirRol(['ADMIN']);
+  if (uid === s.uid) falla('No podés desactivar tu propio usuario.');
+  await updateDoc(doc(db, 'usuarios', uid), { activo, actualizadoEn: serverTimestamp() });
+  return { ok: true };
+}
+
+// ---------------- Turnos ----------------
+async function horariosDisponibles({ medicoId, fecha }: { medicoId: string; fecha: string }): Promise<Disponibilidad> {
+  if (!esFechaValida(fecha)) falla('La fecha no es válida.');
+  const [agenda, feriado, ocupadas] = await Promise.all([
+    leerAgenda(medicoId),
+    getDoc(doc(db, 'feriados', fecha)),
+    getDocs(query(collection(db, 'ocupacion'), where('medicoId', '==', medicoId), where('fecha', '==', fecha))),
+  ]);
+  return evaluarDisponibilidad({
+    agenda,
+    fecha,
+    feriado: feriado.exists() ? { motivo: String(feriado.data().motivo ?? 'Feriado') } : null,
+    ocupadas: new Set(ocupadas.docs.map((o) => String(o.data().hora))),
+    ahora: ahoraLocal(),
+  });
+}
+
+async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string }> {
+  const { uid, perfil } = await sesion();
+  const rol = perfil.rol;
+  const medicoId = texto(d.medicoId, 'profesional', { max: 60 });
+  if (!esFechaValida(d.fecha)) falla('La fecha no es válida.');
+  if (!esHoraValida(d.hora)) falla('La hora no es válida.');
+  const { fecha, hora } = d;
+  if (!(TIPOS_ESTUDIO as readonly string[]).includes(d.motivo)) falla('El estudio o motivo no es válido.');
+  if (!MODALIDADES.includes(d.modalidadPago as Modalidad)) falla('La modalidad de pago no es válida.');
+  const obraSocialNombre = d.modalidadPago === 'Particular' ? 'Particular' : texto(d.obraSocial, 'obra social', { max: 80 });
+
+  let dni: string;
+  if (rol === 'PACIENTE') {
+    dni = perfil.pacienteId || falla('Tu cuenta no tiene una ficha de paciente asociada.');
+  } else {
+    dni = dniValido(d.pacienteDni);
+    if (rol === 'MEDICO' && medicoId !== perfil.medicoId) falla('Solo podés asignar turnos en tu propia agenda.');
+  }
+
+  const medicoSnap = await getDoc(doc(db, 'medicos', medicoId));
+  if (!medicoSnap.exists() || medicoSnap.data().activo === false) falla('El profesional no está disponible.');
+  const medico = medicoSnap.data();
+
+  const disp = await horariosDisponibles({ medicoId, fecha });
+  if (!disp.slots.find((s) => s.hora === hora && s.disponible)) falla(disp.motivo || 'Ese horario ya no está disponible. Elegí otro.');
+
+  const pacRef = doc(db, 'pacientes', dni);
+  let paciente: Record<string, unknown> | null = null;
+  try {
+    const snap = await getDoc(pacRef);
+    paciente = snap.exists() ? snap.data() : null;
+  } catch (e) {
+    // Un médico no ve pacientes que no atiende (ni sabe si existen)
+    if (!(esDenegado(e) && rol === 'MEDICO')) throw e;
+  }
+
+  if (rol === 'PACIENTE') {
+    if (!paciente) falla('No encontramos tu ficha de paciente.');
+    const mios = await getDocs(query(collection(db, 'turnos'), where('pacienteId', '==', dni), where('fecha', '>=', ahoraLocal().fecha)));
+    const abiertos = mios.docs.filter((t) => ESTADOS_ABIERTOS.includes(t.data().estado as EstadoTurno)).length;
+    if (abiertos >= MAX_TURNOS_ABIERTOS_PACIENTE) {
+      falla(`Ya tenés ${abiertos} turnos pendientes. Cancelá alguno o comunicate con recepción.`);
+    }
+  }
+
+  let nuevo: Record<string, unknown> | null = null;
+  if (!paciente) {
+    if (!d.pacienteNuevo) falla('No hay ningún paciente con ese DNI. Cargá sus datos para darlo de alta.');
+    const n = d.pacienteNuevo;
+    const nombre = texto(n.nombre, 'nombre del paciente', { min: 3, max: 120 });
+    nuevo = {
+      dni, nombre, nombreNormalizado: normalizar(nombre), tokens: tokensBusqueda(nombre, dni),
+      telefono: telefonoValido(n.telefono), email: emailValido(n.email, true), obraSocial: obraSocialNombre,
+      provincia: texto(n.provincia, 'provincia', { max: 60 }), ciudad: texto(n.ciudad, 'localidad', { min: 2, max: 80 }),
+      barrio: texto(n.barrio, 'barrio', { opcional: true, max: 80 }),
+      nroAfiliado: '', fechaNacimiento: '', medicoCabeceraId: '', medicosIds: [medicoId], creadoEn: serverTimestamp(),
+    };
+  }
+  const datosPac = paciente ?? nuevo!;
+  const asignados = Array.isArray(datosPac.medicosIds) ? (datosPac.medicosIds as string[]) : [];
+  if (paciente && rol === 'MEDICO' && !asignados.includes(medicoId)) {
+    falla('Ese paciente todavía no está asignado a vos. Pedile a recepción que le dé el turno.');
+  }
+
+  const turnoRef = doc(collection(db, 'turnos'));
+  const candadoRef = doc(db, 'ocupacion', idOcupacion(medicoId, fecha, hora));
+  const nombrePac = String(datosPac.nombre);
+  try {
+    await runTransaction(db, async (tx) => {
+      if ((await tx.get(candadoRef)).exists()) falla('Ese horario se acaba de ocupar. Elegí otro.');
+      if (nuevo) tx.set(pacRef, nuevo);
+      // El profesional del turno pasa a ver la ficha y la historia de este paciente.
+      else if (!asignados.includes(medicoId)) tx.update(pacRef, { medicosIds: arrayUnion(medicoId) });
+      tx.set(turnoRef, {
+        pacienteId: dni,
+        pacienteUid: (datosPac.uid as string | undefined) ?? null,
+        pacienteNombre: nombrePac,
+        pacienteDni: dni,
+        pacienteTelefono: String(datosPac.telefono ?? ''),
+        pacienteEmail: String(datosPac.email ?? ''),
+        medicoId,
+        medicoNombre: String(medico.nombre),
+        especialidad: String(medico.especialidad ?? ''),
+        fecha,
+        hora,
+        motivo: d.motivo,
+        modalidadPago: d.modalidadPago,
+        obraSocialNombre,
+        arancel: d.modalidadPago === 'Particular' ? (typeof medico.valorConsulta === 'number' ? medico.valorConsulta : 0) : 0,
+        estado: 'PENDIENTE',
+        creadoPorUid: uid,
+        creadoPorNombre: perfil.nombre,
+        creadoPorRol: rol,
+        busqueda: `${normalizar(nombrePac)} ${dni}`.slice(0, 200),
+        recordatorio24hEnviado: fecha <= sumarDias(ahoraLocal().fecha, 1),
+        creadoEn: serverTimestamp(),
+      });
+      tx.set(candadoRef, { turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp() });
+    });
+  } catch (e) {
+    if (esDenegado(e)) {
+      if (rol === 'MEDICO' && nuevo) falla('Ese DNI ya está registrado en el centro. Pedile a recepción que te asigne al paciente.');
+      falla('No se pudo reservar: ese horario ya no está disponible o algún dato no es válido. Actualizá y probá de nuevo.');
+    }
+    throw e;
+  }
+  return { ok: true, id: turnoRef.id };
+}
+
+// ---------------- Estadísticas ----------------
+async function estadisticas(d: { desde: string; hasta: string; medicoId?: string }): Promise<ResultadoEstadisticas> {
+  const { perfil } = await exigirRol(ROLES_PERSONAL);
+  if (!esFechaValida(d.desde) || !esFechaValida(d.hasta) || d.desde > d.hasta) falla('El período no es válido.');
+  const { desde, hasta } = d;
+  if (diasEntre(desde, hasta) > 366) falla('El período puede ser de hasta un año.');
+  let medicoId = d.medicoId || null;
+  if (perfil.rol === 'MEDICO') medicoId = perfil.medicoId || falla('Tu usuario no está vinculado a un profesional.');
+
+  const ant = periodoAnterior(desde, hasta);
+  const filtros: QueryConstraint[] = [where('fecha', '>=', ant.desde), where('fecha', '<=', hasta)];
+  if (medicoId) filtros.unshift(where('medicoId', '==', medicoId));
+  const pendientes: QueryConstraint[] = [where('estado', 'in', ['INDICADO', 'REALIZADO'])];
+  if (perfil.rol === 'MEDICO') pendientes.unshift(where('medicosIds', 'array-contains', medicoId));
+
+  const [turnosSnap, medicosSnap, agendasSnap, feriadosSnap, pendientesSnap] = await Promise.all([
+    getDocs(query(collection(db, 'turnos'), ...filtros)),
+    getDocs(collection(db, 'medicos')),
+    getDocs(collection(db, 'agendas')),
+    getDocs(collection(db, 'feriados')),
+    getCountFromServer(query(collection(db, 'estudios'), ...pendientes)),
+  ]);
+
+  const todos = turnosSnap.docs.map((x) => x.data() as TurnoParaEstadistica);
+  const medicos = medicosSnap.docs
+    .filter((m) => m.data().activo !== false && (!medicoId || m.id === medicoId))
+    .map((m) => ({ id: m.id, nombre: String(m.data().nombre) }));
+  const agendas = new Map<string, Agenda>();
+  for (const m of medicos) agendas.set(m.id, agendaPorDefecto(m.id));
+  agendasSnap.docs.forEach((a) => {
+    if (agendas.has(a.id)) agendas.set(a.id, { ...agendaPorDefecto(a.id), ...(a.data() as Partial<Agenda>) });
+  });
+
+  // ¿De dónde son? Pacientes distintos con turnos (no cancelados) en el período.
+  const ids = [...new Set(todos.filter((t) => t.fecha >= desde && t.estado !== 'CANCELADO' && t.pacienteId).map((t) => t.pacienteId))];
+  const ubicaciones: UbicacionPaciente[] = [];
+  for (let i = 0; i < ids.length; i += 50) {
+    const lote = await Promise.all(ids.slice(i, i + 50).map((id) => getDoc(doc(db, 'pacientes', id)).catch(() => null)));
+    for (const p of lote) {
+      const datos = p?.data();
+      if (datos) ubicaciones.push({ ciudad: datos.ciudad, barrio: datos.barrio, provincia: datos.provincia } as UbicacionPaciente);
+    }
+  }
+
+  const resultado = calcularEstadisticas({
+    turnos: todos.filter((t) => t.fecha >= desde),
+    turnosAnteriores: todos.filter((t) => t.fecha < desde),
+    medicos,
+    agendas,
+    feriados: new Set(feriadosSnap.docs.map((f) => f.id)),
+    desde,
+    hasta,
+    hoy: ahoraLocal().fecha,
+  });
+  return {
+    ...resultado,
+    geografia: calcularGeografia(ubicaciones),
+    estudiosPendientes: pendientesSnap.data().count,
+    alcance: medicoId ? 'medico' : 'clinica',
+  } as ResultadoEstadisticas;
+}
+
+// ---------------- Mantenimiento (administración) ----------------
+/**
+ * Profesionales con los que arranca el sistema. Por ahora la Dra. Sosa es la única cardióloga.
+ * El id 'sosa' es el que usa la web (DRA_SOSA.medicoId) para "Sacar turno con la Dra. Sosa".
+ * Consultorio y valor de consulta: a confirmar por la clínica (se editan desde Equipo).
+ */
+const MEDICOS_INICIALES: { id: string; datos: Record<string, unknown>; agenda: Partial<Agenda> }[] = [
+  {
+    id: 'sosa',
+    datos: {
+      nombre: 'Dra. Gladys Haydee Sosa', especialidad: 'Cardiología', matricula: 'M.N. 67843 · M.P. 527',
+      consultorio: 'Consultorio 1', valorConsulta: 18000,
+    },
+    // Lunes a jueves 08–12 y 17–21 hs; viernes 08–12 y 17–18 hs.
+    agenda: {
+      diasSemana: [1, 2, 3, 4, 5],
+      manana: true, mananaInicio: '08:00', mananaFin: '12:00',
+      tarde: true, tardeInicio: '17:00', tardeFin: '21:00',
+      franjasPorDia: {
+        '5': { manana: true, mananaInicio: '08:00', mananaFin: '12:00', tarde: true, tardeInicio: '17:00', tardeFin: '18:00' },
+      },
+    },
+  },
+];
+
+const FERIADOS_INICIALES = [
+  { fecha: '2026-12-25', motivo: 'Navidad (Feriado Nacional)' },
+  { fecha: '2027-01-01', motivo: 'Año Nuevo (Feriado Nacional)' },
+];
+
+async function sembrarDatosIniciales(): Promise<{ medicosCreados: number; feriadosCreados: number }> {
+  await exigirRol(['ADMIN']);
+  const [medicos, feriados] = await Promise.all([
+    getDocs(query(collection(db, 'medicos'), limit(1))),
+    getDocs(query(collection(db, 'feriados'), limit(1))),
+  ]);
+  const b = writeBatch(db);
+  let medicosCreados = 0;
+  let feriadosCreados = 0;
+  if (medicos.empty) {
+    for (const m of MEDICOS_INICIALES) {
+      b.set(doc(db, 'medicos', m.id), { ...m.datos, uid: null, activo: true });
+      b.set(doc(db, 'agendas', m.id), { ...agendaPorDefecto(m.id), ...m.agenda, medicoId: m.id });
+      medicosCreados++;
+    }
+  }
+  if (feriados.empty) {
+    for (const f of FERIADOS_INICIALES) {
+      b.set(doc(db, 'feriados', f.fecha), f);
+      feriadosCreados++;
+    }
+  }
+  await b.commit();
+  return { medicosCreados, feriadosCreados };
+}
+
+/** Escribe en lotes de 400 (Firestore admite hasta 500 operaciones por escritura). */
+async function enLotes(operaciones: ((b: ReturnType<typeof writeBatch>) => void)[]) {
+  for (let i = 0; i < operaciones.length; i += 400) {
+    const b = writeBatch(db);
+    operaciones.slice(i, i + 400).forEach((op) => op(b));
+    await b.commit();
+  }
+}
+
+/**
+ * Recalcula qué profesionales atienden a cada paciente a partir de sus turnos no cancelados,
+ * y copia esa lista a sus estudios. Solo agrega: nunca le quita a un médico un paciente asignado a mano.
+ */
+async function recalcularAsignaciones(): Promise<{ pacientes: number; estudios: number }> {
+  await exigirRol(['ADMIN']);
+  const [turnos, fichas] = await Promise.all([getDocs(collection(db, 'turnos')), getDocs(collection(db, 'pacientes'))]);
+  const asignados = new Map(fichas.docs.map((p) => [p.id, new Set<string>((p.data().medicosIds as string[] | undefined) ?? [])]));
+  const cambiados = new Set<string>();
+  for (const t of turnos.docs) {
+    const { pacienteId, medicoId, estado } = t.data() as { pacienteId?: string; medicoId?: string; estado?: string };
+    const lista = pacienteId ? asignados.get(pacienteId) : undefined;
+    if (!lista || !medicoId || estado === 'CANCELADO' || lista.has(medicoId)) continue;
+    lista.add(medicoId);
+    cambiados.add(pacienteId!);
+  }
+  await enLotes([...cambiados].map((dni) => (b) => b.update(doc(db, 'pacientes', dni), { medicosIds: [...asignados.get(dni)!] })));
+
+  const estudios = await getDocs(collection(db, 'estudios'));
+  const ops: ((b: ReturnType<typeof writeBatch>) => void)[] = [];
+  for (const e of estudios.docs) {
+    const lista = asignados.get(String(e.data().pacienteId));
+    if (!lista) continue;
+    const nueva = [...lista];
+    const actual = (e.data().medicosIds as string[] | undefined) ?? [];
+    if (actual.length === nueva.length && actual.every((x, i) => x === nueva[i])) continue;
+    ops.push((b) => b.update(e.ref, { medicosIds: nueva }));
+  }
+  await enLotes(ops);
+  return { pacientes: cambiados.size, estudios: ops.length };
+}
+
+export const Funciones = {
+  registrarPaciente,
+  activarAdminInicial,
+  crearUsuarioPersonal,
+  cambiarAccesoUsuario,
+  horariosDisponibles,
+  reservarTurno,
+  estadisticas,
+  sembrarDatosIniciales,
+  recalcularAsignaciones,
+};

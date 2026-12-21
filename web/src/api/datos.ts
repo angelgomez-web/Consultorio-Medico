@@ -1,0 +1,410 @@
+import {
+  addDoc, collection, deleteDoc, doc, documentId, getDoc, getDocs, limit, onSnapshot, orderBy, query,
+  serverTimestamp, setDoc, startAfter, updateDoc, where, writeBatch,
+  type DocumentData, type QueryConstraint, type QueryDocumentSnapshot,
+} from 'firebase/firestore';
+import type { EstadoEstudio, EstadoTurno, TipoDocumento } from '../config/constants';
+import { auth, db } from '../lib/firebase';
+import { idOcupacion } from '../logic/agenda';
+import { hoyLocal } from '../lib/fechas';
+import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
+import type {
+  Agenda, DocumentoClinico, Estudio, Evolucion, Feriado, HistoriaClinica, Medico, Paciente, Turno, Usuario,
+} from '../types';
+
+function conId<T>(d: QueryDocumentSnapshot<DocumentData>): T {
+  return { id: d.id, ...d.data() } as T;
+}
+
+// ---------------- Usuarios ----------------
+export async function obtenerUsuario(uid: string): Promise<Usuario | null> {
+  const snap = await getDoc(doc(db, 'usuarios', uid));
+  return snap.exists() ? ({ uid, ...snap.data() } as Usuario) : null;
+}
+
+export async function actualizarMiPerfil(uid: string, cambios: Partial<Pick<Usuario, 'nombre' | 'telefono' | 'fotoPerfil' | 'firmaDigital'>>) {
+  await updateDoc(doc(db, 'usuarios', uid), { ...cambios, actualizadoEn: serverTimestamp() });
+}
+
+export async function listarEquipo(): Promise<Usuario[]> {
+  const snap = await getDocs(query(collection(db, 'usuarios'), where('rol', 'in', ['MEDICO', 'RECEPCIONISTA', 'ADMIN'])));
+  return snap.docs.map((d) => ({ uid: d.id, ...d.data() }) as Usuario).sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
+
+// ---------------- Profesionales ----------------
+export async function listarMedicos(incluirInactivos = false): Promise<Medico[]> {
+  const snap = await getDocs(collection(db, 'medicos'));
+  return snap.docs
+    .map((d) => conId<Medico>(d))
+    .filter((m) => incluirInactivos || m.activo !== false)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
+
+export async function guardarMedico(m: Medico): Promise<void> {
+  const { id, ...datos } = m;
+  await setDoc(doc(db, 'medicos', id), datos, { merge: true });
+}
+
+export async function crearMedico(m: Omit<Medico, 'id'>): Promise<string> {
+  const r = await addDoc(collection(db, 'medicos'), { ...m, uid: null, activo: true });
+  return r.id;
+}
+
+// ---------------- Horarios ----------------
+export function agendaPorDefecto(medicoId: string): Agenda {
+  return {
+    medicoId, diasSemana: [1, 2, 3, 4, 5], manana: true, mananaInicio: '08:00', mananaFin: '12:00',
+    tarde: true, tardeInicio: '14:00', tardeFin: '18:00', duracionTurno: 30, fechasBloqueadas: [],
+  };
+}
+
+export async function obtenerAgenda(medicoId: string): Promise<Agenda> {
+  const snap = await getDoc(doc(db, 'agendas', medicoId));
+  return { ...agendaPorDefecto(medicoId), ...(snap.exists() ? (snap.data() as Partial<Agenda>) : {}) };
+}
+
+export async function guardarAgenda(agenda: Agenda): Promise<void> {
+  await setDoc(doc(db, 'agendas', agenda.medicoId), agenda);
+}
+
+// ---------------- Feriados ----------------
+export async function listarFeriados(): Promise<Feriado[]> {
+  const snap = await getDocs(collection(db, 'feriados'));
+  return snap.docs.map((d) => conId<Feriado>(d)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+export async function agregarFeriado(fecha: string, motivo: string): Promise<void> {
+  await setDoc(doc(db, 'feriados', fecha), { fecha, motivo });
+}
+
+export async function quitarFeriado(fecha: string): Promise<void> {
+  await deleteDoc(doc(db, 'feriados', fecha));
+}
+
+// ---------------- Alcance del médico ----------------
+/**
+ * Si quien usa la app es un MÉDICO, devuelve su medicoId: las consultas de pacientes, estudios y
+ * documentos se limitan a los pacientes que atiende (las reglas de Firestore rechazan el resto).
+ * Recepción y administración: null (ven todo).
+ */
+async function medicoActual(): Promise<string | null> {
+  const u = auth.currentUser;
+  if (!u) return null;
+  const perfil = await obtenerUsuario(u.uid);
+  return perfil?.rol === 'MEDICO' && typeof perfil.medicoId === 'string' ? perfil.medicoId : null;
+}
+
+/** DNI del paciente con sesión iniciada (de su perfil). */
+async function pacienteDeLaCuenta(uid: string): Promise<string> {
+  const perfil = await obtenerUsuario(uid);
+  if (!perfil?.pacienteId) throw new Error('Tu cuenta no tiene una ficha de paciente asociada.');
+  return perfil.pacienteId;
+}
+
+const esPermisoDenegado = (e: unknown) => (e as { code?: string })?.code === 'permission-denied';
+
+/** Todos los pacientes que atiende un médico (para buscar entre ellos sin depender de índices extra). */
+async function pacientesDelMedico(medicoId: string): Promise<(Paciente & { tokens?: string[] })[]> {
+  const snap = await getDocs(query(
+    collection(db, 'pacientes'), where('medicosIds', 'array-contains', medicoId), orderBy('nombreNormalizado'), limit(2000),
+  ));
+  return snap.docs.map((d) => conId<Paciente & { tokens?: string[] }>(d));
+}
+
+// ---------------- Pacientes ----------------
+export async function obtenerPaciente(dni: string): Promise<Paciente | null> {
+  try {
+    const snap = await getDoc(doc(db, 'pacientes', dni));
+    return snap.exists() ? ({ id: snap.id, ...snap.data() } as Paciente) : null;
+  } catch (e) {
+    // Un médico no puede ver pacientes que no atiende: para él, es como si no existieran.
+    if (esPermisoDenegado(e) && (await medicoActual())) return null;
+    throw e;
+  }
+}
+
+/** Busca por DNI (o parte del DNI) o por nombre/apellido (o el comienzo de ellos). */
+export async function buscarPacientes(texto: string): Promise<Paciente[]> {
+  const q = texto.trim();
+  if (!q) return [];
+  const medicoId = await medicoActual();
+  if (medicoId) {
+    const palabras = normalizar(q).split(' ').filter(Boolean);
+    return (await pacientesDelMedico(medicoId))
+      .filter((p) => (/^\d+$/.test(q) ? p.dni.startsWith(q) : palabras.every((w) => (p.tokens ?? []).some((t) => t.startsWith(w.slice(0, 15))))))
+      .slice(0, 25);
+  }
+  if (/^\d+$/.test(q)) {
+    const snap = await getDocs(query(
+      collection(db, 'pacientes'),
+      where(documentId(), '>=', q), where(documentId(), '<=', q + '\uf8ff'), limit(25),
+    ));
+    return snap.docs.map((d) => conId<Paciente>(d));
+  }
+  const palabras = normalizar(q).split(' ').filter((p) => p.length >= 2);
+  if (palabras.length === 0) return [];
+  // Firestore filtra por la palabra más larga; el resto se filtra acá.
+  const principal = palabras.reduce((a, b) => (b.length > a.length ? b : a)).slice(0, 15);
+  const snap = await getDocs(query(
+    collection(db, 'pacientes'), where('tokens', 'array-contains', principal), orderBy('nombreNormalizado'), limit(100),
+  ));
+  return snap.docs
+    .map((d) => conId<Paciente & { tokens: string[] }>(d))
+    .filter((p) => palabras.every((w) => p.tokens.includes(w.slice(0, 15))))
+    .slice(0, 25);
+}
+
+export interface PaginaPacientes {
+  pacientes: Paciente[];
+  ultimo: QueryDocumentSnapshot<DocumentData> | null;
+  hayMas: boolean;
+}
+
+export async function listarPacientesPagina(despuesDe: QueryDocumentSnapshot<DocumentData> | null, tam = 25): Promise<PaginaPacientes> {
+  const restricciones: QueryConstraint[] = [orderBy('nombreNormalizado'), limit(tam + 1)];
+  if (despuesDe) restricciones.splice(1, 0, startAfter(despuesDe));
+  const medicoId = await medicoActual();
+  if (medicoId) restricciones.unshift(where('medicosIds', 'array-contains', medicoId));
+  const snap = await getDocs(query(collection(db, 'pacientes'), ...restricciones));
+  const docs = snap.docs.slice(0, tam);
+  return { pacientes: docs.map((d) => conId<Paciente>(d)), ultimo: docs.at(-1) ?? null, hayMas: snap.docs.length > tam };
+}
+
+type DatosPaciente = Omit<Paciente, 'id' | 'uid'>;
+
+function camposBusqueda(nombre: string, dni: string) {
+  return { nombreNormalizado: normalizar(nombre), tokens: tokensBusqueda(nombre, dni) };
+}
+
+export async function crearPaciente(p: DatosPaciente): Promise<Paciente> {
+  const dni = soloDigitos(p.dni);
+  if (!/^\d{6,9}$/.test(dni)) throw new Error('El DNI debe tener entre 6 y 9 números, sin puntos.');
+  const ref = doc(db, 'pacientes', dni);
+  let existe = false;
+  try {
+    existe = (await getDoc(ref)).exists();
+  } catch (e) {
+    // Un médico no ve pacientes ajenos: si el DNI ya existe, lo avisa el intento de alta.
+    if (!esPermisoDenegado(e)) throw e;
+  }
+  if (existe) throw new Error('Ya hay un paciente registrado con ese DNI.');
+  // Si lo da de alta un médico, queda asignado a él (las reglas lo exigen).
+  const medicoId = await medicoActual();
+  const datos = {
+    ...p, dni, email: p.email.trim().toLowerCase(), ...camposBusqueda(p.nombre, dni),
+    ...(medicoId ? { medicosIds: [medicoId] } : {}),
+    creadoEn: serverTimestamp(),
+  };
+  try {
+    await setDoc(ref, datos);
+  } catch (e) {
+    if (esPermisoDenegado(e)) throw new Error('Ese DNI ya está registrado en el centro. Pedile a recepción que te asigne al paciente.');
+    throw e;
+  }
+  return { id: dni, ...p, dni };
+}
+
+export async function actualizarPaciente(dni: string, cambios: Partial<DatosPaciente>): Promise<void> {
+  const extra = cambios.nombre ? camposBusqueda(cambios.nombre, dni) : {};
+  const { dni: _dni, ...resto } = cambios;
+  void _dni; // el DNI no se modifica
+  await updateDoc(doc(db, 'pacientes', dni), { ...resto, ...extra, actualizadoEn: serverTimestamp() });
+}
+
+// ---------------- Turnos ----------------
+/** Escucha en tiempo real los turnos de un rango de fechas (opcionalmente de un profesional). */
+export function suscribirTurnos(
+  params: { desde: string; hasta: string; medicoId?: string | null },
+  alCambiar: (turnos: Turno[], truncado: boolean) => void,
+  alFallar: (e: Error) => void,
+): () => void {
+  const MAX = 2000;
+  const filtros: QueryConstraint[] = [
+    where('fecha', '>=', params.desde), where('fecha', '<=', params.hasta), orderBy('fecha'), orderBy('hora'), limit(MAX),
+  ];
+  if (params.medicoId) filtros.unshift(where('medicoId', '==', params.medicoId));
+  return onSnapshot(
+    query(collection(db, 'turnos'), ...filtros),
+    (snap) => alCambiar(snap.docs.map((d) => conId<Turno>(d)), snap.size >= MAX),
+    alFallar,
+  );
+}
+
+export async function turnosDelPacienteLogueado(uid: string): Promise<Turno[]> {
+  const dni = await pacienteDeLaCuenta(uid);
+  const snap = await getDocs(query(collection(db, 'turnos'), where('pacienteId', '==', dni), orderBy('fecha', 'desc'), limit(100)));
+  return snap.docs.map((d) => conId<Turno>(d));
+}
+
+/** Historial de turnos de un paciente. Un médico solo puede pedir los de su propia agenda. */
+export async function turnosDePaciente(dni: string, medicoId?: string | null): Promise<Turno[]> {
+  const filtros: QueryConstraint[] = [where('pacienteId', '==', dni), orderBy('fecha', 'desc'), limit(100)];
+  if (medicoId) filtros.unshift(where('medicoId', '==', medicoId));
+  const snap = await getDocs(query(collection(db, 'turnos'), ...filtros));
+  return snap.docs.map((d) => conId<Turno>(d));
+}
+
+/**
+ * Cambia el estado de un turno. En la misma escritura deja constancia en la auditoría y,
+ * si se cancela, libera el horario para que otra persona lo pueda reservar.
+ */
+export async function cambiarEstadoTurno(id: string, estado: EstadoTurno, uid: string): Promise<void> {
+  const ref = doc(db, 'turnos', id);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) throw new Error('El turno ya no existe.');
+  const t = snap.data() as Turno;
+  if (t.estado === estado) return;
+  const b = writeBatch(db);
+  b.update(ref, {
+    estado,
+    actualizadoPor: uid,
+    actualizadoEn: serverTimestamp(),
+    ...(estado === 'CANCELADO' ? { canceladoEn: serverTimestamp() } : {}),
+  });
+  b.set(doc(collection(db, 'auditoria')), {
+    tipo: 'CAMBIO_ESTADO_TURNO', turnoId: id, de: t.estado, a: estado, porUid: uid, en: serverTimestamp(),
+  });
+  if (estado === 'CANCELADO') {
+    const candado = doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora));
+    const c = await getDoc(candado);
+    if (c.exists() && c.data().turnoId === id) b.delete(candado);
+  }
+  await b.commit();
+}
+
+// ---------------- Estudios ----------------
+export async function estudiosDelPacienteLogueado(uid: string): Promise<Estudio[]> {
+  const dni = await pacienteDeLaCuenta(uid);
+  const snap = await getDocs(query(collection(db, 'estudios'), where('pacienteId', '==', dni), orderBy('fecha', 'desc'), limit(100)));
+  return snap.docs.map((d) => conId<Estudio>(d));
+}
+
+export async function estudiosDePaciente(dni: string): Promise<Estudio[]> {
+  const snap = await getDocs(query(collection(db, 'estudios'), where('pacienteId', '==', dni), orderBy('fecha', 'desc'), limit(100)));
+  return snap.docs.map((d) => conId<Estudio>(d));
+}
+
+export async function estudiosRecientes(cantidad = 50): Promise<Estudio[]> {
+  const medicoId = await medicoActual();
+  const filtros: QueryConstraint[] = [orderBy('fecha', 'desc'), limit(cantidad)];
+  if (medicoId) filtros.unshift(where('medicosIds', 'array-contains', medicoId));
+  const snap = await getDocs(query(collection(db, 'estudios'), ...filtros));
+  return snap.docs.map((d) => conId<Estudio>(d));
+}
+
+export async function estudiosPendientes(): Promise<Estudio[]> {
+  const medicoId = await medicoActual();
+  const filtros: QueryConstraint[] = [where('estado', 'in', ['INDICADO', 'REALIZADO']), orderBy('fecha', 'desc'), limit(200)];
+  if (medicoId) filtros.unshift(where('medicosIds', 'array-contains', medicoId));
+  const snap = await getDocs(query(collection(db, 'estudios'), ...filtros));
+  return snap.docs.map((d) => conId<Estudio>(d));
+}
+
+export async function crearEstudio(params: {
+  paciente: Paciente;
+  tipo: string;
+  titulo: string;
+  fecha: string;
+  estado: EstadoEstudio;
+  informe: string;
+  profesional: string;
+  creadoPorUid: string;
+}): Promise<void> {
+  const { paciente } = params;
+  // Copia de quiénes atienden al paciente, leída en el momento (las reglas exigen que coincida)
+  const ficha = await getDoc(doc(db, 'pacientes', paciente.dni));
+  const medicosIds = (ficha.data()?.medicosIds as string[] | undefined) ?? [];
+  await addDoc(collection(db, 'estudios'), {
+    pacienteId: paciente.dni,
+    pacienteUid: paciente.uid ?? null,
+    pacienteNombre: paciente.nombre,
+    pacienteTelefono: paciente.telefono ?? '',
+    pacienteEmail: paciente.email ?? '',
+    medicosIds,
+    tipo: params.tipo,
+    titulo: params.titulo,
+    fecha: params.fecha,
+    estado: params.estado,
+    informe: params.informe,
+    profesional: params.profesional,
+    creadoPorUid: params.creadoPorUid,
+    realizadoEn: params.estado === 'INDICADO' ? null : serverTimestamp(),
+    informadoEn: params.estado === 'INFORMADO' ? serverTimestamp() : null,
+    creadoEn: serverTimestamp(),
+  });
+}
+
+export async function avanzarEstudio(id: string, estado: EstadoEstudio, informe?: string): Promise<void> {
+  await updateDoc(doc(db, 'estudios', id), {
+    estado,
+    ...(informe !== undefined ? { informe } : {}),
+    ...(estado === 'REALIZADO' ? { realizadoEn: serverTimestamp() } : {}),
+    ...(estado === 'INFORMADO' ? { informadoEn: serverTimestamp() } : {}),
+  });
+}
+
+// ---------------- Historias clínicas ----------------
+export async function obtenerHistoria(dni: string): Promise<HistoriaClinica> {
+  const snap = await getDoc(doc(db, 'historias', dni));
+  return { pacienteId: dni, antecedentes: '', alergias: '', medicacionActual: '', ...(snap.exists() ? snap.data() : {}) } as HistoriaClinica;
+}
+
+export async function guardarHistoria(h: HistoriaClinica): Promise<void> {
+  await setDoc(doc(db, 'historias', h.pacienteId), { ...h, actualizadoEn: serverTimestamp() }, { merge: true });
+}
+
+export async function listarEvoluciones(dni: string): Promise<Evolucion[]> {
+  const snap = await getDocs(query(collection(db, 'historias', dni, 'evoluciones'), orderBy('creadoEn', 'desc'), limit(200)));
+  return snap.docs.map((d) => conId<Evolucion>(d));
+}
+
+export async function agregarEvolucion(dni: string, texto: string, profesional: string, profesionalUid: string): Promise<void> {
+  await addDoc(collection(db, 'historias', dni, 'evoluciones'), {
+    texto, profesional, profesionalUid, fecha: hoyLocal(), creadoEn: serverTimestamp(),
+  });
+}
+
+// ---------------- Documentos clínicos ----------------
+export async function documentosDelPacienteLogueado(uid: string): Promise<DocumentoClinico[]> {
+  const dni = await pacienteDeLaCuenta(uid);
+  const snap = await getDocs(query(collection(db, 'documentos'), where('pacienteId', '==', dni), orderBy('fecha', 'desc'), limit(100)));
+  return snap.docs.map((d) => conId<DocumentoClinico>(d));
+}
+
+export async function documentosDePaciente(dni: string): Promise<DocumentoClinico[]> {
+  const snap = await getDocs(query(collection(db, 'documentos'), where('pacienteId', '==', dni), orderBy('fecha', 'desc'), limit(100)));
+  return snap.docs.map((d) => conId<DocumentoClinico>(d));
+}
+
+export async function documentosRecientes(cantidad = 30): Promise<DocumentoClinico[]> {
+  // Un médico ve los que firmó él; administración, todos.
+  const filtros: QueryConstraint[] = [orderBy('fecha', 'desc'), limit(cantidad)];
+  if ((await medicoActual()) && auth.currentUser) filtros.unshift(where('medicoUid', '==', auth.currentUser.uid));
+  const snap = await getDocs(query(collection(db, 'documentos'), ...filtros));
+  return snap.docs.map((d) => conId<DocumentoClinico>(d));
+}
+
+export async function emitirDocumento(params: {
+  paciente: Paciente;
+  tipo: TipoDocumento;
+  texto: string;
+  medico: Usuario;
+  matricula: string;
+}): Promise<DocumentoClinico> {
+  const { paciente, medico } = params;
+  const datos = {
+    tipo: params.tipo,
+    pacienteId: paciente.dni,
+    pacienteUid: paciente.uid ?? null,
+    pacienteNombre: paciente.nombre,
+    pacienteDni: paciente.dni,
+    texto: params.texto,
+    fecha: hoyLocal(),
+    medicoUid: medico.uid,
+    medicoNombre: medico.nombre,
+    medicoMatricula: params.matricula,
+    firmaDigital: medico.firmaDigital ?? '',
+  };
+  const r = await addDoc(collection(db, 'documentos'), { ...datos, creadoEn: serverTimestamp() });
+  return { id: r.id, ...datos };
+}

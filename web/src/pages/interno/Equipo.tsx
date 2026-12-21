@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { crearMedico, guardarMedico, listarEquipo } from '../../api/datos';
+import { borrarMedico, crearMedico, guardarMedico, listarEquipo } from '../../api/datos';
 import { Funciones, type DatosUsuarioPersonal } from '../../api/funciones';
 import { claves, useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
@@ -34,6 +34,17 @@ export function Equipo() {
     try {
       const r = await Funciones.recalcularAsignaciones();
       setMensaje({ tipo: 'ok', texto: `Listo: ${r.pacientes} pacientes y ${r.estudios} estudios actualizados.` });
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: mensajeError(e) });
+    }
+  }
+
+  async function borrar(m: Medico) {
+    if (!confirm(`¿Borrar a ${m.nombre}${m.matricula ? ` (matrícula ${m.matricula})` : ''}? Se borra también su agenda de horarios. No se puede deshacer.`)) return;
+    try {
+      await borrarMedico(m.id);
+      setMensaje({ tipo: 'ok', texto: `${m.nombre} se borró.` });
+      await qc.invalidateQueries({ queryKey: claves.medicos });
     } catch (e) {
       setMensaje({ tipo: 'error', texto: mensajeError(e) });
     }
@@ -110,7 +121,12 @@ export function Equipo() {
                       {m.activo === false ? 'Inactivo' : 'Activo'}
                       {m.mostrarEnWeb && <><br /><small className="texto-suave">🌐 En la página</small></>}
                     </td>
-                    <td><button type="button" className="btn btn-outline" onClick={() => setEditandoMedico(m)}>Editar</button></td>
+                    <td>
+                      <div className="fila-botones" style={{ flexWrap: 'nowrap' }}>
+                        <button type="button" className="btn btn-outline" onClick={() => setEditandoMedico(m)}>Editar</button>
+                        <button type="button" className="btn btn-outline texto-peligro" onClick={() => void borrar(m)} aria-label={`Borrar a ${m.nombre}`}>🗑️ Borrar</button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

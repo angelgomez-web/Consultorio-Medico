@@ -242,6 +242,8 @@ service cloud.firestore {
         && request.resource.data.duracionTurno in [10, 15, 20, 30, 45, 60]
         && request.resource.data.fechasBloqueadas is list
         && request.resource.data.fechasBloqueadas.size() <= 366;
+      // Se borra junto con su profesional (solo administración).
+      allow delete: if esAdmin();
     }
 
     // ---------- Feriados (id = fecha YYYY-MM-DD) ----------

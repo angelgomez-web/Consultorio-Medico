@@ -341,6 +341,27 @@ export async function guardarAtencionTurno(id: string, datos: DatosAtencion, uid
   await b.commit();
 }
 
+/**
+ * Borra un profesional y su agenda. Solo si nunca tuvo turnos, pacientes ni usuario:
+ * si ya tiene historia, se desactiva (así no se pierden los registros).
+ */
+export async function borrarMedico(id: string): Promise<void> {
+  const m = await getDoc(doc(db, 'medicos', id));
+  if (!m.exists()) return;
+  if (m.data().uid) throw new Error('Tiene un usuario vinculado. Desactivá el usuario y el profesional en lugar de borrarlo.');
+  const [turnos, pacientes] = await Promise.all([
+    getDocs(query(collection(db, 'turnos'), where('medicoId', '==', id), limit(1))),
+    getDocs(query(collection(db, 'pacientes'), where('medicosIds', 'array-contains', id), limit(1))),
+  ]);
+  if (!turnos.empty || !pacientes.empty) {
+    throw new Error('Este profesional ya tiene turnos o pacientes. Para no perder esos registros, desactivalo (Editar → Inactivo) en lugar de borrarlo.');
+  }
+  const b = writeBatch(db);
+  b.delete(doc(db, 'agendas', id));
+  b.delete(doc(db, 'medicos', id));
+  await b.commit();
+}
+
 // ---------------- Estudios ----------------
 export async function estudiosDelPacienteLogueado(uid: string): Promise<Estudio[]> {
   const dni = await pacienteDeLaCuenta(uid);

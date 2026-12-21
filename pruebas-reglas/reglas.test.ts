@@ -411,6 +411,12 @@ describe('horarios (agendas)', () => {
 });
 
 describe('profesionales', () => {
+  it('solo administración borra un profesional y su agenda', async () => {
+    await assertFails(deleteDoc(doc(recepcion().firestore(), 'agendas/sosa')));
+    await assertFails(deleteDoc(doc(medico().firestore(), 'medicos/sosa')));
+    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'agendas/sosa')));
+    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'medicos/sosa')));
+  });
   it('un médico no puede activarse solo ni ponerse en la página', async () => {
     await assertFails(updateDoc(doc(otroMedico().firestore(), 'medicos/m2'), { activo: true }));
     await assertFails(updateDoc(doc(otroMedico().firestore(), 'medicos/m2'), { mostrarEnWeb: true }));

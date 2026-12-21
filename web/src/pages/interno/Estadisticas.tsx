@@ -33,6 +33,17 @@ const RAMPA = ['#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac',
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
+type Vista = 'resumen' | 'hoy' | 'turnos' | 'caja' | 'obras' | 'pacientes' | 'mas';
+const VISTAS: { id: Vista; texto: string }[] = [
+  { id: 'resumen', texto: '🏠 Resumen' },
+  { id: 'hoy', texto: '📅 Hoy' },
+  { id: 'turnos', texto: '🩺 Turnos' },
+  { id: 'caja', texto: '💵 Caja' },
+  { id: 'obras', texto: '🏥 Obras sociales' },
+  { id: 'pacientes', texto: '👥 Pacientes' },
+  { id: 'mas', texto: '📊 Más' },
+];
+
 type Periodo = 'mes' | 'mesAnterior' | 'ultimos7' | 'ultimos30' | 'anio' | 'personalizado';
 
 function rango(p: Periodo, hoy: string, desde: string, hasta: string): [string, string] {
@@ -63,16 +74,15 @@ export function Estadisticas() {
   const [medicoElegido, setMedicoElegido] = useState('');
   const medicoId = esMedico ? (miMedicoId ?? '') : medicoElegido;
   const nombreMedico = medicos.find((m) => m.id === medicoId)?.nombre;
+  const [vista, setVista] = useState<Vista>('resumen');
+  const irA = (v: Vista) => { setVista(v); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   return (
     <div className="pagina">
       <div className="pagina__cabecera">
         <div>
           <h2>📊 Estadísticas</h2>
-          <p className="texto-suave">
-            Arriba, <strong>el día</strong> en tiempo real: cuántos pacientes hay y de qué estudios.
-            Abajo, <strong>un período</strong> (mes, año…) para ver tendencias y comparar.
-          </p>
+          <p className="texto-suave">Tocá un cuadro o una pestaña para ver el detalle.</p>
         </div>
         {!esMedico && (
           <label className="campo">
@@ -89,12 +99,95 @@ export function Estadisticas() {
         <Aviso tipo="alerta">Tu usuario no está vinculado a un profesional. Pedile al administrador que lo vincule desde <em>Equipo</em>.</Aviso>
       ) : (
         <>
-          <PanelDelDia medicoId={medicoId} quien={esMedico ? 'tu agenda' : nombreMedico ?? 'todo el centro'} />
-          <PanelDelPeriodo medicoId={medicoId} esMedico={esMedico} />
+          <nav className="vistas" role="tablist" aria-label="Vistas de estadísticas">
+            {VISTAS.map((v) => (
+              <button key={v.id} type="button" role="tab" aria-selected={vista === v.id}
+                className={`vistas__tab${vista === v.id ? ' vistas__tab--activa' : ''}`} onClick={() => irA(v.id)}>
+                {v.texto}
+              </button>
+            ))}
+          </nav>
+          {vista === 'resumen' && <Resumen medicoId={medicoId} irA={irA} />}
+          {vista === 'hoy' && <PanelDelDia medicoId={medicoId} quien={esMedico ? 'tu agenda' : nombreMedico ?? 'todo el centro'} />}
+          {vista !== 'resumen' && vista !== 'hoy' && <PanelDelPeriodo medicoId={medicoId} esMedico={esMedico} vista={vista} />}
         </>
       )}
     </div>
   );
+}
+
+// ======================= Resumen =======================
+
+/** La portada: los números principales en cuadros. Cada cuadro lleva a su vista. */
+function Resumen({ medicoId, irA }: { medicoId: string; irA: (v: Vista) => void }) {
+  const hoy = hoyLocal();
+  const [turnos, setTurnos] = useState<Turno[] | null>(null);
+  useEffect(() => {
+    setTurnos(null);
+    return suscribirTurnos({ desde: hoy, hasta: hoy, medicoId: medicoId || null }, setTurnos, () => setTurnos([]));
+  }, [hoy, medicoId]);
+  const [desde, hasta] = rango('mes', hoy, hoy, hoy);
+  const { data: mes } = useQuery({
+    queryKey: ['estadisticas', desde, hasta, medicoId],
+    queryFn: () => Funciones.estadisticas({ desde, hasta, medicoId: medicoId || undefined }),
+    staleTime: 60_000,
+  });
+  const dia = turnos ? desglosar(turnos).total : null;
+  const osPendientes = turnos ? coberturasDelDia(turnos).filter((c) => c.pendientes > 0) : [];
+  const nombreMes = MESES_LARGOS[Number(hoy.slice(5, 7)) - 1];
+  const r = mes?.resumen;
+  const cargando = '…';
+
+  return (
+    <div className="resumen">
+      <h3 className="resumen__titulo">Hoy</h3>
+      <div className="cuadros">
+        <Cuadro titulo="Turnos de hoy" valor={dia ? dia.agendados : cargando} color="#0f172a" alTocar={() => irA('hoy')} />
+        <Cuadro titulo="Atendidos" valor={dia ? dia.atendidos : cargando} color={C.atendidos} alTocar={() => irA('hoy')} />
+        <Cuadro titulo="Por atender" valor={dia ? dia.pendientes : cargando} color={C.pendientes}
+          nota={dia?.enEspera ? `${dia.enEspera} en sala de espera` : undefined} alTocar={() => irA('hoy')} />
+        <Cuadro titulo="Cobrado hoy" valor={turnos ? pesos(recaudadoDelDia(turnos)) : cargando} color="#16a34a" alTocar={() => irA('caja')} />
+        <Cuadro titulo="Obras sociales por atender" color="#c2410c" alTocar={() => irA('hoy')}
+          valor={turnos ? osPendientes.reduce((x, c) => x + c.pendientes, 0) : cargando}
+          nota={osPendientes.length ? osPendientes.slice(0, 3).map((c) => `${c.nombre} (${c.pendientes})`).join(' · ') : 'Ninguna pendiente'} />
+      </div>
+
+      <h3 className="resumen__titulo">En {nombreMes}</h3>
+      <div className="cuadros">
+        <Cuadro titulo="Atendidos" valor={r ? r.atendidos : cargando} color={C.atendidos} alTocar={() => irA('turnos')}
+          nota={r ? `de ${r.agendados} turnos` : undefined} />
+        <Cuadro titulo="Cobrado" valor={r ? pesos(r.cobradoParticular) : cargando} color="#16a34a" alTocar={() => irA('caja')}
+          nota={r ? `${r.cobros} ${r.cobros === 1 ? 'cobro' : 'cobros'}` : undefined} />
+        <Cuadro titulo="Falta cobrar" valor={r ? pesos(r.aCobrar) : cargando} color={r && r.aCobrar > 0 ? '#b91c1c' : '#64748b'} alTocar={() => irA('caja')}
+          nota={r ? (r.sinCobrar ? `${r.sinCobrar} ${r.sinCobrar === 1 ? 'particular' : 'particulares'}` : 'Todo cobrado') : undefined} />
+        <Cuadro titulo="Obras sociales" valor={mes ? mes.porCobertura.filter((c) => c.nombre !== 'Particular').reduce((x, c) => x + c.atendidos, 0) : cargando}
+          color="#7c3aed" alTocar={() => irA('obras')} nota="pacientes atendidos con obra social" />
+        <Cuadro titulo="No vinieron" valor={r ? (r.tasaAusentismo === null ? '—' : `${r.tasaAusentismo}%`) : cargando} color="#6a4ce2" alTocar={() => irA('turnos')}
+          nota={r ? `${r.ausentes} ${r.ausentes === 1 ? 'paciente' : 'pacientes'}` : undefined} />
+        <Cuadro titulo="Pacientes nuevos" valor={mes ? mes.pacientes.nuevos : cargando} color="#0f766e" alTocar={() => irA('pacientes')}
+          nota={mes ? `y ${mes.pacientes.vuelven} que volvieron` : undefined} />
+        <Cuadro titulo="Espera para un turno" valor={mes ? (mes.demora.promedio === null ? '—' : `${mes.demora.promedio} d`) : cargando} color="#1d4ed8"
+          nota="días en promedio" alTocar={() => irA('turnos')} />
+        <Cuadro titulo="Estudios sin informe" valor={mes ? mes.estudiosPendientes : cargando} color={mes && mes.estudiosPendientes > 0 ? '#b45309' : '#64748b'}
+          nota="al día de hoy" enlace="/intranet/estudios" />
+      </div>
+    </div>
+  );
+}
+
+function Cuadro({ titulo, valor, color, nota, alTocar, enlace }: {
+  titulo: string; valor: number | string; color: string; nota?: string; alTocar?: () => void; enlace?: string;
+}) {
+  const contenido = (
+    <>
+      <span className="cuadro-dato__titulo">{titulo}</span>
+      <span className="cuadro-dato__valor" style={{ color }}>{valor}</span>
+      {nota && <span className="cuadro-dato__nota">{nota}</span>}
+      <span className="cuadro-dato__ver" aria-hidden="true">Ver →</span>
+    </>
+  );
+  if (enlace) return <Link to={enlace} className="cuadro-dato" style={{ borderTopColor: color }}>{contenido}</Link>;
+  return <button type="button" className="cuadro-dato" style={{ borderTopColor: color }} onClick={alTocar}>{contenido}</button>;
 }
 
 // ======================= El día =======================
@@ -167,8 +260,7 @@ function PanelDelDia({ medicoId, quien }: { medicoId: string; quien: string }) {
           {turnos && <CajaDelDia turnos={turnos} />}
           {turnos && datos.total.agendados > 0 && <ResaltarPendientes filas={coberturasDelDia(turnos)} cuando={cuando} />}
 
-          <details className="ver-mas">
-            <summary>📊 Ver gráficos del día</summary>
+          <div className="graficos-dia">
           <TarjetaGrafico
             plano
             pregunta={`¿Cuántos turnos de cada estudio hay ${cuando}?`}
@@ -216,7 +308,7 @@ function PanelDelDia({ medicoId, quien }: { medicoId: string; quien: string }) {
               </TarjetaGrafico>
             </div>
           )}
-          </details>
+          </div>
         </>
       )}
     </section>
@@ -254,7 +346,7 @@ function CajaDelDia({ turnos }: { turnos: Turno[] }) {
 
 // ======================= El período =======================
 
-function PanelDelPeriodo({ medicoId, esMedico }: { medicoId: string; esMedico: boolean }) {
+function PanelDelPeriodo({ medicoId, esMedico, vista }: { medicoId: string; esMedico: boolean; vista: Vista }) {
   const hoy = hoyLocal();
   const [periodo, setPeriodo] = useState<Periodo>('mes');
   const [personal, setPersonal] = useState({ desde: sumarDias(hoy, -29), hasta: hoy });
@@ -270,9 +362,9 @@ function PanelDelPeriodo({ medicoId, esMedico }: { medicoId: string; esMedico: b
   return (
     <section aria-labelledby="titulo-periodo">
       <div className="card filtros">
-        <h3 id="titulo-periodo">📈 Análisis de un período</h3>
+        <h3 id="titulo-periodo">{VISTAS.find((v) => v.id === vista)?.texto} · elegí el período</h3>
         <p className="texto-suave">
-          {esMedico ? 'Tu actividad' : 'La actividad del centro'} en el período elegido, comparada con el período anterior de la misma duración.
+          {esMedico ? 'Tu actividad' : 'La actividad del centro'}, comparada con el período anterior de la misma duración.
         </p>
         <div className="filtros__fila">
           <div className="chips" role="group" aria-label="Período">
@@ -294,12 +386,13 @@ function PanelDelPeriodo({ medicoId, esMedico }: { medicoId: string; esMedico: b
       </div>
 
       {error && <Aviso tipo="error">{mensajeError(error)}</Aviso>}
-      {!data ? <Cargando texto="Calculando estadísticas..." /> : <Panel datos={data} actualizando={isFetching} />}
+      {!data ? <Cargando texto="Calculando estadísticas..." /> : <Panel datos={data} actualizando={isFetching} vista={vista} />}
     </section>
   );
 }
 
-function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualizando: boolean }) {
+function Panel({ datos, actualizando, vista }: { datos: ResultadoEstadisticas; actualizando: boolean; vista: Vista }) {
+  const ver = (...v: Vista[]) => v.includes(vista);
   const r = datos.resumen;
   const a = datos.anterior;
   const porMes = datos.granularidad === 'mes';
@@ -320,30 +413,35 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
         </Aviso>
       )}
 
-      <div className="kpis">
+      {ver('turnos') && <div className="kpis">
         <Kpi titulo="Turnos" valor={r.agendados} anterior={a.agendados} formato={String}
           explicacion="Turnos sacados para el período, sin contar los cancelados." />
         <Kpi titulo="Atendidos" valor={r.atendidos} anterior={a.atendidos} formato={String}
           explicacion={`Turnos marcados como Atendido (${r.pacientesUnicos} ${r.pacientesUnicos === 1 ? 'persona' : 'personas distintas'}).`} />
-        <Kpi titulo="Recaudado" valor={r.cobradoParticular} anterior={a.cobradoParticular} formato={pesos}
-          explicacion={`Cobros registrados al atender (${r.cobros}). No incluye lo que se factura a obras sociales.`} />
         <Kpi titulo="No vinieron" valor={r.tasaAusentismo} anterior={a.tasaAusentismo} formato={(v) => `${v}%`} menorEsMejor
           explicacion={`${r.ausentes} de ${r.atendidos + r.ausentes} pacientes no vinieron ni avisaron. ${r.cancelados} turnos se cancelaron con aviso.`} />
-      </div>
-      <div className="numeros">
-        <Numero titulo="Pacientes nuevos" valor={datos.pacientes.nuevos} color="#0f766e" nota="primera vez en el centro" />
-        <Numero titulo="Pacientes que volvieron" valor={datos.pacientes.vuelven} color="#1d4ed8" nota="ya tenían ficha" />
-        <Numero titulo="Espera para un turno" valor={datos.demora.promedio === null ? '—' : `${datos.demora.promedio} ${datos.demora.promedio === 1 ? 'día' : 'días'}`} color="#7c3aed" nota="en promedio, desde que lo piden" />
-      </div>
-      {(r.sinCobrar > 0 || datos.estudiosPendientes > 0) && (
-        <ul className="pendientes-periodo">
-          {r.sinCobrar > 0 && <li>⚠️ Falta cobrar <strong>{pesos(r.aCobrar)}</strong> ({r.sinCobrar} {r.sinCobrar === 1 ? 'particular atendido' : 'particulares atendidos'} sin cobro registrado).</li>}
-          {datos.estudiosPendientes > 0 && <li>📄 <strong>{datos.estudiosPendientes}</strong> {datos.estudiosPendientes === 1 ? 'estudio sin informe' : 'estudios sin informe'}. <Link to="/intranet/estudios">Ver estudios →</Link></li>}
-        </ul>
+        <Kpi titulo="Espera para un turno" valor={datos.demora.promedio} formato={(v) => `${v} ${v === 1 ? 'día' : 'días'}`}
+          explicacion="Días en promedio entre que el paciente pide el turno y la fecha del turno." />
+      </div>}
+      {ver('caja') && (
+        <div className="kpis">
+          <Kpi titulo="Recaudado" valor={r.cobradoParticular} anterior={a.cobradoParticular} formato={pesos}
+            explicacion={`Cobros registrados al atender (${r.cobros}). No incluye lo que se factura a obras sociales.`} />
+          <Kpi titulo="Falta cobrar" valor={r.aCobrar} formato={pesos} menorEsMejor
+            explicacion={r.sinCobrar ? `${r.sinCobrar} ${r.sinCobrar === 1 ? 'particular atendido' : 'particulares atendidos'} sin cobro registrado.` : 'Todos los particulares atendidos tienen el cobro registrado.'} />
+          <Kpi titulo="Cobros" valor={r.cobros} anterior={a.cobros} formato={String} explicacion="Cantidad de turnos marcados como cobrados." />
+        </div>
+      )}
+      {ver('pacientes') && (
+        <div className="numeros">
+          <Numero titulo="Pacientes nuevos" valor={datos.pacientes.nuevos} color="#0f766e" nota="primera vez en el centro" />
+          <Numero titulo="Pacientes que volvieron" valor={datos.pacientes.vuelven} color="#1d4ed8" nota="ya tenían ficha" />
+          <Numero titulo="Personas atendidas" valor={r.pacientesUnicos} color="#0f172a" nota="pacientes distintos" />
+        </div>
       )}
 
       <div className="graficos">
-        <TarjetaGrafico
+        {ver('turnos') && <TarjetaGrafico
           ancho
           pregunta={`¿Cuántos turnos hubo cada ${unidad} y cómo terminaron?`}
           muestra={`Cada barra es un ${unidad}. El número arriba es el total de turnos. Los colores dicen cómo terminaron: atendidos, pendientes o ausentes. Los cancelados no se cuentan (están en la tabla).`}
@@ -369,9 +467,9 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-        </TarjetaGrafico>
+        </TarjetaGrafico>}
 
-        <TarjetaGrafico
+        {ver('caja') && <TarjetaGrafico
           ancho
           pregunta={`¿Cuánto se recaudó cada ${unidad}?`}
           muestra={`Lo cobrado en cada ${unidad}, según los cobros registrados al atender. Abajo, cuánto entró por cada medio de pago.`}
@@ -399,9 +497,10 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-        </TarjetaGrafico>
+        </TarjetaGrafico>}
 
-        <TarjetaGrafico
+        {ver('obras') && <TarjetaGrafico
+          ancho
           pregunta="¿Qué obras sociales tienen pacientes por atender?"
           muestra="Una barra por cobertura, primero las que tienen más turnos pendientes (en naranja). En azul, los ya atendidos."
           sirve="Ver qué falta atender de cada obra social y qué prestaciones facturar a cada una."
@@ -411,28 +510,24 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
           }}
           pie={<ResaltarPendientes filas={datos.porCobertura} />}
         >
-          <BarrasPorEstado datos={datos.porCobertura.slice(0, 10)} nombrePendientes="Pendientes" />
-        </TarjetaGrafico>
-        <BarrasSimples
+          <BarrasPorEstado datos={datos.porCobertura.slice(0, 12)} nombrePendientes="Pendientes" />
+        </TarjetaGrafico>}
+        {ver('caja') && <BarrasSimples
           pregunta="¿Qué estudio deja más plata?"
           muestra="Lo cobrado en el período por cada tipo de estudio."
           sirve="Saber qué prácticas sostienen el consultorio y cuáles conviene ofrecer más."
           datos={datos.recaudadoPorEstudio.map((x) => ({ nombre: x.nombre, valor: x.monto }))}
           formato={pesos}
           horizontal
-        />
-        <BarrasSimples
+        />}
+        {ver('turnos') && <BarrasSimples
           pregunta="¿Cuánto esperan para conseguir turno?"
           muestra="Turnos según cuántos días pasaron entre que el paciente lo pidió y la fecha del turno."
           sirve="Si muchos esperan más de una semana, falta agenda: conviene abrir horarios."
           datos={datos.demora.tramos.map((x) => ({ nombre: x.nombre, valor: x.cantidad }))}
-        />
-      </div>
+        />}
 
-      <details className="ver-mas">
-        <summary>📊 Más estadísticas (profesionales, estudios, de dónde vienen, días y horarios)</summary>
-      <div className="graficos">
-        <TarjetaGrafico
+        {ver('turnos') && <TarjetaGrafico
           pregunta="¿Cuántos turnos tuvo cada profesional?"
           muestra="Una barra por profesional con el total de turnos del período (sin cancelados). Los colores dicen cuántos se atendieron, cuántos faltan y cuántos pacientes no vinieron."
           sirve="Repartir la demanda entre los médicos y saber cuánto trabajó y recaudó cada uno."
@@ -442,9 +537,9 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
           }}
         >
           <BarrasPorEstado datos={datos.porProfesional.filter((p) => p.agendados > 0)} nombrePendientes="Pendientes" />
-        </TarjetaGrafico>
+        </TarjetaGrafico>}
 
-        {porMes && datos.estudiosPorPeriodo.length > 0 && (
+        {ver('mas') && porMes && datos.estudiosPorPeriodo.length > 0 && (
           <TarjetaGrafico
             ancho
             pregunta="¿Qué estudios se hicieron cada mes?"
@@ -455,7 +550,7 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
           </TarjetaGrafico>
         )}
 
-        <TarjetaGrafico
+        {ver('turnos') && <TarjetaGrafico
           ancho
           pregunta="¿Qué estudios se piden más?"
           muestra="Una barra por estudio con el total de turnos del período. Los colores dicen cuántos se atendieron, cuántos pacientes faltaron y cuántos siguen pendientes."
@@ -466,11 +561,11 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
           }}
         >
           <BarrasPorEstado datos={datos.porEstudio.filter((e) => e.agendados > 0)} nombrePendientes="Pendientes" />
-        </TarjetaGrafico>
+        </TarjetaGrafico>}
 
-        <AlcanceGeografico g={datos.geografia} />
+        {ver('pacientes') && <AlcanceGeografico g={datos.geografia} />}
 
-        <TarjetaGrafico
+        {ver('mas') && <TarjetaGrafico
           pregunta="¿Qué tan llena está la agenda de cada profesional?"
           muestra="Turnos reservados sobre los horarios que ofrece cada agenda, según su horario actual."
           sirve="Cerca de 100% falta lugar y conviene abrir horarios; muy bajo, sobran horarios o hay que difundir más."
@@ -486,8 +581,9 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-        </TarjetaGrafico>
+        </TarjetaGrafico>}
 
+        {ver('mas') && <>
         <BarrasSimples
           pregunta="¿Qué días se piden más turnos?"
           muestra="Turnos reservados según el día de la semana."
@@ -507,8 +603,8 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
           datos={datos.porOrigen.map((x) => ({ nombre: x.origen, valor: x.cantidad }))}
           horizontal
         />
+        </>}
       </div>
-      </details>
     </div>
   );
 }

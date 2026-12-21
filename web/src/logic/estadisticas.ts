@@ -1,6 +1,6 @@
 import { horariosOfrecidos, type Agenda } from './agenda';
 import { ESTADOS_ABIERTOS, type EstadoTurno } from './dominio';
-import { diaSemana, diasEntre, sumarDias } from './fechas';
+import { ahoraLocal, diaSemana, diasEntre, sumarDias } from './fechas';
 
 /** Campos del turno que usan las estadísticas. */
 export interface TurnoParaEstadistica {
@@ -18,6 +18,8 @@ export interface TurnoParaEstadistica {
   montoCobrado?: number;
   medioPago?: string;
   medicoNombre?: string;
+  /** Cuándo se sacó el turno (para medir cuánto esperó el paciente). */
+  creadoEn?: { toDate(): Date } | null;
 }
 
 /**
@@ -64,6 +66,10 @@ export interface ResultadoEstadisticas {
   /** Por obra social (o Particular), con el desglose: los pendientes son los que faltan atender. */
   porCobertura: ({ nombre: string } & Desglose)[];
   porProfesional: ({ medicoId: string; nombre: string; recaudado: number } & Desglose)[];
+  /** Lo cobrado por tipo de estudio. */
+  recaudadoPorEstudio: { nombre: string; monto: number; cantidad: number }[];
+  /** Días entre que se pidió el turno y la fecha del turno. */
+  demora: { promedio: number | null; tramos: { nombre: string; cantidad: number }[] };
   caja: {
     porMedio: { medio: string; monto: number; cantidad: number }[];
     /** Lo cobrado en cada período de `evolucion`, en el mismo orden. */
@@ -251,6 +257,29 @@ export function calcularEstadisticas(params: {
     porMedio.set(t.medioPago || 'Otro', m);
     cajaPorPeriodo.set(clave(t.fecha), (cajaPorPeriodo.get(clave(t.fecha)) ?? 0) + monto);
   }
+  const cajaEstudio = new Map<string, { monto: number; cantidad: number }>();
+  for (const t of turnos) {
+    if (!t.cobrado || t.estado === 'CANCELADO') continue;
+    const e = cajaEstudio.get(t.motivo || 'Consulta') ?? { monto: 0, cantidad: 0 };
+    e.monto += Number(t.montoCobrado) || 0;
+    e.cantidad++;
+    cajaEstudio.set(t.motivo || 'Consulta', e);
+  }
+  const recaudadoPorEstudio = [...cajaEstudio].map(([nombre, v]) => ({ nombre, ...v })).sort((a, b) => b.monto - a.monto);
+
+  const TRAMOS = ['El mismo día', '1 a 3 días', '4 a 7 días', '8 a 14 días', 'Más de 14 días'];
+  const tramos = TRAMOS.map((nombre) => ({ nombre, cantidad: 0 }));
+  let sumaDias = 0, conDemora = 0;
+  for (const t of noCancelados) {
+    const creado = t.creadoEn?.toDate?.();
+    if (!creado) continue;
+    const dias = Math.max(0, diasEntre(ahoraLocal(creado).fecha, t.fecha));
+    sumaDias += dias;
+    conDemora++;
+    tramos[dias === 0 ? 0 : dias <= 3 ? 1 : dias <= 7 ? 2 : dias <= 14 ? 3 : 4].cantidad++;
+  }
+  const demora = { promedio: conDemora ? Math.round((sumaDias / conDemora) * 10) / 10 : null, tramos };
+
   const porProfesional = desglosarPor(turnos, (t) => t.medicoId)
     .map((d) => ({ ...d, medicoId: d.nombre, nombre: nombres.get(d.nombre) ?? turnos.find((t) => t.medicoId === d.nombre)?.medicoNombre ?? d.nombre, recaudado: recaudadoPorMedico.get(d.nombre) ?? 0 }))
     .filter((d) => d.agendados + d.cancelados > 0)
@@ -280,6 +309,8 @@ export function calcularEstadisticas(params: {
     estudiosPorPeriodo,
     porCobertura,
     porProfesional,
+    recaudadoPorEstudio,
+    demora,
     caja: {
       porMedio: [...porMedio].map(([medio, v]) => ({ medio, ...v })).sort((a, b) => b.monto - a.monto),
       porPeriodo: periodos.map((p) => cajaPorPeriodo.get(p) ?? 0),

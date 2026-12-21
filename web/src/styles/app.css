@@ -556,3 +556,22 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .atender__falta { color: #9a3412; font-weight: 600; font-size: 0.85rem; }
 .btn-atender--hecho { background: #f0fdf4; border-color: #86efac; color: #14532d; }
 .btn-atender--hecho:hover { background: #dcfce7; }
+
+/* ---------- Estadísticas sencillas ---------- */
+.numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-bottom: 0.9rem; }
+.numero { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.9rem 1rem; background: #fff; border: 1px solid #e2e8f0; border-top: 5px solid; border-radius: 12px; }
+.numero__titulo { font-size: 0.95rem; font-weight: 700; color: #334155; }
+.numero__valor { font-size: 2.4rem; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.numero__nota { font-size: 0.85rem; color: var(--texto-suave); }
+.caja { display: flex; flex-direction: column; gap: 0.35rem; margin: 0 0 0.75rem; padding: 0.6rem 0.9rem; }
+.caja__medios { margin: 0; font-size: 0.95rem; }
+.caja__falta { margin: 0; color: #9a3412; }
+.resaltar-pendientes { font-size: 1rem; }
+.ver-mas { margin-top: 1rem; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; padding: 0.4rem 0.9rem; }
+.ver-mas > summary { cursor: pointer; font-weight: 700; padding: 0.5rem 0; color: #1e3a8a; }
+.ver-mas[open] > summary { margin-bottom: 0.5rem; }
+.ver-mas .graficos { margin-top: 0.5rem; }
+.grafico__ayuda > summary { cursor: pointer; font-size: 0.85rem; color: #1d4ed8; margin: 0.1rem 0 0.4rem; }
+.kpi__explicacion { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pendientes-periodo { list-style: none; padding: 0.6rem 0.9rem; margin: -0.5rem 0 1.25rem; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; display: flex; flex-direction: column; gap: 0.3rem; color: #7c2d12; }
+@media (max-width: 560px) { .numero__valor { font-size: 2rem; } }

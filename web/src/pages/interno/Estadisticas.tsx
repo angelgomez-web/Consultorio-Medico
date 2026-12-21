@@ -155,21 +155,20 @@ function PanelDelDia({ medicoId, quien }: { medicoId: string; quien: string }) {
       {error && <Aviso tipo="error">{mensajeError(error)}</Aviso>}
       {!datos ? <Cargando texto="Cargando el día..." /> : (
         <>
-          <div className="dia__resumen">
-            <div className="dia__principal">
-              <span className="dia__numero">{datos.total.agendados}</span>
-              <span>
-                <strong>{datos.total.agendados === 1 ? 'paciente agendado' : 'pacientes agendados'} {cuando}</strong>
-                <span className="texto-suave"> (sin contar {datos.total.cancelados} {datos.total.cancelados === 1 ? 'cancelado' : 'cancelados'})</span>
-              </span>
-            </div>
-            <ul className="dia__estados">
-              <li><span className="cuadro" style={{ background: C.atendidos }} /> <strong>{datos.total.atendidos}</strong> ya atendidos</li>
-              <li><span className="cuadro" style={{ background: C.pendientes }} /> <strong>{datos.total.pendientes}</strong> por atender{datos.total.enEspera > 0 && <> ({datos.total.enEspera} en sala de espera)</>}</li>
-              <li><span className="cuadro" style={{ background: C.ausentes }} /> <strong>{datos.total.ausentes}</strong> ausentes</li>
-            </ul>
+          <div className="numeros">
+            <Numero titulo={`Turnos ${cuando}`} valor={datos.total.agendados}
+              nota={datos.total.cancelados ? `+ ${datos.total.cancelados} ${datos.total.cancelados === 1 ? 'cancelado' : 'cancelados'}` : undefined} />
+            <Numero titulo="Atendidos" valor={datos.total.atendidos} color={C.atendidos} />
+            <Numero titulo="Por atender" valor={datos.total.pendientes} color={C.pendientes}
+              nota={datos.total.enEspera ? `${datos.total.enEspera} en sala de espera` : undefined} />
+            <Numero titulo={`Recaudado ${cuando}`} valor={pesos(recaudadoDelDia(turnos ?? []))} color="#16a34a" />
           </div>
 
+          {turnos && <CajaDelDia turnos={turnos} />}
+          {turnos && datos.total.agendados > 0 && <ResaltarPendientes filas={coberturasDelDia(turnos)} cuando={cuando} />}
+
+          <details className="ver-mas">
+            <summary>📊 Ver gráficos del día</summary>
           <TarjetaGrafico
             plano
             pregunta={`¿Cuántos turnos de cada estudio hay ${cuando}?`}
@@ -186,7 +185,6 @@ function PanelDelDia({ medicoId, quien }: { medicoId: string; quien: string }) {
             )}
           </TarjetaGrafico>
 
-          {turnos && <CajaDelDia turnos={turnos} cuando={cuando} />}
 
           {turnos && datos.total.agendados > 0 && (
             <div className="dia__dos">
@@ -213,12 +211,12 @@ function PanelDelDia({ medicoId, quien }: { medicoId: string; quien: string }) {
                   columnas: ['Cobertura', 'Turnos', 'Atendidos', 'Por atender', 'Ausentes'],
                   filas: coberturasDelDia(turnos).map((c) => [c.nombre, c.agendados, c.atendidos, c.pendientes, c.ausentes]),
                 }}
-                pie={<ResaltarPendientes filas={coberturasDelDia(turnos)} cuando={cuando} />}
               >
                 <BarrasPorEstado datos={coberturasDelDia(turnos).slice(0, 10)} nombrePendientes="Por atender" />
               </TarjetaGrafico>
             </div>
           )}
+          </details>
         </>
       )}
     </section>
@@ -229,32 +227,26 @@ function coberturasDelDia(turnos: Turno[]): FilaEstudio[] {
   return desglosarPor(turnos, nombreCobertura).filter((c) => c.agendados > 0).sort((a, b) => b.pendientes - a.pendientes || b.agendados - a.agendados);
 }
 
-/** La caja del día: lo cobrado, por medio de pago, y lo que falta cobrar a particulares ya atendidos. */
-function CajaDelDia({ turnos, cuando }: { turnos: Turno[]; cuando: string }) {
+function recaudadoDelDia(turnos: Turno[]): number {
+  return turnos.filter((t) => t.cobrado && t.estado !== 'CANCELADO').reduce((s, t) => s + (t.montoCobrado ?? 0), 0);
+}
+
+/** Debajo de los números: cómo se cobró y a quién falta cobrarle. */
+function CajaDelDia({ turnos }: { turnos: Turno[] }) {
   const cobrados = turnos.filter((t) => t.cobrado && t.estado !== 'CANCELADO');
-  const total = cobrados.reduce((s, t) => s + (t.montoCobrado ?? 0), 0);
   const medios = new Map<string, number>();
   for (const t of cobrados) medios.set(t.medioPago ?? 'Otro', (medios.get(t.medioPago ?? 'Otro') ?? 0) + (t.montoCobrado ?? 0));
   const sinCobrar = turnos.filter((t) => t.estado === 'ATENDIDO' && t.modalidadPago === 'Particular' && !t.cobrado);
+  if (!medios.size && !sinCobrar.length) return null;
   return (
-    <div className="caja" aria-label={`Caja de ${cuando}`}>
-      <div className="caja__total">
-        <span className="caja__titulo">💵 Recaudado {cuando}</span>
-        <span className="caja__monto">{pesos(total)}</span>
-        <span className="texto-suave">{cobrados.length} {cobrados.length === 1 ? 'cobro' : 'cobros'}</span>
-      </div>
+    <div className="caja">
       {medios.size > 0 && (
-        <ul className="caja__medios">
-          {[...medios].sort((a, b) => b[1] - a[1]).map(([m, v]) => <li key={m}><strong>{m}:</strong> {pesos(v)}</li>)}
-        </ul>
+        <p className="caja__medios">💵 {[...medios].sort((x, y) => y[1] - x[1]).map(([m, v]) => `${m} ${pesos(v)}`).join(' · ')}</p>
       )}
-      {sinCobrar.length > 0 ? (
+      {sinCobrar.length > 0 && (
         <p className="caja__falta">
-          ⚠️ Falta cobrar a {sinCobrar.length} {sinCobrar.length === 1 ? 'particular atendido' : 'particulares atendidos'}
-          {' '}({pesos(sinCobrar.reduce((s, t) => s + (t.arancel || 0), 0))}): {sinCobrar.slice(0, 5).map((t) => t.pacienteNombre).join(', ')}{sinCobrar.length > 5 ? '…' : ''}.
+          ⚠️ Falta cobrar a <strong>{sinCobrar.length}</strong> {sinCobrar.length === 1 ? 'particular' : 'particulares'} ({pesos(sinCobrar.reduce((x, t) => x + (t.arancel || 0), 0))}): {sinCobrar.slice(0, 5).map((t) => t.pacienteNombre).join(', ')}{sinCobrar.length > 5 ? '…' : ''}
         </p>
-      ) : (
-        <p className="texto-suave" style={{ margin: 0 }}>Para registrar un cobro: en el turnero, tocá <strong>🩺 Atender</strong> en el turno y marcá <em>Cobrado</em>.</p>
       )}
     </div>
   );
@@ -329,34 +321,39 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
       )}
 
       <div className="kpis">
-        <Kpi titulo="Turnos reservados" valor={r.agendados} anterior={a.agendados} formato={String}
-          explicacion="Turnos sacados para el período, sin contar los cancelados. Mide cuánta gente nos busca." />
-        <Kpi titulo="Pacientes atendidos" valor={r.atendidos} anterior={a.atendidos} formato={String}
-          explicacion={`Turnos marcados como Atendido. Corresponden a ${r.pacientesUnicos} ${r.pacientesUnicos === 1 ? 'persona' : 'personas distintas'}.`} />
-        <Kpi titulo="Ausentismo" valor={r.tasaAusentismo} anterior={a.tasaAusentismo} formato={(v) => `${v}%`} menorEsMejor
-          explicacion={`${r.ausentes} de ${r.atendidos + r.ausentes} pacientes no vinieron ni avisaron. Si sube, conviene confirmar por WhatsApp el día anterior.`} />
-        <Kpi titulo="Cancelaciones" valor={r.tasaCancelacion} anterior={a.tasaCancelacion} formato={(v) => `${v}%`} menorEsMejor
-          explicacion={`${r.cancelados} de ${r.total} turnos se cancelaron con aviso (el horario quedó libre para otro paciente).`} />
+        <Kpi titulo="Turnos" valor={r.agendados} anterior={a.agendados} formato={String}
+          explicacion="Turnos sacados para el período, sin contar los cancelados." />
+        <Kpi titulo="Atendidos" valor={r.atendidos} anterior={a.atendidos} formato={String}
+          explicacion={`Turnos marcados como Atendido (${r.pacientesUnicos} ${r.pacientesUnicos === 1 ? 'persona' : 'personas distintas'}).`} />
         <Kpi titulo="Recaudado" valor={r.cobradoParticular} anterior={a.cobradoParticular} formato={pesos}
-          explicacion={`Lo que se marcó como cobrado al atender (botón 🩺 Atender del turnero): ${r.cobros} ${r.cobros === 1 ? 'cobro' : 'cobros'}. No incluye lo que se factura a obras sociales.`} />
-        <Kpi titulo="Falta cobrar" valor={r.aCobrar} formato={pesos} menorEsMejor
-          explicacion={r.sinCobrar ? `${r.sinCobrar} ${r.sinCobrar === 1 ? 'turno particular atendido' : 'turnos particulares atendidos'} sin cobro registrado (según el valor de la consulta).` : 'Todos los particulares atendidos tienen el cobro registrado.'} />
-        <Kpi titulo="Estudios sin informar" valor={datos.estudiosPendientes} formato={String} menorEsMejor
-          explicacion="Al día de hoy, sin importar el período: estudios hechos o indicados que todavía no tienen informe." />
+          explicacion={`Cobros registrados al atender (${r.cobros}). No incluye lo que se factura a obras sociales.`} />
+        <Kpi titulo="No vinieron" valor={r.tasaAusentismo} anterior={a.tasaAusentismo} formato={(v) => `${v}%`} menorEsMejor
+          explicacion={`${r.ausentes} de ${r.atendidos + r.ausentes} pacientes no vinieron ni avisaron. ${r.cancelados} turnos se cancelaron con aviso.`} />
       </div>
+      <div className="numeros">
+        <Numero titulo="Pacientes nuevos" valor={datos.pacientes.nuevos} color="#0f766e" nota="primera vez en el centro" />
+        <Numero titulo="Pacientes que volvieron" valor={datos.pacientes.vuelven} color="#1d4ed8" nota="ya tenían ficha" />
+        <Numero titulo="Espera para un turno" valor={datos.demora.promedio === null ? '—' : `${datos.demora.promedio} ${datos.demora.promedio === 1 ? 'día' : 'días'}`} color="#7c3aed" nota="en promedio, desde que lo piden" />
+      </div>
+      {(r.sinCobrar > 0 || datos.estudiosPendientes > 0) && (
+        <ul className="pendientes-periodo">
+          {r.sinCobrar > 0 && <li>⚠️ Falta cobrar <strong>{pesos(r.aCobrar)}</strong> ({r.sinCobrar} {r.sinCobrar === 1 ? 'particular atendido' : 'particulares atendidos'} sin cobro registrado).</li>}
+          {datos.estudiosPendientes > 0 && <li>📄 <strong>{datos.estudiosPendientes}</strong> {datos.estudiosPendientes === 1 ? 'estudio sin informe' : 'estudios sin informe'}. <Link to="/intranet/estudios">Ver estudios →</Link></li>}
+        </ul>
+      )}
 
       <div className="graficos">
         <TarjetaGrafico
           ancho
           pregunta={`¿Cuántos turnos hubo cada ${unidad} y cómo terminaron?`}
-          muestra={`Cada barra es un ${unidad}. El número arriba es el total de turnos reservados. Los colores dicen cómo terminaron: atendidos, ausentes o todavía pendientes. La barra gris de al lado son los cancelados, que no suman al total.`}
+          muestra={`Cada barra es un ${unidad}. El número arriba es el total de turnos. Los colores dicen cómo terminaron: atendidos, pendientes o ausentes. Los cancelados no se cuentan (están en la tabla).`}
           sirve={`Ver si la demanda crece o baja, y en qué ${porMes ? 'meses' : 'días'} se concentran las ausencias.${conMasTurnos && conMasTurnos.agendados > 0 ? ` El ${unidad} con más turnos fue ${conMasTurnos.etiquetaLarga} (${conMasTurnos.agendados}).` : ''}`}
           tabla={{
             columnas: [porMes ? 'Mes' : 'Día', 'Reservados', 'Atendidos', 'Pendientes', 'Ausentes', 'Cancelados'],
             filas: evolucion.map((e) => [e.etiquetaLarga, e.agendados, e.atendidos, e.pendientes, e.ausentes, e.cancelados]),
           }}
         >
-          <Leyenda conCancelados />
+          <Leyenda />
           <ResponsiveContainer width="100%" height={300}>
             <BarChart data={evolucion} margin={{ top: 24, right: 8, left: 0, bottom: 0 }} barGap={2} barCategoryGap={porMes ? '18%' : '12%'}>
               <CartesianGrid stroke={C.grilla} vertical={false} />
@@ -370,7 +367,6 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
                   <LabelList dataKey="agendados" position="top" formatter={(v) => (Number(v) > 0 ? v : '')} style={{ fill: C.texto, fontSize: 12, fontWeight: 700 }} />
                 )}
               </Bar>
-              <Bar dataKey="cancelados" fill={C.cancelados} radius={[4, 4, 0, 0]} maxBarSize={porMes ? 16 : 8} />
             </BarChart>
           </ResponsiveContainer>
         </TarjetaGrafico>
@@ -405,6 +401,37 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
           </ResponsiveContainer>
         </TarjetaGrafico>
 
+        <TarjetaGrafico
+          pregunta="¿Qué obras sociales tienen pacientes por atender?"
+          muestra="Una barra por cobertura, primero las que tienen más turnos pendientes (en naranja). En azul, los ya atendidos."
+          sirve="Ver qué falta atender de cada obra social y qué prestaciones facturar a cada una."
+          tabla={{
+            columnas: ['Cobertura', 'Turnos', 'Atendidos', 'Pendientes', 'Ausentes'],
+            filas: datos.porCobertura.map((c) => [c.nombre, c.agendados, c.atendidos, c.pendientes, c.ausentes]),
+          }}
+          pie={<ResaltarPendientes filas={datos.porCobertura} />}
+        >
+          <BarrasPorEstado datos={datos.porCobertura.slice(0, 10)} nombrePendientes="Pendientes" />
+        </TarjetaGrafico>
+        <BarrasSimples
+          pregunta="¿Qué estudio deja más plata?"
+          muestra="Lo cobrado en el período por cada tipo de estudio."
+          sirve="Saber qué prácticas sostienen el consultorio y cuáles conviene ofrecer más."
+          datos={datos.recaudadoPorEstudio.map((x) => ({ nombre: x.nombre, valor: x.monto }))}
+          formato={pesos}
+          horizontal
+        />
+        <BarrasSimples
+          pregunta="¿Cuánto esperan para conseguir turno?"
+          muestra="Turnos según cuántos días pasaron entre que el paciente lo pidió y la fecha del turno."
+          sirve="Si muchos esperan más de una semana, falta agenda: conviene abrir horarios."
+          datos={datos.demora.tramos.map((x) => ({ nombre: x.nombre, valor: x.cantidad }))}
+        />
+      </div>
+
+      <details className="ver-mas">
+        <summary>📊 Más estadísticas (profesionales, estudios, de dónde vienen, días y horarios)</summary>
+      <div className="graficos">
         <TarjetaGrafico
           pregunta="¿Cuántos turnos tuvo cada profesional?"
           muestra="Una barra por profesional con el total de turnos del período (sin cancelados). Los colores dicen cuántos se atendieron, cuántos faltan y cuántos pacientes no vinieron."
@@ -461,18 +488,6 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
           </ResponsiveContainer>
         </TarjetaGrafico>
 
-        <TarjetaGrafico
-          pregunta="¿Qué obras sociales tienen pacientes por atender?"
-          muestra="Una barra por cobertura, primero las que tienen más turnos pendientes (en naranja). En azul, los ya atendidos."
-          sirve="Ver qué falta atender de cada obra social y qué prestaciones facturar a cada una."
-          tabla={{
-            columnas: ['Cobertura', 'Turnos', 'Atendidos', 'Pendientes', 'Ausentes'],
-            filas: datos.porCobertura.map((c) => [c.nombre, c.agendados, c.atendidos, c.pendientes, c.ausentes]),
-          }}
-          pie={<ResaltarPendientes filas={datos.porCobertura} />}
-        >
-          <BarrasPorEstado datos={datos.porCobertura.slice(0, 10)} nombrePendientes="Pendientes" />
-        </TarjetaGrafico>
         <BarrasSimples
           pregunta="¿Qué días se piden más turnos?"
           muestra="Turnos reservados según el día de la semana."
@@ -493,6 +508,7 @@ function Panel({ datos, actualizando }: { datos: ResultadoEstadisticas; actualiz
           horizontal
         />
       </div>
+      </details>
     </div>
   );
 }
@@ -622,6 +638,16 @@ function ResaltarPendientes({ filas, cuando = '' }: { filas: FilaEstudio[]; cuan
   );
 }
 
+function Numero({ titulo, valor, color = '#0f172a', nota }: { titulo: string; valor: number | string; color?: string; nota?: string }) {
+  return (
+    <div className="numero" style={{ borderTopColor: color }}>
+      <span className="numero__titulo">{titulo}</span>
+      <span className="numero__valor" style={{ color }}>{valor}</span>
+      {nota && <span className="numero__nota">{nota}</span>}
+    </div>
+  );
+}
+
 function Kpi({ titulo, valor, anterior, formato, explicacion, menorEsMejor = false }: {
   titulo: string;
   valor: number | null;
@@ -650,7 +676,7 @@ function Kpi({ titulo, valor, anterior, formato, explicacion, menorEsMejor = fal
       <div className="kpi__titulo">{titulo}</div>
       <div className="kpi__valor">{valor === null ? '—' : formato(valor)}</div>
       {comparacion}
-      <p className="kpi__explicacion">{explicacion}</p>
+      <p className="kpi__explicacion" title={explicacion}>{explicacion}</p>
     </div>
   );
 }
@@ -671,8 +697,11 @@ function TarjetaGrafico({ pregunta, muestra, sirve, children, tabla, pie, ancho 
     <figure className={`${plano ? '' : 'card '}grafico${ancho ? ' grafico--ancho' : ''}`}>
       <figcaption>
         <h3>{pregunta}</h3>
-        <p className="grafico__texto"><strong>Qué muestra:</strong> {muestra}</p>
-        <p className="grafico__texto"><strong>Para qué sirve:</strong> {sirve}</p>
+        <details className="grafico__ayuda">
+          <summary>¿Cómo se lee?</summary>
+          <p className="grafico__texto"><strong>Qué muestra:</strong> {muestra}</p>
+          <p className="grafico__texto"><strong>Para qué sirve:</strong> {sirve}</p>
+        </details>
       </figcaption>
       {vacio ? <p className="vacio">Sin datos en este período.</p> : children}
       {tabla && !vacio && (
@@ -692,29 +721,30 @@ function TarjetaGrafico({ pregunta, muestra, sirve, children, tabla, pie, ancho 
 }
 
 /** Barras de una sola serie: un solo color, con el valor escrito en cada barra. */
-function BarrasSimples({ pregunta, muestra, sirve, datos, horizontal = false }: {
+function BarrasSimples({ pregunta, muestra, sirve, datos, horizontal = false, formato = String }: {
   pregunta: string;
   muestra: string;
   sirve: string;
   datos: { nombre: string; valor: number }[];
   horizontal?: boolean;
+  formato?: (v: number) => string;
 }) {
   // Más de 8 categorías: las menores se agrupan en "Otros"
   const visibles = horizontal && datos.length > 8
     ? [...datos.slice(0, 7), { nombre: 'Otros', valor: datos.slice(7).reduce((s, d) => s + d.valor, 0) }]
     : datos;
   const total = datos.reduce((s, d) => s + d.valor, 0);
-  const tabla = { columnas: ['', 'Cantidad', '% del total'], filas: total === 0 ? [] : datos.map((d) => [d.nombre, d.valor, `${Math.round((d.valor / total) * 100)}%`]) };
+  const tabla = { columnas: ['', 'Cantidad', '% del total'], filas: total === 0 ? [] : datos.map((d) => [d.nombre, formato(d.valor), `${Math.round((d.valor / total) * 100)}%`]) };
   return (
     <TarjetaGrafico pregunta={pregunta} muestra={muestra} sirve={sirve} tabla={tabla}>
       <ResponsiveContainer width="100%" height={horizontal ? Math.max(160, visibles.length * 36) : 240}>
         {horizontal ? (
-          <BarChart data={visibles} layout="vertical" margin={{ top: 0, right: 40, left: 8, bottom: 0 }} barCategoryGap={8}>
+          <BarChart data={visibles} layout="vertical" margin={{ top: 0, right: formato === String ? 40 : 90, left: 8, bottom: 0 }} barCategoryGap={8}>
             <XAxis type="number" hide allowDecimals={false} />
             <YAxis type="category" dataKey="nombre" width={170} tick={{ fill: C.texto, fontSize: 12 }} tickLine={false} axisLine={false} interval={0} />
-            <Tooltip formatter={(v) => [v, 'Cantidad']} cursor={{ fill: '#f1f5f9' }} />
+            <Tooltip formatter={(v) => [formato(Number(v)), 'Total']} cursor={{ fill: '#f1f5f9' }} />
             <Bar dataKey="valor" fill={C.unaSerie} radius={[0, 4, 4, 0]} maxBarSize={22}>
-              <LabelList dataKey="valor" position="right" style={{ fill: C.texto, fontSize: 12, fontWeight: 700 }} />
+              <LabelList dataKey="valor" position="right" formatter={(v) => formato(Number(v))} style={{ fill: C.texto, fontSize: 12, fontWeight: 700 }} />
             </Bar>
           </BarChart>
         ) : (

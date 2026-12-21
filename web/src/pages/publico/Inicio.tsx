@@ -168,7 +168,11 @@ export function Inicio() {
 
   // Profesionales que la administración habilitó para mostrarse en la página (la Dra. Sosa tiene su propia sección)
   const { data: medicos = [] } = useMedicos();
-  const otrosProfesionales = medicos.filter((m) => m.mostrarEnWeb && m.id !== DRA_SOSA.medicoId);
+  // La Dra. Sosa puede estar cargada con el id "sosa" (carga inicial) o a mano desde Equipo: se la busca por nombre.
+  const idSosa = medicos.find((m) => m.id === DRA_SOSA.medicoId)?.id
+    ?? medicos.find((m) => /sosa|gladys/i.test(m.nombre))?.id
+    ?? DRA_SOSA.medicoId;
+  const otrosProfesionales = medicos.filter((m) => m.mostrarEnWeb && m.id !== idSosa);
 
   const textoBotonPortal = s.usuario ? `${s.usuario.fotoPerfil ? '' : '👤 '}${s.usuario.nombre.split(' ')[0]}` : 'Mi Portal';
   const programasVisibles = [0, 1, 2].map((i) => PROGRAMAS[(progOffset + i) % PROGRAMAS.length]);
@@ -288,7 +292,7 @@ export function Inicio() {
             </dl>
           </div>
           <div className="seccion-medica__acciones">
-            <button type="button" className="btn-hero-cta" onClick={() => sacarTurnoCon(DRA_SOSA.medicoId)}>Sacar turno con la {DRA_SOSA.nombre}</button>
+            <button type="button" className="btn-hero-cta" onClick={() => sacarTurnoCon(idSosa)}>Sacar turno con la {DRA_SOSA.nombre}</button>
             <a className="btn-ig btn-ig--solido" href={CLINICA.instagramMensaje} target="_blank" rel="noopener noreferrer">💬 Escribile por Instagram</a>
             <a className="link-boton" href={CLINICA.instagram} target="_blank" rel="noopener noreferrer">Ver su Instagram →</a>
           </div>

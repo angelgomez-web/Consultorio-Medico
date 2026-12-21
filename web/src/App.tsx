@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, Link, Navigate, RouterProvider } from 'react-router-dom';
 import { RutaProtegida } from './auth/RutaProtegida';
+import { ErrorDeRuta } from './components/ErrorDeRuta';
 import { Cargando } from './components/ui';
 import { CompletarRegistro } from './pages/publico/CompletarRegistro';
 import { Inicio } from './pages/publico/Inicio';
@@ -31,7 +32,10 @@ const Ajustes = lazy(() => import('./pages/interno/MiPerfil').then((m) => ({ def
 
 const conCarga = (el: ReactNode) => <Suspense fallback={<Cargando />}>{el}</Suspense>;
 
-const router = createBrowserRouter([
+const router = createBrowserRouter([{
+  // Cualquier error de una pantalla (o una versión vieja de la app) muestra un aviso claro
+  errorElement: <ErrorDeRuta />,
+  children: [
   { path: '/', element: <Inicio /> },
   { path: '/completar-registro', element: <CompletarRegistro /> },
   {
@@ -75,7 +79,7 @@ const router = createBrowserRouter([
       </div>
     ),
   },
-]);
+]}]);
 
 export function App() {
   return <RouterProvider router={router} />;

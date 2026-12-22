@@ -790,3 +790,5 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
   .paciente-fijo { position: static; }
   .pestanas { position: sticky; top: 0; z-index: 20; background: var(--fondo, #f8fafc); }
 }
+
+.titulo-historia { margin: 1.5rem 0 0.75rem; font-size: 1.3rem; }

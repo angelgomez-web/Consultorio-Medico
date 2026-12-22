@@ -473,8 +473,8 @@ function MigrarPesoAltura() {
     <div className="card">
       <h3>Pasar peso y altura a la historia clínica</h3>
       <p className="texto-suave">
-        {quedan} paciente{quedan === 1 ? ' tiene' : 's tienen'} peso o altura en los datos personales, que ve recepción.
-        Se pasan a la historia clínica como primera medición con “fecha no registrada” y se quitan de los datos personales. Se hace una sola vez.
+        {quedan} paciente{quedan === 1 ? ' tiene' : 's tienen'} peso o altura en la ficha, sin fecha.
+        Se pasan a la historia clínica como primera medición con “fecha no registrada” y se quitan de la ficha. Se hace una sola vez.
       </p>
       {estado && <Aviso tipo="ok">{estado}</Aviso>}
       {error && <Aviso tipo="error">{error}</Aviso>}

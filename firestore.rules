@@ -503,7 +503,7 @@ service cloud.firestore {
     // ---------- Historias clínicas (id = DNI del paciente) ----------
     // Información clínica sensible: solo los médicos que atienden al paciente, y administración.
     match /historias/{dni} {
-      allow read: if esAdmin() || atiendeA(dni);
+      allow read: if gestiona() || atiendeA(dni);
       allow create, update: if (atiendeA(dni) || esAdmin())
         && request.resource.data.pacienteId == dni
         && textoCorto('antecedentes', 20000) && textoCorto('alergias', 2000) && textoCorto('medicacionActual', 5000);
@@ -513,7 +513,7 @@ service cloud.firestore {
       // Peso y altura: cada medición se agrega con fecha y autor, sin pisar las anteriores.
       // Las de origen 'ficha' son las que estaban en los datos personales (sin fecha), migradas por administración.
       match /mediciones/{medicionId} {
-        allow read: if esAdmin() || atiendeA(dni);
+        allow read: if gestiona() || atiendeA(dni);
         allow create: if (atiendeA(dni) || esAdmin())
           && request.resource.data.keys().hasOnly(['peso', 'altura', 'fecha', 'autorUid', 'autorNombre', 'creadoEn', 'origen'])
           && request.resource.data.keys().hasAny(['peso', 'altura'])
@@ -529,7 +529,7 @@ service cloud.firestore {
 
       // Evoluciones: se agregan, nunca se editan ni se borran (registro médico inalterable).
       match /evoluciones/{evolucionId} {
-        allow read: if esAdmin() || atiendeA(dni);
+        allow read: if gestiona() || atiendeA(dni);
         allow create: if (atiendeA(dni) || esAdmin())
           && request.resource.data.profesionalUid == miUid()
           && request.resource.data.creadoEn == request.time

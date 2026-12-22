@@ -447,9 +447,10 @@ describe('mediciones (peso y altura) en la historia clínica', () => {
     await assertFails(setDoc(doc(recepcion().firestore(), 'historias/11111111/mediciones/m2'), med('uid-rec')));
     await assertFails(setDoc(doc(otroMedico().firestore(), 'historias/11111111/mediciones/m3'), med('uid-med2')));
   });
-  it('recepción y el paciente no las leen; el médico y administración sí', async () => {
+  it('el paciente y otro médico no las leen; recepción, el médico y administración sí', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'historias/11111111/mediciones/m1'), med('uid-med')); });
-    await assertFails(getDoc(doc(recepcion().firestore(), 'historias/11111111/mediciones/m1')));
+    await assertSucceeds(getDoc(doc(recepcion().firestore(), 'historias/11111111/mediciones/m1')));
+    await assertFails(getDoc(doc(otroMedico().firestore(), 'historias/11111111/mediciones/m1')));
     await assertFails(getDoc(doc(paciente().firestore(), 'historias/11111111/mediciones/m1')));
     await assertSucceeds(getDoc(doc(medico().firestore(), 'historias/11111111/mediciones/m1')));
     await assertSucceeds(getDoc(doc(admin().firestore(), 'historias/11111111/mediciones/m1')));
@@ -586,10 +587,12 @@ describe('profesionales', () => {
 });
 
 describe('información clínica', () => {
-  it('pacientes y recepción no leen historias clínicas; el médico y administración sí', async () => {
+  it('el paciente no lee su historia clínica; recepción, el médico y administración sí (recepción no escribe)', async () => {
     await assertFails(getDoc(doc(paciente().firestore(), 'historias/11111111')));
-    await assertFails(getDoc(doc(recepcion().firestore(), 'historias/11111111')));
-    await assertFails(getDocs(collection(recepcion().firestore(), 'historias/11111111/evoluciones')));
+    await assertFails(getDoc(doc(otroMedico().firestore(), 'historias/11111111')));
+    await assertSucceeds(getDoc(doc(recepcion().firestore(), 'historias/11111111')));
+    await assertSucceeds(getDocs(collection(recepcion().firestore(), 'historias/11111111/evoluciones')));
+    await assertFails(setDoc(doc(recepcion().firestore(), 'historias/11111111'), { pacienteId: '11111111', alergias: 'x' }, { merge: true }));
     await assertSucceeds(getDoc(doc(medico().firestore(), 'historias/11111111')));
     await assertSucceeds(getDoc(doc(admin().firestore(), 'historias/11111111')));
   });

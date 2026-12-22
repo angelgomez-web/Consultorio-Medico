@@ -22,8 +22,7 @@ import { avisar, confirmar, preguntar } from '../../lib/dialogos';
 import { PestanaHistoria } from './Historias';
 
 const PESTANAS = [
-  { id: 'datos', nombre: 'Datos personales', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
-  { id: 'historia', nombre: 'Historia clínica', roles: ['MEDICO', 'ADMIN'] },
+  { id: 'ficha', nombre: 'Ficha e historia clínica', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'estudios', nombre: 'Estudios', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'turnos', nombre: 'Turnos', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
 ] as const;
@@ -32,10 +31,12 @@ const AVISO_SIN_GUARDAR = 'Hay cambios sin guardar en esta pestaña. Si seguís,
 
 /** Una sola pantalla por paciente: encabezado fijo y pestañas, cada una con su dirección. */
 export function PacienteDetalle() {
-  const { dni = '', pestana = 'datos' } = useParams();
+  const { dni = '', pestana = 'ficha' } = useParams();
   const { rol } = useUsuario();
   const { data: paciente, isLoading, error } = useQuery({ queryKey: claves.paciente(dni), queryFn: () => obtenerPaciente(dni) });
-  const [sinGuardar, setSinGuardar] = useState(false);
+  const [pendDatos, setPendDatos] = useState(false);
+  const [pendHistoria, setPendHistoria] = useState(false);
+  const sinGuardar = pendDatos || pendHistoria;
   const visibles = PESTANAS.filter((p) => rol && (p.roles as readonly string[]).includes(rol));
   const actual = visibles.find((p) => p.id === pestana);
 
@@ -44,7 +45,7 @@ export function PacienteDetalle() {
   useEffect(() => {
     if (bloqueo.state !== 'blocked') return;
     void confirmar(AVISO_SIN_GUARDAR, { titulo: 'Cambios sin guardar', aceptar: 'Salir sin guardar', cancelar: 'Quedarme', peligro: true })
-      .then((salir) => { if (salir) { setSinGuardar(false); bloqueo.proceed(); } else bloqueo.reset(); });
+      .then((salir) => { if (salir) { setPendDatos(false); setPendHistoria(false); bloqueo.proceed(); } else bloqueo.reset(); });
   }, [bloqueo]);
   useEffect(() => {
     if (!sinGuardar) return;
@@ -56,7 +57,7 @@ export function PacienteDetalle() {
   if (isLoading) return <Cargando />;
   if (error) return <Aviso tipo="error">{mensajeError(error)}</Aviso>;
   if (!paciente) return <Aviso tipo="alerta">No existe un paciente con DNI {dni}. <Link to="/intranet/pacientes">Volver al buscador</Link></Aviso>;
-  if (!actual) return <Navigate to={`/intranet/pacientes/${dni}/datos`} replace />;
+  if (!actual) return <Navigate to={`/intranet/pacientes/${dni}/ficha`} replace />;
 
   return (
     <div className="pagina pantalla-paciente">
@@ -72,8 +73,12 @@ export function PacienteDetalle() {
       </nav>
       </div>
       <div role="tabpanel" aria-label={actual.nombre}>
-        {actual.id === 'datos' && <PestanaDatos paciente={paciente} alCambiarPendiente={setSinGuardar} />}
-        {actual.id === 'historia' && <PestanaHistoria paciente={paciente} alCambiarPendiente={setSinGuardar} />}
+        {actual.id === 'ficha' && (
+          <>
+            <PestanaDatos paciente={paciente} alCambiarPendiente={setPendDatos} />
+            <PestanaHistoria paciente={paciente} alCambiarPendiente={setPendHistoria} />
+          </>
+        )}
         {actual.id === 'estudios' && <SeguimientoEstudios paciente={paciente} />}
         {actual.id === 'turnos' && <HistorialTurnos dni={paciente.dni} />}
       </div>
@@ -84,7 +89,7 @@ export function PacienteDetalle() {
 /** Siempre a la vista: quién es, cobertura y, para quien atiende, las alergias. */
 function EncabezadoPaciente({ paciente }: { paciente: Paciente }) {
   const { rol } = useUsuario();
-  const clinico = rol === 'MEDICO' || rol === 'ADMIN';
+  const clinico = rol === 'MEDICO' || rol === 'ADMIN' || rol === 'RECEPCIONISTA';
   const { data: historia } = useQuery({ queryKey: ['historia', paciente.dni], queryFn: () => obtenerHistoria(paciente.dni), enabled: clinico });
   const alergias = historia?.alergias?.trim();
   const wa = linkWhatsApp(paciente.telefono, `Hola ${paciente.nombre.split(' ')[0]}, te escribimos de ${CLINICA.nombre}.`);
@@ -226,7 +231,7 @@ function FichaEditable({ paciente, alCambiarPendiente }: { paciente: Paciente; a
         medicoCabecera: f.medicoCabecera.trim(), medicoCabeceraId: idMedicoPorNombre(f.medicoCabecera, medicos), direccion: (f.direccion ?? '').trim(),
       });
       await qc.invalidateQueries({ queryKey: claves.paciente(paciente.dni) });
-      setMensaje({ tipo: 'ok', texto: 'Datos personales guardados.' });
+      setMensaje({ tipo: 'ok', texto: 'Ficha guardada.' });
     } catch (err) {
       setMensaje({ tipo: 'error', texto: mensajeError(err) });
     } finally {
@@ -236,7 +241,7 @@ function FichaEditable({ paciente, alCambiarPendiente }: { paciente: Paciente; a
 
   return (
     <div className="card">
-      <h3>Datos personales</h3>
+      <h3>Ficha del paciente</h3>
       <form onSubmit={guardar}>
         <div className="grilla-3">
           <Campo etiqueta="Nombre y apellido" obligatorio><input value={f.nombre} onChange={set('nombre')} required /></Campo>
@@ -252,7 +257,7 @@ function FichaEditable({ paciente, alCambiarPendiente }: { paciente: Paciente; a
         <CamposUbicacion valor={f} alCambiar={(u) => setF({ ...f, ...u })} obligatorio={false} />
         <p className="texto-suave">El DNI no se puede modificar porque identifica al paciente en todos sus registros.</p>
         {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
-        <button type="submit" className="btn btn-primary" disabled={guardando || !pendiente}>{pendiente ? '💾 Guardar datos personales' : 'Sin cambios'}</button>
+        <button type="submit" className="btn btn-primary" disabled={guardando || !pendiente}>{pendiente ? '💾 Guardar ficha' : 'Sin cambios'}</button>
       </form>
     </div>
   );
@@ -288,7 +293,7 @@ function MedicosAsignados({ paciente }: { paciente: Paciente }) {
     <div className="card">
       <h3>🔒 Profesionales que lo atienden</h3>
       <p className="texto-suave">
-        Solo estos médicos pueden ver los datos personales, la historia clínica, los estudios y las recetas de {paciente.nombre.split(' ')[0]}.
+        Solo estos médicos pueden ver la ficha, la historia clínica, los estudios y las recetas de {paciente.nombre.split(' ')[0]}.
         Cuando le das un turno con otro profesional, se agrega solo. Quitá a alguien si ya no lo atiende.
       </p>
       {medicos.length === 0 ? <Vacio>No hay profesionales cargados.</Vacio> : (

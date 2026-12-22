@@ -11,7 +11,7 @@ import { DocumentosDelPaciente } from './PacienteDetalle';
 import { BuscadorPacientes } from './Pacientes';
 
 export function Historias() {
-  return <BuscadorPacientes titulo="📋 Historias clínicas" destino={(dni) => `/intranet/pacientes/${dni}/historia`} permitirAlta={false} />;
+  return <BuscadorPacientes titulo="📋 Historias clínicas" destino={(dni) => `/intranet/pacientes/${dni}/ficha`} permitirAlta={false} />;
 }
 
 /** Pestaña "Historia clínica": antecedentes, alergias, medicación, mediciones, evoluciones y documentos. */
@@ -55,6 +55,7 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
 
   return (
     <>
+      <h2 className="titulo-historia">📋 Historia clínica</h2>
       <form className="card" onSubmit={guardar}>
         <h3>Antecedentes</h3>
         <fieldset disabled={!puedeEscribir} className="grupo grupo--sin-borde">
@@ -74,6 +75,7 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
           )}
         </fieldset>
         {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
+        {!puedeEscribir && <p className="texto-suave">Solo lectura: escriben en la historia clínica el médico y administración.</p>}
         {puedeEscribir && <button type="submit" className="btn btn-primary" disabled={guardando || !pendiente}>{guardando ? 'Guardando...' : pendiente ? 'Guardar en la historia clínica' : 'Sin cambios'}</button>}
       </form>
 

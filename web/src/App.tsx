@@ -65,10 +65,10 @@ const router = createBrowserRouter([{
       { path: 'turnos', element: conCarga(<Turnero />) },
       { path: 'pacientes', element: conCarga(<Pacientes />) },
       // Links viejos: la ficha y la historia ahora son pestañas de la misma pantalla.
-      { path: 'pacientes/:dni', element: <IrAPestana pestana="datos" /> },
+      { path: 'pacientes/:dni', element: <IrAPestana pestana="ficha" /> },
       { path: 'pacientes/:dni/:pestana', element: conCarga(<PacienteDetalle />) },
       { path: 'historias', element: <RutaProtegida roles={['MEDICO', 'ADMIN']}>{conCarga(<Historias />)}</RutaProtegida> },
-      { path: 'historias/:dni', element: <IrAPestana pestana="historia" /> },
+      { path: 'historias/:dni', element: <IrAPestana pestana="ficha" /> },
       { path: 'estudios', element: conCarga(<Estudios />) },
       { path: 'documentos', element: <RutaProtegida roles={['MEDICO', 'ADMIN']}>{conCarga(<Documentos />)}</RutaProtegida> },
       { path: 'estadisticas', element: conCarga(<Estadisticas />) },

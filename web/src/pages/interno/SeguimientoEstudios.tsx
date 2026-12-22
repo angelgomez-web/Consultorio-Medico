@@ -14,8 +14,9 @@ import { fechaConDia, hoyLocal } from '../../lib/fechas';
 import { ACEPTA_ARCHIVO, MAX_MB_ARCHIVO, subirArchivoEstudio, validarArchivo } from '../../lib/archivoEstudio';
 import { guardarSonido, sonidoActivo, Sonidos } from '../../lib/sonidos';
 import type { Estudio, Paciente } from '../../types';
+import { EntregaEstudio } from '../../components/Entrega';
 
-/** Seguimiento Indicado → Realizado → Informado de los estudios de un paciente. */
+/** Seguimiento Indicado → Realizado → Informado → Entregado de los estudios de un paciente. */
 export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
   const { usuario, rol } = useUsuario();
   const qc = useQueryClient();
@@ -61,7 +62,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
       <div className="seguimiento__cabecera">
         <div>
           <h3>Seguimiento de estudios</h3>
-          <span className="texto-suave">Indicado → Realizado → Informado</span>
+          <span className="texto-suave">Indicado → Realizado → Informado → Entregado</span>
         </div>
         <div className="fila-botones">
           <button type="button" className="btn btn-outline" aria-pressed={sonido}
@@ -97,6 +98,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
                     {e.estado === 'INDICADO' && <button type="button" className="btn btn-outline" onClick={() => void marcarRealizado(e)}>Marcar realizado</button>}
                     {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" data-sonido onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
                     {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
+                    <EntregaEstudio estudio={e} />
                     {puedeAnularEstudio(rol, e) && <button type="button" className="btn btn-outline btn-chico" data-sonido onClick={() => void anular(e)} title="Anular (no se borra)" aria-label={`Anular el estudio ${e.tipo}`}>Anular</button>}
                   </div>
                 </div>
@@ -113,6 +115,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
               {(['INDICADO', 'REALIZADO', 'INFORMADO'] as const).map((k) => (
                 <div key={k}><dt style={{ color: ESTADO_ESTUDIO_ESTILO[k].color }}>{ESTADO_ESTUDIO_ESTILO[k].label}</dt><dd>{cuenta(k)}</dd></div>
               ))}
+              <div><dt style={{ color: '#15803d' }}>Entregado</dt><dd>{lista.filter((x) => x.entregado).length}</dd></div>
             </dl>
           </aside>
         </div>

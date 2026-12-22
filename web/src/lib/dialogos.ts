@@ -82,6 +82,50 @@ export async function avisar(mensaje: string, op?: Opciones): Promise<void> {
   await abrir(mensaje, 'aviso', op);
 }
 
+/** Elegir una opción con botones grandes. Devuelve la elegida o null si cancela. */
+export function elegir(mensaje: string, opciones: string[], op: Opciones = {}): Promise<string | null> {
+  return new Promise((resolver) => {
+    const d = document.createElement('dialog');
+    d.className = 'modal dialogo';
+    d.style.maxWidth = '460px';
+    const cont = document.createElement('div');
+    cont.className = 'modal__contenido';
+    const cab = document.createElement('div');
+    cab.className = 'modal__cabecera';
+    const h = document.createElement('h3');
+    h.textContent = op.titulo ?? 'Elegí una opción';
+    cab.append(h);
+    const p = document.createElement('p');
+    p.className = 'dialogo__texto';
+    p.textContent = mensaje;
+    const grilla = document.createElement('div');
+    grilla.className = 'dialogo__opciones';
+    let resultado: string | null = null;
+    for (const o of opciones) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-outline';
+      b.textContent = o;
+      b.onclick = () => { resultado = o; d.close(); };
+      grilla.append(b);
+    }
+    const fila = document.createElement('div');
+    fila.className = 'fila-botones fila-botones--fin';
+    const no = document.createElement('button');
+    no.type = 'button';
+    no.className = 'btn btn-outline';
+    no.textContent = op.cancelar ?? 'Volver';
+    no.onclick = () => d.close();
+    fila.append(no);
+    cont.append(cab, p, grilla, fila);
+    d.append(cont);
+    d.addEventListener('close', () => { d.remove(); resolver(resultado); });
+    document.body.append(d);
+    d.showModal();
+    (grilla.firstElementChild as HTMLElement | null)?.focus();
+  });
+}
+
 /** Pide un texto. Devuelve null si cancela. */
 export function preguntar(mensaje: string, op?: Opciones): Promise<string | null> {
   return abrir(mensaje, 'preguntar', op);

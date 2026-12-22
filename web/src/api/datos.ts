@@ -707,6 +707,45 @@ export async function avanzarEstudio(id: string, estado: EstadoEstudio, informe?
   });
 }
 
+/** Formas de entregar el informe al paciente. */
+export const FORMAS_ENTREGA = ['En mano', 'Por WhatsApp', 'Por correo', 'Lo descargó del portal'] as const;
+
+export async function marcarEntregado(id: string, como: string, quien: { uid: string; nombre: string }): Promise<void> {
+  await updateDoc(doc(db, 'estudios', id), {
+    entregado: true, entregadoComo: como, entregadoPorUid: quien.uid, entregadoPorNombre: quien.nombre, entregadoEn: serverTimestamp(),
+  });
+}
+
+export interface ResumenEntregas {
+  porEntregar: number;
+  entregadosMes: number;
+  /** Días en promedio desde que se informó hasta que se entregó (este mes). */
+  diasPromedio: number | null;
+  porForma: { forma: string; cantidad: number }[];
+}
+
+/** Informes entregados en el mes y los que todavía falta entregar. */
+export async function resumenEntregas(desde: string, hasta: string): Promise<ResumenEntregas> {
+  const snap = await getDocs(query(collection(db, 'estudios'), where('estado', '==', 'INFORMADO'), limit(2000)));
+  const lista = snap.docs.map((d) => conId<Estudio>(d));
+  const diaDe = (t?: { toDate: () => Date } | null) => {
+    const f = t?.toDate?.();
+    return f ? `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}` : '';
+  };
+  const delMes = lista.filter((e) => e.entregado && diaDe(e.entregadoEn) >= desde && diaDe(e.entregadoEn) <= hasta);
+  const dias = delMes
+    .filter((e) => e.informadoEn && e.entregadoEn)
+    .map((e) => Math.max(0, (e.entregadoEn!.toMillis() - e.informadoEn!.toMillis()) / 86_400_000));
+  const formas = new Map<string, number>();
+  delMes.forEach((e) => formas.set(e.entregadoComo || 'Sin dato', (formas.get(e.entregadoComo || 'Sin dato') ?? 0) + 1));
+  return {
+    porEntregar: lista.filter((e) => !e.entregado).length,
+    entregadosMes: delMes.length,
+    diasPromedio: dias.length ? Math.round((dias.reduce((a, b) => a + b, 0) / dias.length) * 10) / 10 : null,
+    porForma: [...formas].map(([forma, cantidad]) => ({ forma, cantidad })).sort((a, b) => b.cantidad - a.cantidad),
+  };
+}
+
 // ---------------- Historias clínicas ----------------
 export async function obtenerHistoria(dni: string): Promise<HistoriaClinica> {
   const snap = await getDoc(doc(db, 'historias', dni));

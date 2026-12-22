@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import {
   Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { suscribirTurnos } from '../../api/datos';
+import { resumenEntregas, suscribirTurnos } from '../../api/datos';
 import { Funciones, type Desglose, type Geografia, type ResultadoEstadisticas } from '../../api/funciones';
 import { useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
@@ -133,6 +133,7 @@ function Resumen({ medicoId, irA }: { medicoId: string; irA: (v: Vista) => void 
     queryFn: () => Funciones.estadisticas({ desde, hasta, medicoId: medicoId || undefined }),
     staleTime: 60_000,
   });
+  const { data: entregas } = useQuery({ queryKey: ['entregas', desde, hasta], queryFn: () => resumenEntregas(desde, hasta), staleTime: 60_000, enabled: !medicoId });
   const dia = turnos ? desglosar(turnos).total : null;
   const osPendientes = turnos ? coberturasDelDia(turnos).filter((c) => c.pendientes > 0) : [];
   const nombreMes = MESES_LARGOS[Number(hoy.slice(5, 7)) - 1];
@@ -171,6 +172,10 @@ function Resumen({ medicoId, irA }: { medicoId: string; irA: (v: Vista) => void 
           nota="días en promedio" alTocar={() => irA('turnos')} />
         <Cuadro titulo="Estudios sin informe" valor={mes ? mes.estudiosPendientes : cargando} color={mes && mes.estudiosPendientes > 0 ? '#b45309' : '#64748b'}
           nota="al día de hoy" enlace="/intranet/estudios" />
+        <Cuadro titulo="Informes por entregar" valor={entregas ? entregas.porEntregar : medicoId ? '—' : cargando} color={entregas && entregas.porEntregar > 0 ? '#c2410c' : '#64748b'}
+          nota="ya informados, sin entregar" enlace="/intranet/estudios" />
+        <Cuadro titulo="Informes entregados" valor={entregas ? entregas.entregadosMes : medicoId ? '—' : cargando} color="#15803d" enlace="/intranet/estudios"
+          nota={entregas ? (entregas.diasPromedio === null ? 'este mes' : `a los ${entregas.diasPromedio} días del informe, en promedio`) + (entregas.porForma.length ? ` · ${entregas.porForma.slice(0, 2).map((x) => `${x.forma.toLowerCase()} ${x.cantidad}`).join(', ')}` : '') : undefined} />
       </div>
     </div>
   );

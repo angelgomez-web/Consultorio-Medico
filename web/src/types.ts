@@ -178,6 +178,11 @@ export interface Estudio {
   turnoFecha?: string;
   anuladoMotivo?: string;
   anuladoPorNombre?: string;
+  /** Se le entregó el informe al paciente (en mano, WhatsApp, correo o portal). */
+  entregado?: boolean;
+  entregadoComo?: string;
+  entregadoPorNombre?: string;
+  entregadoEn?: Timestamp | null;
 }
 
 export interface HistoriaClinica {

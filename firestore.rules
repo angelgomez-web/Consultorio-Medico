@@ -571,7 +571,8 @@ service cloud.firestore {
             && request.resource.data.anuladoMotivo.size() <= 300
             && request.resource.data.anuladoPorUid == miUid()
             && (resource.data.estado != 'INFORMADO' || esAdmin())))
-        && textoCorto('informe', 20000) && textoCorto('archivoNombre', 200);
+        && textoCorto('informe', 20000) && textoCorto('archivoNombre', 200)
+        && textoCorto('entregadoComo', 40) && textoCorto('entregadoPorNombre', 120);
 
       // Administración vuelve a copiar la lista de médicos del paciente (botón "Recalcular").
       allow update: if esAdmin()

@@ -802,3 +802,13 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .ficha-resumen__datos dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .ficha-resumen__ancho { grid-column: 1 / -1; }
 .profesionales-plegable summary h3 { font-size: 1rem; display: inline; }
+
+/* Entrega del informe al paciente */
+.btn-entregar { background: #15803d; color: #fff; border: 1px solid #15803d; }
+.btn-entregar:hover { background: #166534; }
+.etiqueta-entregado { display: inline-flex; align-items: center; gap: 0.3rem; background: #dcfce7; color: #166534; border: 1px solid #86efac; border-radius: 999px; padding: 0.25rem 0.7rem; font-size: 0.85rem; font-weight: 600; }
+.etiqueta-entregado--recien { animation: entregado-pop 0.6s ease-out; }
+@keyframes entregado-pop { 0% { transform: scale(0.85); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6); } 60% { transform: scale(1.06); box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .etiqueta-entregado--recien { animation: none; } }
+.dialogo__opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.5rem; margin-bottom: 1rem; }
+.dialogo__opciones .btn { min-height: 48px; }

@@ -15,6 +15,7 @@ import { normalizar } from '../../lib/texto';
 import { Sonidos } from '../../lib/sonidos';
 import type { Estudio, Paciente } from '../../types';
 import { CargarInforme, NuevoEstudio } from './SeguimientoEstudios';
+import { EntregaEstudio } from '../../components/Entrega';
 
 export function Estudios() {
   const { usuario, rol } = useUsuario();
@@ -121,6 +122,7 @@ export function Estudios() {
                     )}
                     {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" data-sonido onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
                     {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
+                    <EntregaEstudio estudio={e} />
                     {puedeAnularEstudio(rol, e) && <button type="button" className="btn btn-outline btn-chico" data-sonido onClick={() => void anular(e)} title="Anular (no se borra)" aria-label={`Anular el estudio ${e.tipo}`}>Anular</button>}
                   </div>
                 </li>

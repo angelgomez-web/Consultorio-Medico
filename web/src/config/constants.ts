@@ -96,7 +96,8 @@ export const CLINICA = {
   direccion: 'Jujuy 364, Formosa Capital',
   whatsapp: '5493704967116',
   whatsappTexto: '+54 9 3704-967116',
-  conmutador: '(0370) 442-6700',
+  /** Teléfono fijo. Vacío = no se muestra (el que estaba no era el correcto). */
+  conmutador: '',
   instagram: 'https://www.instagram.com/cemecardfsa/',
   /** Abre un mensaje directo a la cuenta (app de Instagram o web). */
   instagramMensaje: 'https://ig.me/m/cemecardfsa',

@@ -184,7 +184,7 @@ export function Inicio() {
           <a href="#inicio" className="clinic-logo"><Logo /></a>
           <div className="header-info-grid">
             <div className="info-item"><div className="info-icon">🕒</div><div><strong>Lunes a viernes</strong><span>8 a 12 hs y desde las 17 hs</span></div></div>
-            <div className="info-item"><div className="info-icon">📞</div><div><strong>WhatsApp {CLINICA.whatsappTexto}</strong><span>Teléfono: {CLINICA.conmutador}</span></div></div>
+            <div className="info-item"><div className="info-icon">📞</div><div><strong>WhatsApp {CLINICA.whatsappTexto}</strong>{CLINICA.conmutador ? <span>Teléfono: {CLINICA.conmutador}</span> : <span>Turnos y consultas</span>}</div></div>
             <div className="info-item"><div className="info-icon">📍</div><div><strong>{CLINICA.direccion.split(',')[0]}</strong><span>{CLINICA.direccion.split(',')[1]?.trim()}</span></div></div>
           </div>
         </div>
@@ -468,9 +468,9 @@ export function Inicio() {
             <ul className="footer-contacto">
               <li>📍 {CLINICA.direccion}</li>
               <li>💬 <a href={`https://wa.me/${CLINICA.whatsapp}`} target="_blank" rel="noopener noreferrer">{CLINICA.whatsappTexto}</a></li>
-              <li>📞 {CLINICA.conmutador}</li>
+              {CLINICA.conmutador && <li>📞 {CLINICA.conmutador}</li>}
               <li>🕒 {DRA_SOSA.horarios.map((h) => `${h.dias.replace('Lunes a jueves', 'Lun a jue').replace('Viernes', 'Vie')} ${h.horas.replace(/:00/g, '').replace(/ hs$/, '').replace(/\b0(\d)/g, '$1')}`).join(' · ')} hs</li>
-              <li>📷 <a href={CLINICA.instagram} target="_blank" rel="noopener noreferrer">{CLINICA.instagramUsuario}</a></li>
+              <li className="footer-contacto__ig"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5" /><circle cx="12" cy="12" r="4.2" /><circle cx="17.6" cy="6.4" r="1" fill="currentColor" stroke="none" /></svg> <a href={CLINICA.instagram} target="_blank" rel="noopener noreferrer">{CLINICA.instagramUsuario}</a></li>
             </ul>
           </div>
         </div>

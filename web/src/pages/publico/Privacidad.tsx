@@ -15,7 +15,7 @@ export function Privacidad() {
       <h2>1. Quién cuida tus datos</h2>
       <p>
         El responsable de la base de datos es <strong>{CLINICA.nombre} ({CLINICA.nombreCompleto})</strong>, con domicilio en {CLINICA.direccion}.
-        Para cualquier consulta sobre tus datos escribinos por WhatsApp al {CLINICA.whatsappTexto} o llamá al {CLINICA.conmutador}.
+        Para cualquier consulta sobre tus datos escribinos por WhatsApp al {CLINICA.whatsappTexto}{CLINICA.conmutador ? ` o llamá al ${CLINICA.conmutador}` : ''}.
       </p>
 
       <h2>2. Qué datos guardamos</h2>

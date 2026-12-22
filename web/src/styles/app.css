@@ -671,3 +671,5 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 /* Contacto del pie: corto, una línea por dato */
 .footer-contacto { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; font-size: 0.92rem; }
 .footer-contacto a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.footer-contacto__ig { display: flex; align-items: center; gap: 0.35rem; }
+.footer-contacto__ig svg { color: #f472b6; flex: none; }

@@ -465,16 +465,13 @@ export function Inicio() {
           </div>
           <div className="footer-col">
             <h4>Contacto</h4>
-            <p><strong>WhatsApp turnos:</strong><br />{CLINICA.whatsappTexto}</p>
-            <p><strong>Teléfono:</strong><br />{CLINICA.conmutador}</p>
-            <p><strong>Dirección:</strong><br />{CLINICA.direccion}</p>
-            <p><strong>Médica a cargo:</strong><br />{DRA_SOSA.nombreCompleto || DRA_SOSA.nombre} — {DRA_SOSA.titulo}{DRA_SOSA.matricula && <><br />{DRA_SOSA.matricula}</>}</p>
-            <p><strong>Horarios:</strong>{DRA_SOSA.horarios.map((h) => <span key={h.dias}><br />{h.dias}: {h.horas}</span>)}</p>
-            <p><strong>Instagram:</strong><br />{CLINICA.instagramUsuario}</p>
-            <div className="footer-ig">
-              <a className="btn-ig btn-ig--solido" href={CLINICA.instagramMensaje} target="_blank" rel="noopener noreferrer">💬 Escribinos por Instagram</a>
-              <a className="btn-ig" href={CLINICA.instagram} target="_blank" rel="noopener noreferrer">📷 Visitar el perfil</a>
-            </div>
+            <ul className="footer-contacto">
+              <li>📍 {CLINICA.direccion}</li>
+              <li>💬 <a href={`https://wa.me/${CLINICA.whatsapp}`} target="_blank" rel="noopener noreferrer">{CLINICA.whatsappTexto}</a></li>
+              <li>📞 {CLINICA.conmutador}</li>
+              <li>🕒 {DRA_SOSA.horarios.map((h) => `${h.dias.replace('Lunes a jueves', 'Lun a jue').replace('Viernes', 'Vie')} ${h.horas.replace(/:00/g, '').replace(/ hs$/, '').replace(/\b0(\d)/g, '$1')}`).join(' · ')} hs</li>
+              <li>📷 <a href={CLINICA.instagram} target="_blank" rel="noopener noreferrer">{CLINICA.instagramUsuario}</a></li>
+            </ul>
           </div>
         </div>
         <p className="footer-legal">© {new Date().getFullYear()} {CLINICA.nombre} · <Link to="/privacidad">Política de privacidad</Link></p>

@@ -1,10 +1,9 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
-import { borrarPaciente, buscarPacientes, crearPaciente, listarPacientesPagina } from '../../api/datos';
+import { buscarPacientes, crearPaciente, listarArchivados, listarPacientesPagina } from '../../api/datos';
 import { useUsuario } from '../../auth/AuthContext';
-import { Sonidos } from '../../lib/sonidos';
 import { useMedicos } from '../../api/hooks';
 import { Aviso, Cargando, Campo, Modal, OpcionesObraSocial, Vacio } from '../../components/ui';
 import { CamposUbicacion } from '../../components/CamposUbicacion';
@@ -14,7 +13,6 @@ import { mensajeError } from '../../lib/errores';
 import { calcularEdad } from '../../lib/fechas';
 import { soloDigitos } from '../../lib/texto';
 import type { Paciente } from '../../types';
-import { confirmar } from '../../lib/dialogos';
 
 /** Buscador + listado paginado de pacientes. `destino` arma el enlace de cada paciente. */
 export function BuscadorPacientes({ destino, titulo, permitirAlta = true }: {
@@ -29,32 +27,8 @@ export function BuscadorPacientes({ destino, titulo, permitirAlta = true }: {
   const [altaAbierta, setAltaAbierta] = useState(false);
   const navigate = useNavigate();
   const { rol } = useUsuario();
-  const qc = useQueryClient();
-  const [borrando, setBorrando] = useState('');
-  const [errorBorrar, setErrorBorrar] = useState('');
-
-  async function borrar(p: Paciente) {
-    const seguro = await confirmar(
-      `Vas a borrar a ${p.nombre} (DNI ${p.dni}).
-
-Se borran también todos sus turnos, sus estudios y su cuenta del portal. No se puede deshacer.
-
-Si tiene evoluciones o documentos en la historia clínica, el sistema no lo deja borrar.`,
-      { titulo: "⚠️ Borrar paciente", aceptar: "Sí, borrar paciente", cancelar: "No, volver", peligro: true },
-    );
-    if (!seguro) return;
-    setBorrando(p.dni);
-    setErrorBorrar('');
-    try {
-      await borrarPaciente(p.dni);
-      Sonidos.borrado();
-      await qc.invalidateQueries();
-    } catch (e) {
-      setErrorBorrar(`${p.nombre}: ${mensajeError(e)}`);
-    } finally {
-      setBorrando('');
-    }
-  }
+  const [verArchivados, setVerArchivados] = useState(false);
+  const gestiona = rol === 'ADMIN' || rol === 'RECEPCIONISTA';
 
   useEffect(() => {
     const id = setTimeout(() => setConsulta(texto.trim()), 300);
@@ -69,13 +43,18 @@ Si tiene evoluciones o documentos en la historia clínica, el sistema no lo deja
   const listado = useQuery({
     queryKey: ['pacientes', 'pagina', pagina],
     queryFn: () => listarPacientesPagina(cursores[pagina]),
-    enabled: consulta.length < 2,
+    enabled: consulta.length < 2 && !verArchivados,
   });
+  const archivados = useQuery({ queryKey: ['pacientes', 'archivados'], queryFn: listarArchivados, enabled: verArchivados });
 
   const buscando = consulta.length >= 2;
-  const resultados: Paciente[] = buscando ? busqueda.data ?? [] : listado.data?.pacientes ?? [];
-  const cargando = buscando ? busqueda.isLoading : listado.isLoading;
-  const error = busqueda.error ?? listado.error;
+  // Los archivados no aparecen en la lista normal; con el filtro se ven solo ellos.
+  const base: Paciente[] = verArchivados ? archivados.data ?? [] : buscando ? busqueda.data ?? [] : listado.data?.pacientes ?? [];
+  const resultados = verArchivados
+    ? base.filter((p) => !buscando || `${p.nombre} ${p.dni}`.toLowerCase().includes(consulta.toLowerCase()))
+    : base.filter((p) => !p.archivado);
+  const cargando = verArchivados ? archivados.isLoading : buscando ? busqueda.isLoading : listado.isLoading;
+  const error = busqueda.error ?? listado.error ?? archivados.error;
 
   function siguiente() {
     if (!listado.data?.ultimo) return;
@@ -98,9 +77,17 @@ Si tiene evoluciones o documentos en la historia clínica, el sistema no lo deja
           placeholder="🔎 Buscar por nombre, apellido o DNI..."
           aria-label="Buscar paciente"
         />
-        <p className="texto-suave">{buscando ? `Resultados para “${consulta}”` : 'Todos los pacientes, en orden alfabético.'}</p>
+        <div className="fila-botones fila-botones--entre">
+          <p className="texto-suave" style={{ margin: 0 }}>
+            {verArchivados ? 'Pacientes archivados (se pueden restaurar desde sus datos personales).' : buscando ? `Resultados para “${consulta}”` : 'Todos los pacientes, en orden alfabético.'}
+          </p>
+          {gestiona && (
+            <label className="casilla-linea">
+              <input type="checkbox" checked={verArchivados} onChange={(e) => setVerArchivados(e.target.checked)} /> Ver archivados
+            </label>
+          )}
+        </div>
         {error && <Aviso tipo="error">{mensajeError(error)}</Aviso>}
-        {errorBorrar && <Aviso tipo="error">{errorBorrar}</Aviso>}
         {cargando ? <Cargando /> : resultados.length === 0 ? (
           <div className="fila-botones fila-botones--entre">
             <Vacio>{buscando ? 'No se encontraron pacientes.' : 'Todavía no hay pacientes cargados.'}</Vacio>
@@ -117,19 +104,14 @@ Si tiene evoluciones o documentos en la historia clínica, el sistema no lo deja
                     <span className="texto-suave"> · DNI {p.dni} · {p.obraSocial || 'Particular'}{p.fechaNacimiento ? ` · ${calcularEdad(p.fechaNacimiento)}` : ''}</span>
                   </span>
                   {p.uid && <span className="insignia insignia--suave" title="Tiene cuenta en el portal">Portal</span>}
+                  {p.archivado && <span className="insignia insignia--suave" title={p.archivadoMotivo}>Archivado</span>}
                   <span aria-hidden="true">›</span>
                 </Link>
-                {rol === 'ADMIN' && (
-                  <button type="button" className="btn-icono-borrar" data-sonido disabled={borrando === p.dni}
-                    onClick={() => void borrar(p)} title="Borrar paciente" aria-label={`Borrar a ${p.nombre}`}>
-                    {borrando === p.dni ? '…' : '🗑️'}
-                  </button>
-                )}
               </li>
             ))}
           </ul>
         )}
-        {!buscando && (
+        {!buscando && !verArchivados && (
           <div className="paginacion">
             <span>Página {pagina + 1}</span>
             <div className="paginacion__botones">
@@ -162,7 +144,7 @@ export function AltaPaciente({ abierto, alCerrar, alGuardar, dniInicial = '', no
   nombreInicial?: string;
 }) {
   const { data: medicos = [] } = useMedicos();
-  const vacio = { nombre: '', dni: '', telefono: '', email: '', fechaNacimiento: '', obraSocial: 'Particular', nroAfiliado: '', peso: '', altura: '', medicoCabecera: '', ...UBICACION_INICIAL };
+  const vacio = { nombre: '', dni: '', telefono: '', email: '', fechaNacimiento: '', obraSocial: 'Particular', nroAfiliado: '', medicoCabecera: '', ...UBICACION_INICIAL };
   const [f, setF] = useState(vacio);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -212,8 +194,6 @@ export function AltaPaciente({ abierto, alCerrar, alGuardar, dniInicial = '', no
         </div>
         <CamposUbicacion valor={f} alCambiar={(u) => setF({ ...f, ...u })} />
         <div className="grilla-3">
-          <Campo etiqueta="Peso (kg)"><input type="number" step="0.1" value={f.peso} onChange={set('peso')} /></Campo>
-          <Campo etiqueta="Altura (cm)"><input type="number" value={f.altura} onChange={set('altura')} /></Campo>
           <CampoMedicoCabecera valor={f.medicoCabecera} alCambiar={(t) => setF({ ...f, medicoCabecera: t })} medicos={medicos} />
         </div>
         <Aviso tipo="error">{error}</Aviso>

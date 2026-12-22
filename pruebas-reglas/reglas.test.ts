@@ -284,9 +284,9 @@ describe('pacientes', () => {
     await assertSucceeds(setDoc(doc(db, 'pacientes/55555555'), { dni: '55555555', nombre: 'Eva' }));
     await assertFails(setDoc(doc(db, 'pacientes/66666666'), { dni: '66666666', nombre: 'Dani', uid: 'uid-pac' }));
   });
-  it('solo administración borra pacientes', async () => {
+  it('nadie borra pacientes, ni administración', async () => {
     await assertFails(deleteDoc(doc(recepcion().firestore(), 'pacientes/22222222')));
-    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'pacientes/22222222')));
+    await assertFails(deleteDoc(doc(admin().firestore(), 'pacientes/22222222')));
   });
 });
 
@@ -367,20 +367,13 @@ describe('reserva de turnos (sin servidor)', () => {
   });
 });
 
-describe('borrar turnos', () => {
-  it('solo administración borra un turno, junto con su candado', async () => {
+describe('sin borrados: turnos', () => {
+  it('nadie borra un turno, ni administración: se cancela', async () => {
     await comoRecepcion({ hora: '11:00' });
     const t = await getDocs(query(collection(admin().firestore(), 'turnos'), where('hora', '==', '11:00')));
     const id = t.docs[0].id;
-    const candado = `ocupacion/sosa_${LUNES}_1100`;
     await assertFails(deleteDoc(doc(recepcion().firestore(), `turnos/${id}`)));
-    // El candado solo se borra si el turno se borra en la misma escritura
-    await assertFails(deleteDoc(doc(admin().firestore(), candado)));
-    const dbAdm = admin().firestore();
-    const b = writeBatch(dbAdm);
-    b.delete(doc(dbAdm, `turnos/${id}`));
-    b.delete(doc(dbAdm, candado));
-    await assertSucceeds(b.commit());
+    await assertFails(deleteDoc(doc(admin().firestore(), `turnos/${id}`)));
   });
 });
 
@@ -405,27 +398,72 @@ describe('cambio de cobertura con solicitud', () => {
   });
 });
 
-describe('borrar estudios', () => {
-  it('recepción borra estudios no informados; los informados solo administración; el médico no', async () => {
-    await assertFails(deleteDoc(doc(medico().firestore(), 'estudios/s1')));
-    await assertSucceeds(deleteDoc(doc(recepcion().firestore(), 'estudios/s1')));
+describe('sin borrados: estudios se anulan', () => {
+  const anular = (uid: string) => ({ estado: 'ANULADO', anuladoMotivo: 'Pedido por error', anuladoPorUid: uid, anuladoPorNombre: 'X' });
+  it('nadie borra un estudio ni su archivo', async () => {
+    await assertFails(deleteDoc(doc(recepcion().firestore(), 'estudios/s1')));
+    await assertFails(deleteDoc(doc(admin().firestore(), 'estudios/s1')));
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'estudios/s1/partes/1_0'), { datos: 'x' }); });
+    await assertFails(deleteDoc(doc(admin().firestore(), 'estudios/s1/partes/1_0')));
+  });
+  it('recepción anula uno pedido, con motivo; sin motivo no', async () => {
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'estudios/s1'), { estado: 'ANULADO', anuladoPorUid: 'uid-rec' }));
+    await assertSucceeds(updateDoc(doc(recepcion().firestore(), 'estudios/s1'), anular('uid-rec')));
+    // Anulado no vuelve atrás
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'estudios/s1'), { estado: 'INDICADO' }));
+  });
+  it('uno informado solo lo anula administración', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'estudios/s9'), { pacienteId: '11111111', pacienteUid: 'uid-pac', estado: 'INFORMADO', medicosIds: ['sosa'], fecha: '2026-12-01' });
     });
-    await assertFails(deleteDoc(doc(recepcion().firestore(), 'estudios/s9')));
-    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'estudios/s9')));
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'estudios/s9'), anular('uid-rec')));
+    await assertSucceeds(updateDoc(doc(admin().firestore(), 'estudios/s9'), anular('uid-adm')));
   });
 });
 
-describe('borrar pacientes', () => {
-  it('administración borra ficha, historia y perfil de paciente; recepción no; al equipo nunca', async () => {
-    await assertFails(deleteDoc(doc(recepcion().firestore(), 'pacientes/11111111')));
-    await assertFails(deleteDoc(doc(recepcion().firestore(), 'usuarios/uid-pac')));
-    await assertFails(deleteDoc(doc(admin().firestore(), 'usuarios/uid-rec')));
-    await assertFails(deleteDoc(doc(medico().firestore(), 'historias/11111111')));
-    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'historias/11111111')));
-    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'usuarios/uid-pac')));
-    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'pacientes/11111111')));
+describe('sin borrados: pacientes se archivan', () => {
+  const archivo = { archivado: true, archivadoMotivo: 'Paciente de prueba', archivadoPorUid: 'uid-adm', archivadoPorNombre: 'Adm' };
+  it('nadie borra pacientes, historias ni cuentas de paciente', async () => {
+    await assertFails(deleteDoc(doc(admin().firestore(), 'pacientes/11111111')));
+    await assertFails(deleteDoc(doc(admin().firestore(), 'historias/11111111')));
+    await assertFails(deleteDoc(doc(admin().firestore(), 'usuarios/uid-pac')));
+  });
+  it('solo administración archiva y restaura', async () => {
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'pacientes/11111111'), archivo));
+    await assertFails(updateDoc(doc(medico().firestore(), 'pacientes/11111111'), archivo));
+    await assertSucceeds(updateDoc(doc(admin().firestore(), 'pacientes/11111111'), archivo));
+    await assertSucceeds(updateDoc(doc(admin().firestore(), 'pacientes/11111111'), { archivado: false }));
+  });
+  it('peso y altura ya no se guardan en los datos personales', async () => {
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'pacientes/11111111'), { peso: '80' }));
+    await assertFails(updateDoc(doc(medico().firestore(), 'pacientes/11111111'), { altura: '170' }));
+  });
+});
+
+describe('mediciones (peso y altura) en la historia clínica', () => {
+  const med = (uid: string, extra: Record<string, unknown> = {}) => ({ peso: 82.5, altura: 175, fecha: '2026-12-20', autorUid: uid, autorNombre: 'Dra. Sosa', creadoEn: serverTimestamp(), ...extra });
+  it('el médico del paciente agrega; recepción y otro médico no', async () => {
+    await assertSucceeds(setDoc(doc(medico().firestore(), 'historias/11111111/mediciones/m1'), med('uid-med')));
+    await assertFails(setDoc(doc(recepcion().firestore(), 'historias/11111111/mediciones/m2'), med('uid-rec')));
+    await assertFails(setDoc(doc(otroMedico().firestore(), 'historias/11111111/mediciones/m3'), med('uid-med2')));
+  });
+  it('recepción y el paciente no las leen; el médico y administración sí', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'historias/11111111/mediciones/m1'), med('uid-med')); });
+    await assertFails(getDoc(doc(recepcion().firestore(), 'historias/11111111/mediciones/m1')));
+    await assertFails(getDoc(doc(paciente().firestore(), 'historias/11111111/mediciones/m1')));
+    await assertSucceeds(getDoc(doc(medico().firestore(), 'historias/11111111/mediciones/m1')));
+    await assertSucceeds(getDoc(doc(admin().firestore(), 'historias/11111111/mediciones/m1')));
+  });
+  it('no se editan ni se borran; valores absurdos o a nombre de otro no', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), 'historias/11111111/mediciones/m1'), med('uid-med')); });
+    await assertFails(updateDoc(doc(medico().firestore(), 'historias/11111111/mediciones/m1'), { peso: 70 }));
+    await assertFails(deleteDoc(doc(admin().firestore(), 'historias/11111111/mediciones/m1')));
+    await assertFails(setDoc(doc(medico().firestore(), 'historias/11111111/mediciones/m4'), med('uid-med', { peso: 900 })));
+    await assertFails(setDoc(doc(medico().firestore(), 'historias/11111111/mediciones/m5'), med('uid-med2')));
+    await assertFails(setDoc(doc(medico().firestore(), 'historias/11111111/mediciones/m6'), med('uid-med', { fecha: null })));
+  });
+  it('administración migra las de la ficha vieja sin fecha', async () => {
+    await assertSucceeds(setDoc(doc(admin().firestore(), 'historias/11111111/mediciones/m7'), med('uid-adm', { fecha: null, origen: 'ficha' })));
   });
 });
 
@@ -548,10 +586,12 @@ describe('profesionales', () => {
 });
 
 describe('información clínica', () => {
-  it('pacientes y recepción no leen historias clínicas', async () => {
+  it('pacientes y recepción no leen historias clínicas; el médico y administración sí', async () => {
     await assertFails(getDoc(doc(paciente().firestore(), 'historias/11111111')));
     await assertFails(getDoc(doc(recepcion().firestore(), 'historias/11111111')));
+    await assertFails(getDocs(collection(recepcion().firestore(), 'historias/11111111/evoluciones')));
     await assertSucceeds(getDoc(doc(medico().firestore(), 'historias/11111111')));
+    await assertSucceeds(getDoc(doc(admin().firestore(), 'historias/11111111')));
   });
   it('las evoluciones no se editan ni se borran, ni siquiera el administrador', async () => {
     await assertFails(updateDoc(doc(medico().firestore(), 'historias/11111111/evoluciones/e1'), { texto: 'cambiado' }));

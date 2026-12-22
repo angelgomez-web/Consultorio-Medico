@@ -767,3 +767,26 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .dialogo::backdrop { background: rgba(15, 23, 42, 0.45); }
 .dialogo--peligro { border-top: 6px solid #dc2626; }
 .dialogo--peligro .modal__cabecera h3 { color: #b91c1c; }
+
+/* Pantalla del paciente: encabezado fijo y pestañas */
+.paciente-fijo { position: sticky; top: 0; z-index: 20; background: var(--fondo, #f8fafc); padding-bottom: 0.25rem; }
+.paciente-fijo .encabezado-paciente { margin-bottom: 0.5rem; }
+.pestanas { display: flex; gap: 0.25rem; overflow-x: auto; scroll-snap-type: x mandatory; border-bottom: 2px solid #e2e8f0; margin-bottom: 1rem; scrollbar-width: none; }
+.pestanas::-webkit-scrollbar { display: none; }
+.pestana { flex: none; scroll-snap-align: start; padding: 0.7rem 1.1rem; font-weight: 600; color: #475569; text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; border-radius: 8px 8px 0 0; }
+.pestana:hover { background: #f1f5f9; color: #1e293b; }
+.pestana.active { color: var(--azul, #2e3192); border-bottom-color: var(--azul, #2e3192); background: #fff; }
+.pestana:focus-visible { outline: 3px solid #93c5fd; outline-offset: -3px; }
+.alergias { margin: 0.35rem 0 0; font-size: 0.92rem; color: #64748b; }
+.alergias--si { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 0.25rem 0.6rem; display: inline-block; }
+.mas-acciones { position: relative; }
+.mas-acciones__menu { position: absolute; right: 0; top: calc(100% + 6px); background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 12px 28px rgba(15, 23, 42, 0.15); padding: 0.35rem; min-width: 220px; z-index: 30; }
+.mas-acciones__menu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 0.65rem 0.8rem; border-radius: 8px; font: inherit; cursor: pointer; }
+.mas-acciones__menu button:hover { background: #f1f5f9; }
+.mediciones__nueva { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; align-items: end; margin-top: 1rem; }
+.btn-chico { padding: 0.3rem 0.7rem; font-size: 0.85rem; }
+/* En el celular el encabezado no queda fijo (taparía la pantalla): solo las pestañas */
+@media (max-width: 900px) {
+  .paciente-fijo { position: static; }
+  .pestanas { position: sticky; top: 0; z-index: 20; background: var(--fondo, #f8fafc); }
+}

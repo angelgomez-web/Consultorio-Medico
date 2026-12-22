@@ -191,7 +191,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
         await actualizarPaciente(turno.pacienteDni, { provincia: ubicacion.provincia, ciudad: ubicacion.ciudad.trim(), barrio: ubicacion.barrio.trim(), direccion: (ubicacion.direccion ?? '').trim() });
       }
       if (pedidos.length) {
-        if (!ficha) throw new Error('No se pudo leer la ficha del paciente para pedir los estudios. Probá de nuevo.');
+        if (!ficha) throw new Error('No se pudieron leer los datos personales del paciente para pedir los estudios. Probá de nuevo.');
         const solicitante = esMedico ? usuario.nombre : turno.medicoNombre;
         for (const tipo of pedidos) {
           await crearEstudio({
@@ -235,9 +235,9 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
         </div>
       </div>
       <div className="fila-botones" style={{ marginBottom: '0.75rem' }}>
-        <Link to={`/intranet/pacientes/${turno.pacienteDni}`} className="btn btn-outline" onClick={alCerrar}>📋 Ver ficha</Link>
+        <Link to={`/intranet/pacientes/${turno.pacienteDni}/datos`} className="btn btn-outline" onClick={alCerrar}>👤 Datos personales</Link>
         {(esMedico || rol === 'ADMIN') && (
-          <Link to={`/intranet/historias/${turno.pacienteDni}`} className="btn btn-outline" onClick={alCerrar}>🩺 Historia clínica</Link>
+          <Link to={`/intranet/pacientes/${turno.pacienteDni}/historia`} className="btn btn-outline" onClick={alCerrar}>🩺 Historia clínica</Link>
         )}
       </div>
 
@@ -309,7 +309,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
                   <input maxLength={300} value={motivoPedido} onChange={(e) => setMotivoPedido(e.target.value)} placeholder="Ej.: palpitaciones, control de HTA" />
                 </Campo>
               )}
-              {pedidos.length > 0 && <p className="texto-suave" style={{ margin: 0 }}>Al guardar, quedan en la ficha como pedidos y le aparecen a secretaría en el Turnero para darle turno.</p>}
+              {pedidos.length > 0 && <p className="texto-suave" style={{ margin: 0 }}>Al guardar, quedan en Estudios del paciente como pedidos y le aparecen a secretaría en el Turnero para darle turno.</p>}
             </details>
           )}
 

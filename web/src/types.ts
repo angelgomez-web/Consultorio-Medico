@@ -30,9 +30,14 @@ export interface Paciente {
   direccion?: string;
   /** Profesionales que atienden al paciente: solo ellos ven su ficha, historia, estudios y documentos. */
   medicosIds?: string[];
+  /** Viejo: ahora van en la historia clínica (mediciones). Se migran con migrarPesoAltura. */
   peso?: string;
   altura?: string;
   barrio?: string;
+  archivado?: boolean;
+  archivadoMotivo?: string;
+  archivadoPorNombre?: string;
+  archivadoEn?: Timestamp | null;
   ciudad?: string;
   provincia?: string;
   uid?: string | null;
@@ -171,6 +176,8 @@ export interface Estudio {
   pendienteDeTurno?: boolean;
   turnoId?: string;
   turnoFecha?: string;
+  anuladoMotivo?: string;
+  anuladoPorNombre?: string;
 }
 
 export interface HistoriaClinica {

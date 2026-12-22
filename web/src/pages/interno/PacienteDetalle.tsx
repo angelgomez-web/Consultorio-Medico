@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { actualizarPaciente, borrarPaciente, documentosDePaciente, obtenerPaciente, turnosDePaciente } from '../../api/datos';
+import { Link, Navigate, NavLink, useBlocker, useParams } from 'react-router-dom';
+import { actualizarPaciente, archivarPaciente, documentosDePaciente, obtenerHistoria, obtenerPaciente, restaurarPaciente, turnosDePaciente, turnosFuturosDePaciente } from '../../api/datos';
 import { claves, useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { SiRol } from '../../auth/RutaProtegida';
@@ -18,61 +18,193 @@ import type { Paciente, Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
 import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
 import { SeguimientoEstudios } from './SeguimientoEstudios';
-import { confirmar } from '../../lib/dialogos';
+import { avisar, confirmar, preguntar } from '../../lib/dialogos';
+import { PestanaHistoria } from './Historias';
 
+const PESTANAS = [
+  { id: 'datos', nombre: 'Datos personales', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'historia', nombre: 'Historia clínica', roles: ['MEDICO', 'ADMIN'] },
+  { id: 'estudios', nombre: 'Estudios', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'turnos', nombre: 'Turnos', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+] as const;
+
+const AVISO_SIN_GUARDAR = 'Hay cambios sin guardar en esta pestaña. Si seguís, se pierden.';
+
+/** Una sola pantalla por paciente: encabezado fijo y pestañas, cada una con su dirección. */
 export function PacienteDetalle() {
-  const { dni = '' } = useParams();
+  const { dni = '', pestana = 'datos' } = useParams();
+  const { rol } = useUsuario();
   const { data: paciente, isLoading, error } = useQuery({ queryKey: claves.paciente(dni), queryFn: () => obtenerPaciente(dni) });
+  const [sinGuardar, setSinGuardar] = useState(false);
+  const visibles = PESTANAS.filter((p) => rol && (p.roles as readonly string[]).includes(rol));
+  const actual = visibles.find((p) => p.id === pestana);
+
+  // Botón Atrás, links del menú o cambio de pestaña con cambios sin guardar: preguntar antes.
+  const bloqueo = useBlocker(({ currentLocation, nextLocation }) => sinGuardar && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (bloqueo.state !== 'blocked') return;
+    void confirmar(AVISO_SIN_GUARDAR, { titulo: 'Cambios sin guardar', aceptar: 'Salir sin guardar', cancelar: 'Quedarme', peligro: true })
+      .then((salir) => { if (salir) { setSinGuardar(false); bloqueo.proceed(); } else bloqueo.reset(); });
+  }, [bloqueo]);
+  useEffect(() => {
+    if (!sinGuardar) return;
+    const antes = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    addEventListener('beforeunload', antes);
+    return () => removeEventListener('beforeunload', antes);
+  }, [sinGuardar]);
 
   if (isLoading) return <Cargando />;
   if (error) return <Aviso tipo="error">{mensajeError(error)}</Aviso>;
   if (!paciente) return <Aviso tipo="alerta">No existe un paciente con DNI {dni}. <Link to="/intranet/pacientes">Volver al buscador</Link></Aviso>;
+  if (!actual) return <Navigate to={`/intranet/pacientes/${dni}/datos`} replace />;
 
-  const wa = linkWhatsApp(paciente.telefono, `Hola ${paciente.nombre.split(' ')[0]}, te escribimos de ${CLINICA.nombre}.`);
   return (
-    <div className="pagina">
+    <div className="pagina pantalla-paciente">
       <Link to="/intranet/pacientes" className="link-boton">← Volver a pacientes</Link>
-      <div className="card ficha-cabecera">
-        <div className="ficha-cabecera__identidad">
-          <span className="avatar avatar--inicial avatar--grande" aria-hidden="true">{paciente.nombre.charAt(0)}</span>
-          <div>
-            <h2>{paciente.nombre}</h2>
-            <p className="texto-suave">
-              DNI <strong>{paciente.dni}</strong>
-              {paciente.fechaNacimiento && <> · {calcularEdad(paciente.fechaNacimiento)}</>}
-              {' · '}{paciente.obraSocial || 'Particular'}{paciente.nroAfiliado && ` (${paciente.nroAfiliado})`}
-              {' · '}{paciente.uid ? 'Usa el portal web' : 'Sin cuenta en el portal'}
-            </p>
-          </div>
-        </div>
-        <div className="fila-botones">
-          {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="boton-wa">📲 WhatsApp</a>}
-          <AsignarTurno dniInicial={paciente.dni} />
-          <SiRol roles={['MEDICO', 'ADMIN']}>
-            <Link to={`/intranet/historias/${paciente.dni}`} className="btn-nav-pill btn-nav-outline">📋 Historia clínica</Link>
-          </SiRol>
-          <SiRol roles={['MEDICO']}>
-            <Link to={`/intranet/documentos?paciente=${paciente.dni}`} className="btn-nav-pill btn-nav-outline">💊 Hacer receta</Link>
-          </SiRol>
-          <SiRol roles={['ADMIN']}><BotonBorrarPaciente paciente={paciente} /></SiRol>
-        </div>
+      <div className="paciente-fijo">
+      <EncabezadoPaciente paciente={paciente} />
+      <nav className="pestanas" aria-label="Secciones del paciente">
+        {visibles.map((p) => (
+          <NavLink key={p.id} to={`/intranet/pacientes/${dni}/${p.id}`} className="pestana">
+            {p.nombre}
+          </NavLink>
+        ))}
+      </nav>
       </div>
-
-      <FichaEditable paciente={paciente} />
-      <SiRol roles={['RECEPCIONISTA', 'ADMIN']}><MedicosAsignados paciente={paciente} /></SiRol>
-      <SeguimientoEstudios paciente={paciente} />
-      <HistorialTurnos dni={paciente.dni} />
-      <SiRol roles={['MEDICO', 'ADMIN']}><DocumentosDelPaciente dni={paciente.dni} /></SiRol>
+      <div role="tabpanel" aria-label={actual.nombre}>
+        {actual.id === 'datos' && <PestanaDatos paciente={paciente} alCambiarPendiente={setSinGuardar} />}
+        {actual.id === 'historia' && <PestanaHistoria paciente={paciente} alCambiarPendiente={setSinGuardar} />}
+        {actual.id === 'estudios' && <SeguimientoEstudios paciente={paciente} />}
+        {actual.id === 'turnos' && <HistorialTurnos dni={paciente.dni} />}
+      </div>
     </div>
   );
 }
 
-function FichaEditable({ paciente }: { paciente: Paciente }) {
+/** Siempre a la vista: quién es, cobertura y, para quien atiende, las alergias. */
+function EncabezadoPaciente({ paciente }: { paciente: Paciente }) {
+  const { rol } = useUsuario();
+  const clinico = rol === 'MEDICO' || rol === 'ADMIN';
+  const { data: historia } = useQuery({ queryKey: ['historia', paciente.dni], queryFn: () => obtenerHistoria(paciente.dni), enabled: clinico });
+  const alergias = historia?.alergias?.trim();
+  const wa = linkWhatsApp(paciente.telefono, `Hola ${paciente.nombre.split(' ')[0]}, te escribimos de ${CLINICA.nombre}.`);
+  return (
+    <div className="card ficha-cabecera encabezado-paciente">
+      <div className="ficha-cabecera__identidad">
+        <span className="avatar avatar--inicial avatar--grande" aria-hidden="true">{paciente.nombre.charAt(0)}</span>
+        <div>
+          <h2>{paciente.nombre}{paciente.archivado && <span className="insignia insignia--suave"> Archivado</span>}</h2>
+          <p className="texto-suave">
+            DNI <strong>{paciente.dni}</strong>
+            {paciente.fechaNacimiento && <> · {calcularEdad(paciente.fechaNacimiento)}</>}
+            {' · '}{paciente.obraSocial || 'Particular'}{paciente.nroAfiliado && ` (${paciente.nroAfiliado})`}
+          </p>
+          {clinico && historia && (
+            <p className={alergias ? 'alergias alergias--si' : 'alergias'}>
+              {alergias ? <>⚠️ Alergias: <strong>{alergias}</strong></> : 'Alergias: sin registrar'}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="fila-botones">
+        {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="boton-wa">📲 WhatsApp</a>}
+        {!paciente.archivado && <AsignarTurno dniInicial={paciente.dni} />}
+        <SiRol roles={['MEDICO']}>
+          <Link to={`/intranet/documentos?paciente=${paciente.dni}`} className="btn-nav-pill btn-nav-outline">💊 Hacer receta</Link>
+        </SiRol>
+        <SiRol roles={['ADMIN']}><MasAcciones paciente={paciente} /></SiRol>
+      </div>
+      {paciente.archivado && (
+        <Aviso tipo="alerta">
+          Archivado{paciente.archivadoPorNombre ? ` por ${paciente.archivadoPorNombre}` : ''}{paciente.archivadoEn ? ` el ${paciente.archivadoEn.toDate().toLocaleDateString('es-AR')}` : ''}: {paciente.archivadoMotivo}
+        </Aviso>
+      )}
+    </div>
+  );
+}
+
+function PestanaDatos({ paciente, alCambiarPendiente }: { paciente: Paciente; alCambiarPendiente: (v: boolean) => void }) {
+  return (
+    <>
+      <FichaEditable paciente={paciente} alCambiarPendiente={alCambiarPendiente} />
+      <SiRol roles={['RECEPCIONISTA', 'ADMIN']}><MedicosAsignados paciente={paciente} /></SiRol>
+    </>
+  );
+}
+
+/** Solo administración: archivar (no borra nada) o restaurar. */
+function MasAcciones({ paciente }: { paciente: Paciente }) {
+  const qc = useQueryClient();
+  const { usuario } = useUsuario();
+  const [abierto, setAbierto] = useState(false);
+  const [trabajando, setTrabajando] = useState(false);
+
+  async function archivar() {
+    setAbierto(false);
+    setTrabajando(true);
+    try {
+      const futuros = await turnosFuturosDePaciente(paciente.dni);
+      if (futuros.length > 0) {
+        const lista = futuros.slice(0, 5).map((t) => `• ${fechaConDia(t.fecha)} ${t.hora} hs — ${t.motivo}`).join('\n');
+        const seguir = await confirmar(
+          `${paciente.nombre} tiene ${futuros.length} turno${futuros.length === 1 ? '' : 's'} de hoy en adelante:\n${lista}${futuros.length > 5 ? '\n…' : ''}\n\nConviene cancelarlos y avisarle antes de archivar. Archivar no los cancela.`,
+          { titulo: 'Tiene turnos próximos', aceptar: 'Archivar igual', cancelar: 'Volver', peligro: true },
+        );
+        if (!seguir) return;
+      }
+      const motivo = await preguntar(
+        `Vas a archivar a ${paciente.nombre} (DNI ${paciente.dni}). No se borra nada: deja de aparecer en la lista y se puede restaurar.\n\n¿Por qué se archiva?`,
+        { titulo: 'Archivar paciente', aceptar: 'Archivar', cancelar: 'Volver' },
+      );
+      if (motivo === null) return;
+      if (!motivo.trim()) { await avisar('Para archivar hay que escribir el motivo.'); return; }
+      await archivarPaciente(paciente.dni, motivo, usuario);
+      Sonidos.estado();
+      await qc.invalidateQueries({ queryKey: ['pacientes'] });
+      await qc.invalidateQueries({ queryKey: claves.paciente(paciente.dni) });
+    } catch (e) {
+      await avisar(mensajeError(e));
+    } finally {
+      setTrabajando(false);
+    }
+  }
+
+  async function restaurar() {
+    setAbierto(false);
+    if (!await confirmar(`¿Restaurar a ${paciente.nombre}? Vuelve a aparecer en la lista de pacientes.`, { titulo: 'Restaurar paciente', aceptar: 'Restaurar' })) return;
+    try {
+      await restaurarPaciente(paciente.dni);
+      Sonidos.exito();
+      await qc.invalidateQueries({ queryKey: ['pacientes'] });
+      await qc.invalidateQueries({ queryKey: claves.paciente(paciente.dni) });
+    } catch (e) {
+      await avisar(mensajeError(e));
+    }
+  }
+
+  return (
+    <div className="mas-acciones">
+      <button type="button" className="btn btn-outline" aria-expanded={abierto} aria-haspopup="menu" disabled={trabajando}
+        onClick={() => setAbierto(!abierto)}>
+        {trabajando ? 'Un momento…' : 'Más acciones ▾'}
+      </button>
+      {abierto && (
+        <div className="mas-acciones__menu" role="menu">
+          {paciente.archivado
+            ? <button type="button" role="menuitem" onClick={() => void restaurar()}>↩️ Restaurar paciente</button>
+            : <button type="button" role="menuitem" onClick={() => void archivar()}>🗄️ Archivar paciente</button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FichaEditable({ paciente, alCambiarPendiente }: { paciente: Paciente; alCambiarPendiente: (v: boolean) => void }) {
   const qc = useQueryClient();
   const { data: medicos = [] } = useMedicos();
   const desde = (p: Paciente) => ({
     nombre: p.nombre, telefono: p.telefono ?? '', email: p.email ?? '', fechaNacimiento: p.fechaNacimiento ?? '',
-    obraSocial: p.obraSocial ?? 'Particular', nroAfiliado: p.nroAfiliado ?? '', peso: p.peso ?? '', altura: p.altura ?? '',
+    obraSocial: p.obraSocial ?? 'Particular', nroAfiliado: p.nroAfiliado ?? '',
     medicoCabecera: textoMedicoCabecera(p, medicos), direccion: p.direccion ?? '', barrio: p.barrio ?? '', ciudad: p.ciudad ?? '', provincia: p.provincia || 'Formosa',
   });
   const [f, setF] = useState(desde(paciente));
@@ -80,6 +212,9 @@ function FichaEditable({ paciente }: { paciente: Paciente }) {
   const [guardando, setGuardando] = useState(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setF(desde(paciente)), [paciente, medicos.length]);
+  const pendiente = JSON.stringify(f) !== JSON.stringify(desde(paciente));
+  useEffect(() => { alCambiarPendiente(pendiente); }, [pendiente, alCambiarPendiente]);
+  useEffect(() => () => alCambiarPendiente(false), [alCambiarPendiente]);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setMensaje(null); };
 
   async function guardar(e: FormEvent) {
@@ -91,7 +226,7 @@ function FichaEditable({ paciente }: { paciente: Paciente }) {
         medicoCabecera: f.medicoCabecera.trim(), medicoCabeceraId: idMedicoPorNombre(f.medicoCabecera, medicos), direccion: (f.direccion ?? '').trim(),
       });
       await qc.invalidateQueries({ queryKey: claves.paciente(paciente.dni) });
-      setMensaje({ tipo: 'ok', texto: 'Ficha actualizada.' });
+      setMensaje({ tipo: 'ok', texto: 'Datos personales guardados.' });
     } catch (err) {
       setMensaje({ tipo: 'error', texto: mensajeError(err) });
     } finally {
@@ -100,8 +235,8 @@ function FichaEditable({ paciente }: { paciente: Paciente }) {
   }
 
   return (
-    <details className="card plegable">
-      <summary><h3>Datos del paciente</h3></summary>
+    <div className="card">
+      <h3>Datos personales</h3>
       <form onSubmit={guardar}>
         <div className="grilla-3">
           <Campo etiqueta="Nombre y apellido" obligatorio><input value={f.nombre} onChange={set('nombre')} required /></Campo>
@@ -112,16 +247,14 @@ function FichaEditable({ paciente }: { paciente: Paciente }) {
           <Campo etiqueta="Fecha de nacimiento"><input type="date" value={f.fechaNacimiento} onChange={set('fechaNacimiento')} /></Campo>
           <Campo etiqueta="Obra social"><select value={f.obraSocial} onChange={set('obraSocial')}><OpcionesObraSocial /></select></Campo>
           <Campo etiqueta="N° de afiliado"><input value={f.nroAfiliado} onChange={set('nroAfiliado')} /></Campo>
-          <Campo etiqueta="Peso (kg)"><input type="number" step="0.1" value={f.peso} onChange={set('peso')} /></Campo>
-          <Campo etiqueta="Altura (cm)"><input type="number" value={f.altura} onChange={set('altura')} /></Campo>
           <CampoMedicoCabecera valor={f.medicoCabecera} alCambiar={(t) => setF({ ...f, medicoCabecera: t })} medicos={medicos} />
         </div>
         <CamposUbicacion valor={f} alCambiar={(u) => setF({ ...f, ...u })} obligatorio={false} />
         <p className="texto-suave">El DNI no se puede modificar porque identifica al paciente en todos sus registros.</p>
         {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
-        <button type="submit" className="btn btn-primary" disabled={guardando}>💾 Guardar datos</button>
+        <button type="submit" className="btn btn-primary" disabled={guardando || !pendiente}>{pendiente ? '💾 Guardar datos personales' : 'Sin cambios'}</button>
       </form>
-    </details>
+    </div>
   );
 }
 
@@ -155,7 +288,7 @@ function MedicosAsignados({ paciente }: { paciente: Paciente }) {
     <div className="card">
       <h3>🔒 Profesionales que lo atienden</h3>
       <p className="texto-suave">
-        Solo estos médicos pueden ver la ficha, la historia clínica, los estudios y las recetas de {paciente.nombre.split(' ')[0]}.
+        Solo estos médicos pueden ver los datos personales, la historia clínica, los estudios y las recetas de {paciente.nombre.split(' ')[0]}.
         Cuando le das un turno con otro profesional, se agrega solo. Quitá a alguien si ya no lo atiende.
       </p>
       {medicos.length === 0 ? <Vacio>No hay profesionales cargados.</Vacio> : (
@@ -225,7 +358,7 @@ function HistorialTurnos({ dni }: { dni: string }) {
   );
 }
 
-function DocumentosDelPaciente({ dni }: { dni: string }) {
+export function DocumentosDelPaciente({ dni }: { dni: string }) {
   const { data: docs, isLoading } = useQuery({ queryKey: ['documentos', dni], queryFn: () => documentosDePaciente(dni) });
   return (
     <div className="card">
@@ -237,45 +370,5 @@ function DocumentosDelPaciente({ dni }: { dni: string }) {
         </div>
       ))}
     </div>
-  );
-}
-
-/** Solo administración: borra un paciente cargado por error (con sus turnos y estudios). */
-function BotonBorrarPaciente({ paciente }: { paciente: Paciente }) {
-  const qc = useQueryClient();
-  const navegar = useNavigate();
-  const [estado, setEstado] = useState('');
-  const [error, setError] = useState('');
-
-  async function borrar() {
-    const seguro = await confirmar(
-      `Vas a borrar a ${paciente.nombre} (DNI ${paciente.dni}).
-
-Se borran también todos sus turnos, sus estudios y su cuenta del portal. No se puede deshacer.
-
-Si tiene evoluciones o documentos en la historia clínica, el sistema no lo deja borrar.`,
-      { titulo: "⚠️ Borrar paciente", aceptar: "Sí, borrar paciente", cancelar: "No, volver", peligro: true },
-    );
-    if (!seguro) return;
-    setError('');
-    try {
-      await borrarPaciente(paciente.dni, setEstado);
-      Sonidos.borrado();
-      await qc.invalidateQueries();
-      navegar('/intranet/pacientes');
-    } catch (e) {
-      setError(mensajeError(e));
-    } finally {
-      setEstado('');
-    }
-  }
-
-  return (
-    <>
-      <button type="button" className="btn btn-outline texto-peligro" data-sonido onClick={() => void borrar()} disabled={!!estado}>
-        {estado || '🗑️ Borrar paciente'}
-      </button>
-      {error && <div style={{ flexBasis: '100%' }}><Aviso tipo="error">{error}</Aviso></div>}
-    </>
   );
 }

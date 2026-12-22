@@ -14,7 +14,7 @@ const TODOS: Rol[] = ['MEDICO', 'RECEPCIONISTA', 'ADMIN'];
 /** Secciones de la intranet y quién puede verlas. */
 export const SECCIONES: Seccion[] = [
   { ruta: 'turnos', icono: '📅', titulo: 'Turnero', descripcion: 'Buscar, filtrar y gestionar turnos. Asignar turnos y avisar por WhatsApp.', roles: TODOS, color: 'linear-gradient(135deg,#0284c7,#0369a1)' },
-  { ruta: 'pacientes', icono: '👥', titulo: 'Pacientes', descripcion: 'Buscar pacientes, ver y editar su ficha y su historial.', roles: TODOS, color: 'linear-gradient(135deg,#0d9488,#0f766e)' },
+  { ruta: 'pacientes', icono: '👥', titulo: 'Pacientes', descripcion: 'Buscar pacientes, ver y editar sus datos personales, historia, estudios y turnos.', roles: TODOS, color: 'linear-gradient(135deg,#0d9488,#0f766e)' },
   { ruta: 'historias', icono: '📋', titulo: 'Historias clínicas', descripcion: 'Antecedentes, alergias, medicación y evoluciones.', roles: ['MEDICO', 'ADMIN'], color: 'linear-gradient(135deg,#7c3aed,#6d28d9)' },
   { ruta: 'estudios', icono: '🔬', titulo: 'Estudios', descripcion: 'Indicar, cargar e informar estudios. Avisar al paciente.', roles: TODOS, color: 'linear-gradient(135deg,#db2777,#be185d)' },
   { ruta: 'documentos', icono: '💊', titulo: 'Receta electrónica', descripcion: 'Recetas, certificados e informes con firma digital.', roles: ['MEDICO', 'ADMIN'], color: 'linear-gradient(135deg,#16a34a,#15803d)' },

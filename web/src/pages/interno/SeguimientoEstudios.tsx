@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { avanzarEstudio, borrarEstudio, crearEstudio, estudiosDePaciente, puedeBorrarEstudio } from '../../api/datos';
+import { avanzarEstudio, crearEstudio, estudiosDePaciente, puedeAnularEstudio } from '../../api/datos';
+import { pedirAnulacion } from '../../lib/anular';
 import { claves, useMedicos } from '../../api/hooks';
 import { CampoMedicoCabecera, textoMedicoCabecera } from '../../components/CampoMedicoCabecera';
 import { useUsuario } from '../../auth/AuthContext';
@@ -13,7 +14,6 @@ import { fechaConDia, hoyLocal } from '../../lib/fechas';
 import { ACEPTA_ARCHIVO, MAX_MB_ARCHIVO, subirArchivoEstudio, validarArchivo } from '../../lib/archivoEstudio';
 import { guardarSonido, sonidoActivo, Sonidos } from '../../lib/sonidos';
 import type { Estudio, Paciente } from '../../types';
-import { confirmar } from '../../lib/dialogos';
 
 /** Seguimiento Indicado → Realizado → Informado de los estudios de un paciente. */
 export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
@@ -37,14 +37,10 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
     void qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
   }
 
-  async function borrar(e: Estudio) {
-    const aviso = e.estado === 'INFORMADO' ? ' Ya tiene informe: se borra también el informe y su archivo.' : '';
-    if (!await confirmar(`¿Estás seguro de borrar el estudio ${e.tipo} del ${fechaConDia(e.fecha)}?${aviso}`)) return;
+  async function anular(e: Estudio) {
     try {
-      await borrarEstudio(e.id);
-      Sonidos.borrado();
+      if (!await pedirAnulacion(e, usuario)) return;
       await refrescar();
-      void qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
     } catch (err) {
       setError(mensajeError(err));
     }
@@ -90,6 +86,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
                     <div className="seg-fila__titulo">{e.tipo}{e.archivoNombre ? ' 📎' : ''}</div>
                     <div className="texto-suave">{fechaConDia(e.fecha)} · {e.profesional}{e.solicitante ? ` · Solicitó: ${e.solicitante}` : ''}</div>
                     {e.motivo && <div className="texto-suave">Motivo: {e.motivo}</div>}
+                    {e.estado === 'ANULADO' && <div className="texto-suave">Anulado por {e.anuladoPorNombre}: {e.anuladoMotivo}</div>}
                     {e.medicoCabecera && <div className="texto-suave">Médico de cabecera: {e.medicoCabecera}</div>}
                     {e.medicacion && <div className="texto-suave">Medicación: {e.medicacion}</div>}
                     {e.estado !== 'INDICADO' && <div className="texto-suave">Realizado el {fechaConDia(fechaRealizado(e))}</div>}
@@ -100,9 +97,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
                     {e.estado === 'INDICADO' && <button type="button" className="btn btn-outline" onClick={() => void marcarRealizado(e)}>Marcar realizado</button>}
                     {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" data-sonido onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
                     {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
-                    {puedeBorrarEstudio(rol, e) && (
-                      <button type="button" className="btn-icono-borrar" data-sonido onClick={() => void borrar(e)} title="Borrar estudio" aria-label={`Borrar el estudio ${e.tipo}`}>🗑️</button>
-                    )}
+                    {puedeAnularEstudio(rol, e) && <button type="button" className="btn btn-outline btn-chico" data-sonido onClick={() => void anular(e)} title="Anular (no se borra)" aria-label={`Anular el estudio ${e.tipo}`}>Anular</button>}
                   </div>
                 </div>
               );
@@ -155,8 +150,8 @@ function ultimoRealizado(estudios: Estudio[], tipo: string): string {
 }
 
 /** Orden de avance: el estado "más adelantado" de cada tipo de estudio del paciente. */
-const AVANCE: Record<EstadoEstudio, number> = { INDICADO: 1, REALIZADO: 2, INFORMADO: 3 };
-const TEXTO_ESTADO: Record<EstadoEstudio, string> = { INDICADO: 'Solicitado', REALIZADO: 'Hecho', INFORMADO: 'Informado ✓' };
+const AVANCE: Record<EstadoEstudio, number> = { ANULADO: 0, INDICADO: 1, REALIZADO: 2, INFORMADO: 3 };
+const TEXTO_ESTADO: Record<EstadoEstudio, string> = { ANULADO: 'Anulado', INDICADO: 'Solicitado', REALIZADO: 'Hecho', INFORMADO: 'Informado ✓' };
 
 /**
  * Todos los estudios de un vistazo: en gris los que el paciente no tiene,

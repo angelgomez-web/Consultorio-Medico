@@ -442,7 +442,7 @@ function Panel({ datos, actualizando, vista }: { datos: ResultadoEstadisticas; a
       {ver('pacientes') && (
         <div className="numeros">
           <Numero titulo="Pacientes nuevos" valor={datos.pacientes.nuevos} color="#0f766e" nota="primera vez en el centro" />
-          <Numero titulo="Pacientes que volvieron" valor={datos.pacientes.vuelven} color="#1d4ed8" nota="ya tenían ficha" />
+          <Numero titulo="Pacientes que volvieron" valor={datos.pacientes.vuelven} color="#1d4ed8" nota="ya estaban registrados" />
           <Numero titulo="Personas atendidas" valor={r.pacientesUnicos} color="#0f172a" nota="pacientes distintos" />
         </div>
       )}
@@ -910,7 +910,7 @@ function AlcanceGeografico({ g }: { g: Geografia }) {
         {g.sinDato > 0 && (
           <Aviso tipo="info">
             {g.sinDato} de {g.pacientes} pacientes no tienen la localidad cargada y no se cuentan en el gráfico.
-            Se completa desde la ficha del paciente; a los pacientes nuevos ya se les pide al registrarse.
+            Se completa desde los datos personales del paciente; a los pacientes nuevos ya se les pide al registrarse.
           </Aviso>
         )}
       </TarjetaGrafico>

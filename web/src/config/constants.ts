@@ -56,12 +56,13 @@ export function estiloEstudio(nombre: string) {
   return TIPOS_ESTUDIO.find((e) => e.nombre === nombre) ?? { nombre: nombre || 'Consulta', color: '#0284c7', bg: '#e0f2fe' };
 }
 
-export const ESTADOS_ESTUDIO = ['INDICADO', 'REALIZADO', 'INFORMADO'] as const;
+export const ESTADOS_ESTUDIO = ['INDICADO', 'REALIZADO', 'INFORMADO', 'ANULADO'] as const;
 export type EstadoEstudio = (typeof ESTADOS_ESTUDIO)[number];
 export const ESTADO_ESTUDIO_ESTILO: Record<EstadoEstudio, { label: string; color: string; bg: string; sub: string }> = {
   INDICADO: { label: 'Indicado', color: '#b45309', bg: '#fffbeb', sub: 'Pendiente de realización' },
   REALIZADO: { label: 'Realizado', color: '#0369a1', bg: '#e0f2fe', sub: 'Esperando el informe' },
   INFORMADO: { label: 'Informado', color: '#059669', bg: '#ecfdf5', sub: 'Informe disponible' },
+  ANULADO: { label: 'Anulado', color: '#64748b', bg: '#f1f5f9', sub: 'Pedido anulado' },
 };
 
 export const TIPOS_DOCUMENTO = {

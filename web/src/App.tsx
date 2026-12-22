@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { createBrowserRouter, Link, Navigate, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, Link, Navigate, RouterProvider, useParams } from 'react-router-dom';
 import { RutaProtegida } from './auth/RutaProtegida';
 import { ErrorDeRuta } from './components/ErrorDeRuta';
 import { Cargando } from './components/ui';
@@ -21,7 +21,6 @@ const Turnero = lazy(() => import('./pages/interno/Turnero').then((m) => ({ defa
 const Pacientes = lazy(() => import('./pages/interno/Pacientes').then((m) => ({ default: m.Pacientes })));
 const PacienteDetalle = lazy(() => import('./pages/interno/PacienteDetalle').then((m) => ({ default: m.PacienteDetalle })));
 const Historias = lazy(() => import('./pages/interno/Historias').then((m) => ({ default: m.Historias })));
-const HistoriaClinica = lazy(() => import('./pages/interno/Historias').then((m) => ({ default: m.HistoriaClinica })));
 const Estudios = lazy(() => import('./pages/interno/Estudios').then((m) => ({ default: m.Estudios })));
 const Documentos = lazy(() => import('./pages/interno/Documentos').then((m) => ({ default: m.Documentos })));
 const Estadisticas = lazy(() => import('./pages/interno/Estadisticas').then((m) => ({ default: m.Estadisticas })));
@@ -32,6 +31,12 @@ const MiPerfil = lazy(() => import('./pages/interno/MiPerfil').then((m) => ({ de
 const Ajustes = lazy(() => import('./pages/interno/MiPerfil').then((m) => ({ default: m.Ajustes })));
 
 const conCarga = (el: ReactNode) => <Suspense fallback={<Cargando />}>{el}</Suspense>;
+
+/** Redirige /intranet/pacientes/:dni y /intranet/historias/:dni a la pestaña que corresponde. */
+function IrAPestana({ pestana }: { pestana: string }) {
+  const { dni = '' } = useParams();
+  return <Navigate to={`/intranet/pacientes/${dni}/${pestana}`} replace />;
+}
 
 const router = createBrowserRouter([{
   // Cualquier error de una pantalla (o una versión vieja de la app) muestra un aviso claro
@@ -59,9 +64,11 @@ const router = createBrowserRouter([{
       { index: true, element: conCarga(<Tablero />) },
       { path: 'turnos', element: conCarga(<Turnero />) },
       { path: 'pacientes', element: conCarga(<Pacientes />) },
-      { path: 'pacientes/:dni', element: conCarga(<PacienteDetalle />) },
+      // Links viejos: la ficha y la historia ahora son pestañas de la misma pantalla.
+      { path: 'pacientes/:dni', element: <IrAPestana pestana="datos" /> },
+      { path: 'pacientes/:dni/:pestana', element: conCarga(<PacienteDetalle />) },
       { path: 'historias', element: <RutaProtegida roles={['MEDICO', 'ADMIN']}>{conCarga(<Historias />)}</RutaProtegida> },
-      { path: 'historias/:dni', element: <RutaProtegida roles={['MEDICO', 'ADMIN']}>{conCarga(<HistoriaClinica />)}</RutaProtegida> },
+      { path: 'historias/:dni', element: <IrAPestana pestana="historia" /> },
       { path: 'estudios', element: conCarga(<Estudios />) },
       { path: 'documentos', element: <RutaProtegida roles={['MEDICO', 'ADMIN']}>{conCarga(<Documentos />)}</RutaProtegida> },
       { path: 'estadisticas', element: conCarga(<Estadisticas />) },

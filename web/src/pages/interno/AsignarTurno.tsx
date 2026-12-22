@@ -162,7 +162,7 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
               </div>
             )}
             {paciente === null && (
-              <Campo etiqueta="Dirección" ayuda="Calle y número. La localidad y el barrio se completan al atenderlo o en su ficha.">
+              <Campo etiqueta="Dirección" ayuda="Calle y número. La localidad y el barrio se completan al atenderlo o en sus datos personales.">
                 <input value={f.direccion ?? ''} onChange={(e) => set('direccion', e.target.value)} placeholder="Ej: Jujuy 364" maxLength={120} autoComplete="street-address" />
               </Campo>
             )}

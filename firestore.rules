@@ -163,8 +163,7 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/medicos/$(request.resource.data.medicoId))))
         && (request.resource.data.rol != 'PACIENTE' || dniValido(resource.data.get('pacienteId', '')));
 
-      // Administración borra el perfil de una cuenta de paciente (al borrar su ficha). Al equipo, nunca.
-      allow delete: if esAdmin() && resource.data.rol == 'PACIENTE';
+      // Las cuentas no se borran: se desactivan.
     }
 
     // Datos que solo se cargan a mano desde la consola (p. ej. el correo del primer administrador)
@@ -175,6 +174,16 @@ service cloud.firestore {
     // ---------- Pacientes (ficha administrativa; id del documento = DNI) ----------
     // Recepción y administración ven a todos. Cada médico ve SOLO a los pacientes que atiende
     // (medicosIds). El paciente ve solo su ficha.
+    // Archivar es solo de administración.
+    function camposArchivo() {
+      return ['archivado', 'archivadoMotivo', 'archivadoPorUid', 'archivadoPorNombre', 'archivadoEn'];
+    }
+    // Peso y altura ya no van en los datos personales (los lee recepción): solo se pueden quitar.
+    function sinDatosClinicosNuevos() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['peso', 'altura'])
+        || (!('peso' in request.resource.data) && !('altura' in request.resource.data));
+    }
+
     match /pacientes/{dni} {
       allow read: if gestiona()
         || (esMedico() && miMedicoId() in resource.data.get('medicosIds', []))
@@ -219,12 +228,16 @@ service cloud.firestore {
       // El DNI y el vínculo con la cuenta no se tocan desde el cliente.
       allow update: if gestiona()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['dni', 'uid', 'creadoEn'])
+        && (esAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposArchivo()))
+        && sinDatosClinicosNuevos()
         && listaDeIds('medicosIds')
         && textoCorto('nombre', 120) && textoCorto('telefono', 30) && textoCorto('email', 120);
 
       // Un médico edita la ficha de SUS pacientes, pero no cambia quién los atiende.
       allow update: if esMedico() && miMedicoId() in resource.data.get('medicosIds', [])
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['dni', 'uid', 'creadoEn', 'medicosIds'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(camposArchivo())
+        && sinDatosClinicosNuevos()
         && textoCorto('nombre', 120) && textoCorto('telefono', 30) && textoCorto('email', 120);
 
       // El paciente actualiza sus datos de contacto y cobertura. Al sacar turno con un
@@ -235,7 +248,8 @@ service cloud.firestore {
         && agregaHastaUnMedico()
         && textoCorto('telefono', 30) && textoCorto('obraSocial', 80) && textoCorto('nroAfiliado', 40);
 
-      allow delete: if esAdmin();
+      // Los pacientes no se borran (Ley 26.529): administración los archiva y los puede restaurar.
+      allow delete: if false;
     }
 
     // ---------- Profesionales (listado público para sacar turno) ----------
@@ -414,8 +428,8 @@ service cloud.firestore {
       // Paciente: solo para sí mismo.
       allow create: if puedeCrearTurno(turnoId, rol());
 
-      // Solo administración borra un turno (p. ej. cargado por error). Sus candados se borran en la misma escritura.
-      allow delete: if esAdmin();
+      // Los turnos no se borran: se cancelan y queda el registro.
+      allow delete: if false;
 
       // Cambio de estado por el personal. Un turno cancelado no se reactiva (se saca uno nuevo).
       allow update: if (gestiona() || (esMedico() && resource.data.medicoId == miMedicoId()))
@@ -490,17 +504,33 @@ service cloud.firestore {
     // Información clínica sensible: solo los médicos que atienden al paciente, y administración.
     match /historias/{dni} {
       allow read: if esAdmin() || atiendeA(dni);
-      allow create, update: if atiendeA(dni)
+      allow create, update: if (atiendeA(dni) || esAdmin())
         && request.resource.data.pacienteId == dni
         && textoCorto('antecedentes', 20000) && textoCorto('alergias', 2000) && textoCorto('medicacionActual', 5000);
-      // Administración, al borrar un paciente cargado por error (la app solo lo permite si no tiene evoluciones).
-      // Las evoluciones nunca se borran: son el registro médico que la ley obliga a conservar.
-      allow delete: if esAdmin();
+      // La historia clínica no se borra nunca (Ley 26.529: se conserva al menos 10 años).
+      allow delete: if false;
+
+      // Peso y altura: cada medición se agrega con fecha y autor, sin pisar las anteriores.
+      // Las de origen 'ficha' son las que estaban en los datos personales (sin fecha), migradas por administración.
+      match /mediciones/{medicionId} {
+        allow read: if esAdmin() || atiendeA(dni);
+        allow create: if (atiendeA(dni) || esAdmin())
+          && request.resource.data.keys().hasOnly(['peso', 'altura', 'fecha', 'autorUid', 'autorNombre', 'creadoEn', 'origen'])
+          && request.resource.data.keys().hasAny(['peso', 'altura'])
+          && request.resource.data.autorUid == miUid()
+          && request.resource.data.creadoEn == request.time
+          && textoCorto('autorNombre', 120)
+          && (!('peso' in request.resource.data) || (request.resource.data.peso is number && request.resource.data.peso > 0 && request.resource.data.peso <= 400))
+          && (!('altura' in request.resource.data) || (request.resource.data.altura is number && request.resource.data.altura >= 30 && request.resource.data.altura <= 250))
+          && ((request.resource.data.fecha is string && request.resource.data.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+            || (request.resource.data.fecha == null && request.resource.data.get('origen', '') == 'ficha' && esAdmin()));
+        allow update, delete: if false;
+      }
 
       // Evoluciones: se agregan, nunca se editan ni se borran (registro médico inalterable).
       match /evoluciones/{evolucionId} {
         allow read: if esAdmin() || atiendeA(dni);
-        allow create: if atiendeA(dni)
+        allow create: if (atiendeA(dni) || esAdmin())
           && request.resource.data.profesionalUid == miUid()
           && request.resource.data.creadoEn == request.time
           && request.resource.data.texto is string
@@ -533,7 +563,14 @@ service cloud.firestore {
       // Avance de estado e informe. El paciente al que pertenece no se puede cambiar.
       allow update: if (gestiona() || atiendeA(resource.data.pacienteId))
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pacienteId', 'pacienteUid', 'creadoPorUid', 'creadoEn', 'medicosIds'])
-        && request.resource.data.estado in ['INDICADO', 'REALIZADO', 'INFORMADO']
+        && request.resource.data.estado in ['INDICADO', 'REALIZADO', 'INFORMADO', 'ANULADO']
+        && resource.data.estado != 'ANULADO'
+        // Anular: con motivo y quién. Uno ya informado solo lo anula administración.
+        && (request.resource.data.estado != 'ANULADO'
+          || (request.resource.data.anuladoMotivo is string && request.resource.data.anuladoMotivo.size() > 0
+            && request.resource.data.anuladoMotivo.size() <= 300
+            && request.resource.data.anuladoPorUid == miUid()
+            && (resource.data.estado != 'INFORMADO' || esAdmin())))
         && textoCorto('informe', 20000) && textoCorto('archivoNombre', 200);
 
       // Administración vuelve a copiar la lista de médicos del paciente (botón "Recalcular").
@@ -541,9 +578,8 @@ service cloud.firestore {
         && soloCambia(['medicosIds'])
         && request.resource.data.medicosIds == medicosDePaciente(resource.data.pacienteId);
 
-      // Recepción borra estudios pedidos o realizados (p. ej. cargados por error). Los ya informados
-      // forman parte de la historia clínica: solo administración.
-      allow delete: if esAdmin() || (esRecepcion() && resource.data.estado != 'INFORMADO');
+      // Los estudios no se borran: uno pedido por error se anula (queda registrado con motivo).
+      allow delete: if false;
 
       // Archivo del informe (PDF o imagen), guardado en pedazos de hasta ~900 KB (no hay Storage en el plan gratis).
       // Lo ven y lo suben los mismos que pueden ver y editar el estudio. No se modifica: una versión nueva usa otros ids.
@@ -555,8 +591,7 @@ service cloud.firestore {
           && request.resource.data.datos is string
           && request.resource.data.datos.size() <= 950000;
         allow update: if false;
-        allow delete: if esAdmin()
-          || (esRecepcion() && get(/databases/$(database)/documents/estudios/$(estudioId)).data.estado != 'INFORMADO');
+        allow delete: if false;
       }
     }
 

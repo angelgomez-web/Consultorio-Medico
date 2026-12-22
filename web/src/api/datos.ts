@@ -1,5 +1,5 @@
 import {
-  addDoc, collection, deleteDoc, doc, documentId, getDoc, getDocs, limit, onSnapshot, orderBy, query,
+  addDoc, collection, deleteDoc, deleteField, doc, documentId, getDoc, getDocs, limit, onSnapshot, orderBy, query,
   serverTimestamp, setDoc, startAfter, updateDoc, where, writeBatch,
   type DocumentData, type QueryConstraint, type QueryDocumentSnapshot,
 } from 'firebase/firestore';
@@ -146,7 +146,7 @@ async function medicoActual(): Promise<string | null> {
 /** DNI del paciente con sesión iniciada (de su perfil). */
 async function pacienteDeLaCuenta(uid: string): Promise<string> {
   const perfil = await perfilActual(uid);
-  if (!perfil?.pacienteId) throw new Error('Tu cuenta no tiene una ficha de paciente asociada.');
+  if (!perfil?.pacienteId) throw new Error('Tu cuenta no tiene datos de paciente asociados.');
   return perfil.pacienteId;
 }
 
@@ -217,6 +217,12 @@ export async function listarPacientesPagina(despuesDe: QueryDocumentSnapshot<Doc
   const snap = await getDocs(query(collection(db, 'pacientes'), ...restricciones));
   const docs = snap.docs.slice(0, tam);
   return { pacientes: docs.map((d) => conId<Paciente>(d)), ultimo: docs.at(-1) ?? null, hayMas: snap.docs.length > tam };
+}
+
+/** Pacientes archivados (solo recepción y administración los listan). */
+export async function listarArchivados(): Promise<Paciente[]> {
+  const snap = await getDocs(query(collection(db, 'pacientes'), where('archivado', '==', true), limit(300)));
+  return snap.docs.map((d) => conId<Paciente>(d)).sort((a, b) => a.nombre.localeCompare(b.nombre));
 }
 
 type DatosPaciente = Omit<Paciente, 'id' | 'uid'>;
@@ -335,79 +341,117 @@ export async function cambiarEstadoTurno(id: string, estado: EstadoTurno, uid: s
   await b.commit();
 }
 
+// ---------------- Sin borrados: anular y archivar ----------------
+// Por la Ley 26.529 nada clínico se borra. Un estudio pedido por error se ANULA (queda registrado
+// con motivo) y un paciente que ya no se atiende, o de prueba, se ARCHIVA (se puede restaurar).
+
+type Quien = { uid: string; nombre: string };
+
+/** Quién puede anular un estudio: administración siempre; recepción y médicos si todavía no está informado. */
+export function puedeAnularEstudio(rol: string, e: { estado: string }): boolean {
+  if (e.estado === 'ANULADO') return false;
+  return rol === 'ADMIN' || ((rol === 'RECEPCIONISTA' || rol === 'MEDICO') && e.estado !== 'INFORMADO');
+}
+
+export async function anularEstudio(id: string, motivo: string, quien: Quien): Promise<void> {
+  const m = motivo.trim();
+  if (!m) throw new Error('Escribí el motivo de la anulación.');
+  await updateDoc(doc(db, 'estudios', id), {
+    estado: 'ANULADO', pendienteDeTurno: false,
+    anuladoMotivo: m.slice(0, 300), anuladoPorUid: quien.uid, anuladoPorNombre: quien.nombre, anuladoEn: serverTimestamp(),
+  });
+}
+
+/** Turnos de hoy en adelante sin atender ni cancelar de un paciente (para avisar antes de archivarlo). */
+export async function turnosFuturosDePaciente(dni: string): Promise<Turno[]> {
+  const hoy = hoyLocal();
+  const snap = await getDocs(query(collection(db, 'turnos'), where('pacienteId', '==', dni), limit(300)));
+  return snap.docs.map((d) => conId<Turno>(d))
+    .filter((t) => t.fecha >= hoy && ['PENDIENTE', 'CONFIRMADO', 'EN_ESPERA'].includes(t.estado))
+    .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+}
+
+/** Solo administración. No borra nada: guarda quién, cuándo y por qué. */
+export async function archivarPaciente(dni: string, motivo: string, quien: Quien): Promise<void> {
+  const m = motivo.trim();
+  if (!m) throw new Error('Escribí el motivo para archivarlo.');
+  await updateDoc(doc(db, 'pacientes', dni), {
+    archivado: true, archivadoMotivo: m.slice(0, 300), archivadoPorUid: quien.uid, archivadoPorNombre: quien.nombre,
+    archivadoEn: serverTimestamp(), actualizadoEn: serverTimestamp(),
+  });
+}
+
+export async function restaurarPaciente(dni: string): Promise<void> {
+  await updateDoc(doc(db, 'pacientes', dni), {
+    archivado: false, archivadoMotivo: deleteField(), archivadoPorUid: deleteField(), archivadoPorNombre: deleteField(),
+    archivadoEn: deleteField(), actualizadoEn: serverTimestamp(),
+  });
+}
+
+// ---------------- Mediciones (peso y altura), dentro de la historia clínica ----------------
+export interface Medicion {
+  id: string;
+  peso?: number;
+  altura?: number;
+  /** Día de la medición. null: venía de la ficha vieja, sin fecha. */
+  fecha: string | null;
+  autorUid: string;
+  autorNombre: string;
+  origen?: 'ficha';
+}
+
+export async function listarMediciones(dni: string): Promise<Medicion[]> {
+  const snap = await getDocs(query(collection(db, 'historias', dni, 'mediciones'), orderBy('creadoEn', 'desc'), limit(200)));
+  return snap.docs.map((d) => conId<Medicion>(d))
+    .sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? ''));
+}
+
+function numeroValido(v: string | number | undefined, min: number, max: number): number | undefined {
+  const n = Number(String(v ?? '').replace(',', '.'));
+  return v !== '' && v != null && Number.isFinite(n) && n >= min && n <= max ? Math.round(n * 10) / 10 : undefined;
+}
+
+export async function agregarMedicion(dni: string, m: { peso?: string; altura?: string; fecha: string }, quien: Quien): Promise<void> {
+  const peso = numeroValido(m.peso, 1, 400);
+  const altura = numeroValido(m.altura, 30, 250);
+  if (m.peso && peso === undefined) throw new Error('El peso tiene que estar entre 1 y 400 kg.');
+  if (m.altura && altura === undefined) throw new Error('La altura tiene que estar entre 30 y 250 cm.');
+  if (peso === undefined && altura === undefined) throw new Error('Cargá el peso, la altura o los dos.');
+  await addDoc(collection(db, 'historias', dni, 'mediciones'), {
+    ...(peso !== undefined ? { peso } : {}), ...(altura !== undefined ? { altura } : {}),
+    fecha: m.fecha, autorUid: quien.uid, autorNombre: quien.nombre, creadoEn: serverTimestamp(),
+  });
+}
+
 /**
- * Solo administración: borra un turno (p. ej. cargado por error) y libera su horario y su aparato.
- * Si venía de un estudio pedido y no se atendió, el pedido vuelve a la lista de secretaría.
+ * Una sola vez (administración): pasa el peso y la altura que estaban en los datos personales
+ * a la historia clínica, como primera medición "fecha no registrada", y los quita de los datos personales.
  */
-export async function borrarTurno(id: string): Promise<void> {
-  const ref = doc(db, 'turnos', id);
-  const snap = await getDoc(ref);
-  if (!snap.exists()) return;
-  const t = snap.data() as Turno;
-  const b = writeBatch(db);
-  b.delete(ref);
-  const candados = [doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora)), doc(db, 'colocaciones', idColocacion(t.fecha, t.hora))];
-  const tipo = aparatoDelMotivo(t.motivo);
-  if (tipo && typeof t.aparato === 'number') candados.push(doc(db, 'aparatos', `${tipo}_${t.fecha}_${t.aparato}`));
-  const snaps = await Promise.all(candados.map((r) => getDoc(r).catch(() => null)));
-  snaps.forEach((c, i) => { if (c?.exists() && c.data().turnoId === id) b.delete(candados[i]); });
-  if (t.estudioId && t.estado !== 'ATENDIDO') {
-    const est = await getDoc(doc(db, 'estudios', t.estudioId)).catch(() => null);
-    if (est?.exists() && est.data().turnoId === id && est.data().estado === 'INDICADO') b.update(est.ref, { pendienteDeTurno: true });
-  }
-  await b.commit();
-}
-
-/** Quién puede borrar un estudio: administración siempre; recepción si todavía no está informado. */
-export function puedeBorrarEstudio(rol: string, e: { estado: string }): boolean {
-  return rol === 'ADMIN' || (rol === 'RECEPCIONISTA' && e.estado !== 'INFORMADO');
-}
-
-/** Administración (o recepción si no está informado): borra un estudio y su archivo (los pedazos guardados en la base). */
-export async function borrarEstudio(id: string): Promise<void> {
-  const partes = await getDocs(collection(db, 'estudios', id, 'partes'));
-  for (let i = 0; i < partes.docs.length; i += 400) {
+export async function migrarPesoAltura(quien: Quien, alAvanzar?: (t: string) => void): Promise<number> {
+  const snap = await getDocs(collection(db, 'pacientes'));
+  const conDatos = snap.docs.filter((d) => d.data().peso || d.data().altura);
+  let n = 0;
+  for (const d of conDatos) {
+    alAvanzar?.(`Pasando ${++n} de ${conDatos.length}…`);
+    const peso = numeroValido(d.data().peso, 1, 400);
+    const altura = numeroValido(d.data().altura, 30, 250);
     const b = writeBatch(db);
-    partes.docs.slice(i, i + 400).forEach((p) => b.delete(p.ref));
+    if (peso !== undefined || altura !== undefined) {
+      b.set(doc(collection(db, 'historias', d.id, 'mediciones')), {
+        ...(peso !== undefined ? { peso } : {}), ...(altura !== undefined ? { altura } : {}),
+        fecha: null, origen: 'ficha', autorUid: quien.uid, autorNombre: quien.nombre, creadoEn: serverTimestamp(),
+      });
+    }
+    b.update(d.ref, { peso: deleteField(), altura: deleteField(), actualizadoEn: serverTimestamp() });
     await b.commit();
   }
-  await deleteDoc(doc(db, 'estudios', id));
+  return conDatos.length;
 }
 
-/**
- * Solo administración: borra un paciente cargado por error con sus turnos y estudios.
- * Si ya tiene evoluciones en la historia clínica o documentos emitidos (recetas, certificados),
- * NO se borra: la Ley 26.529 obliga a conservar la historia clínica (mínimo 10 años).
- */
-export async function borrarPaciente(dni: string, alAvanzar?: (texto: string) => void): Promise<void> {
-  const [evol, docs] = await Promise.all([
-    getDocs(query(collection(db, 'historias', dni, 'evoluciones'), limit(1))),
-    getDocs(query(collection(db, 'documentos'), where('pacienteId', '==', dni), limit(1))),
-  ]);
-  if (!evol.empty || !docs.empty) {
-    throw new Error('Este paciente ya tiene historia clínica (evoluciones) o documentos emitidos. Por ley (26.529) la historia clínica se conserva al menos 10 años: no se puede borrar. Si ya no se atiende, dejalo como está.');
-  }
-  const [turnos, estudios, cuentas] = await Promise.all([
-    getDocs(query(collection(db, 'turnos'), where('pacienteId', '==', dni))),
-    getDocs(query(collection(db, 'estudios'), where('pacienteId', '==', dni))),
-    getDocs(query(collection(db, 'usuarios'), where('pacienteId', '==', dni))),
-  ]);
-  let n = 0;
-  for (const t of turnos.docs) {
-    alAvanzar?.(`Borrando turnos (${++n} de ${turnos.size})…`);
-    await borrarTurno(t.id);
-  }
-  n = 0;
-  for (const e of estudios.docs) {
-    alAvanzar?.(`Borrando estudios (${++n} de ${estudios.size})…`);
-    await borrarEstudio(e.id);
-  }
-  alAvanzar?.('Borrando la ficha…');
-  const b = writeBatch(db);
-  b.delete(doc(db, 'historias', dni));
-  cuentas.docs.filter((c) => c.data().rol === 'PACIENTE').forEach((c) => b.delete(c.ref));
-  b.delete(doc(db, 'pacientes', dni));
-  await b.commit();
+/** ¿Quedan pacientes con peso o altura en los datos personales? */
+export async function quedanPesosEnDatosPersonales(): Promise<number> {
+  const snap = await getDocs(collection(db, 'pacientes'));
+  return snap.docs.filter((d) => d.data().peso || d.data().altura).length;
 }
 
 // ---------------- Solicitudes a administración ----------------

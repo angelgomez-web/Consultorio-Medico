@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { borrarMedico, crearMedico, guardarMedico, listarEquipo } from '../../api/datos';
+import { borrarMedico, crearMedico, guardarMedico, listarEquipo, migrarPesoAltura, quedanPesosEnDatosPersonales } from '../../api/datos';
 import { Funciones, type DatosUsuarioPersonal } from '../../api/funciones';
 import { claves, useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
@@ -148,6 +148,7 @@ export function Equipo() {
       <CambiarRol cuenta={cambiandoRol} medicos={medicos} alCerrar={() => setCambiandoRol(null)}
         alGuardar={(texto) => { setMensaje({ tipo: 'ok', texto }); void qc.invalidateQueries({ queryKey: ['equipo'] }); void qc.invalidateQueries({ queryKey: claves.medicos }); }} />
 
+      <MigrarPesoAltura />
       <TarjetaRespaldo />
 
       <AltaUsuario abierto={altaUsuario} alCerrar={() => setAltaUsuario(false)} medicos={medicos}
@@ -441,5 +442,43 @@ function CambiarRol({ cuenta, medicos, alCerrar, alGuardar }: {
         </div>
       </form>
     </Modal>
+  );
+}
+
+/**
+ * Una sola vez: el peso y la altura estaban en los datos personales (que ve recepción).
+ * Los pasa a la historia clínica como primera medición, "fecha no registrada".
+ */
+function MigrarPesoAltura() {
+  const { usuario } = useUsuario();
+  const qc = useQueryClient();
+  const { data: quedan = 0 } = useQuery({ queryKey: ['pesos-viejos'], queryFn: quedanPesosEnDatosPersonales });
+  const [estado, setEstado] = useState('');
+  const [error, setError] = useState('');
+  if (!quedan && !estado) return null;
+
+  async function migrar() {
+    setError('');
+    try {
+      const n = await migrarPesoAltura(usuario, setEstado);
+      setEstado(`Listo: se pasaron ${n} paciente${n === 1 ? '' : 's'} a la historia clínica.`);
+      await qc.invalidateQueries({ queryKey: ['pesos-viejos'] });
+    } catch (e) {
+      setEstado('');
+      setError(mensajeError(e));
+    }
+  }
+
+  return (
+    <div className="card">
+      <h3>Pasar peso y altura a la historia clínica</h3>
+      <p className="texto-suave">
+        {quedan} paciente{quedan === 1 ? ' tiene' : 's tienen'} peso o altura en los datos personales, que ve recepción.
+        Se pasan a la historia clínica como primera medición con “fecha no registrada” y se quitan de los datos personales. Se hace una sola vez.
+      </p>
+      {estado && <Aviso tipo="ok">{estado}</Aviso>}
+      {error && <Aviso tipo="error">{error}</Aviso>}
+      {quedan > 0 && <button type="button" className="btn btn-primary" onClick={() => void migrar()} disabled={!!estado && !estado.startsWith('Listo')}>Pasar ahora</button>}
+    </div>
   );
 }

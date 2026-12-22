@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { avanzarEstudio, borrarEstudio, estudiosPendientes, estudiosRecientes, puedeBorrarEstudio } from '../../api/datos';
+import { avanzarEstudio, estudiosPendientes, estudiosRecientes, puedeAnularEstudio } from '../../api/datos';
+import { pedirAnulacion } from '../../lib/anular';
 import { claves } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { AccionesEstudio } from '../../components/AccionesEstudio';
@@ -14,7 +15,6 @@ import { normalizar } from '../../lib/texto';
 import { Sonidos } from '../../lib/sonidos';
 import type { Estudio, Paciente } from '../../types';
 import { CargarInforme, NuevoEstudio } from './SeguimientoEstudios';
-import { confirmar } from '../../lib/dialogos';
 
 export function Estudios() {
   const { usuario, rol } = useUsuario();
@@ -53,11 +53,9 @@ export function Estudios() {
     void qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
   }
 
-  async function borrar(e: Estudio) {
-    if (!await confirmar(`¿Estás seguro de borrar el estudio ${e.tipo} de ${e.pacienteNombre}?`)) return;
+  async function anular(e: Estudio) {
     try {
-      await borrarEstudio(e.id);
-      Sonidos.borrado();
+      if (!await pedirAnulacion(e, usuario)) return;
       await refrescar();
     } catch (err) {
       setError(mensajeError(err));
@@ -123,9 +121,7 @@ export function Estudios() {
                     )}
                     {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" data-sonido onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
                     {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
-                    {puedeBorrarEstudio(rol, e) && (
-                      <button type="button" className="btn-icono-borrar" data-sonido onClick={() => void borrar(e)} title="Borrar estudio" aria-label={`Borrar el estudio ${e.tipo} de ${e.pacienteNombre}`}>🗑️</button>
-                    )}
+                    {puedeAnularEstudio(rol, e) && <button type="button" className="btn btn-outline btn-chico" data-sonido onClick={() => void anular(e)} title="Anular (no se borra)" aria-label={`Anular el estudio ${e.tipo}`}>Anular</button>}
                   </div>
                 </li>
               );

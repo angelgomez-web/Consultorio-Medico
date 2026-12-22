@@ -335,7 +335,7 @@ async function cambiarRolUsuario({ uid, rol, medicoId }: { uid: string; rol: Usu
   const snap = await getDoc(ref);
   if (!snap.exists()) falla('La cuenta ya no existe.');
   const actual = snap.data() as Usuario;
-  if (rol === 'PACIENTE' && !actual.pacienteId) falla('Esta cuenta no tiene ficha de paciente: no puede pasar a paciente.');
+  if (rol === 'PACIENTE' && !actual.pacienteId) falla('Esta cuenta no tiene datos de paciente: no puede pasar a paciente.');
   const b = writeBatch(db);
   let nuevoMedico: string | null = null;
   if (rol === 'MEDICO') {
@@ -428,7 +428,7 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
 
   let dni: string;
   if (rol === 'PACIENTE') {
-    dni = perfil.pacienteId || falla('Tu cuenta no tiene una ficha de paciente asociada.');
+    dni = perfil.pacienteId || falla('Tu cuenta no tiene datos de paciente asociados.');
   } else {
     dni = dniValido(d.pacienteDni);
     if (rol === 'MEDICO' && medicoId !== perfil.medicoId) falla('Solo podés asignar turnos en tu propia agenda.');
@@ -487,7 +487,7 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
   const paciente: Record<string, unknown> | null = pacienteLeido;
 
   if (rol === 'PACIENTE' && mios) {
-    if (!paciente) falla('No encontramos tu ficha de paciente.');
+    if (!paciente) falla('No encontramos tus datos de paciente.');
     const abiertos = mios.docs.filter((t) => ESTADOS_ABIERTOS.includes(t.data().estado as EstadoTurno)).length;
     if (abiertos >= MAX_TURNOS_ABIERTOS_PACIENTE) {
       falla(`Ya tenés ${abiertos} turnos pendientes. Cancelá alguno o comunicate con recepción.`);

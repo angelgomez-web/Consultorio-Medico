@@ -14,11 +14,14 @@ export function guardarBienvenida(activa: boolean): void {
   try { localStorage.setItem(CLAVE, activa ? 'si' : 'no'); } catch { /* sin almacenamiento */ }
 }
 
-function yaSonoHoy(uid: string, hoy: string): boolean {
-  try { return localStorage.getItem(`${CLAVE}-${uid}`) === hoy; } catch { return false; }
+const RECIEN = 'cemecard-recien-ingreso';
+
+/** Se llama al iniciar sesión con usuario y contraseña: la próxima pantalla da la bienvenida. */
+export function marcarInicioDeSesion(): void {
+  try { sessionStorage.setItem(RECIEN, '1'); } catch { /* sin almacenamiento */ }
 }
-function marcarHoy(uid: string, hoy: string): void {
-  try { localStorage.setItem(`${CLAVE}-${uid}`, hoy); } catch { /* sin almacenamiento */ }
+function recienIngreso(): boolean {
+  try { const si = sessionStorage.getItem(RECIEN) === '1'; sessionStorage.removeItem(RECIEN); return si; } catch { return false; }
 }
 
 /** "Encendido": barrido grave que sube, pulsos de datos y un acorde limpio. */
@@ -96,17 +99,16 @@ export function decir(texto: string): void {
 }
 
 /**
- * Una vez por día y por usuario. Los navegadores no dejan sonar sin un toque previo:
- * si se bloquea, suena con el primer clic o tecla.
+ * Solo justo después de iniciar sesión (no al recargar la página). Los navegadores no dejan sonar
+ * sin un toque previo: si se bloquea, suena con el primer clic o tecla.
  */
-export function bienvenidaDelDia(uid: string, hoy: string, texto: () => Promise<string>): void {
-  if (!bienvenidaActiva() || !sonidoActivo() || yaSonoHoy(uid, hoy) || !('speechSynthesis' in window)) return;
+export function bienvenidaAlIngresar(texto: () => Promise<string>): void {
+  if (!recienIngreso() || !bienvenidaActiva() || !sonidoActivo() || !('speechSynthesis' in window)) return;
   let hecho = false;
   const lanzar = async () => {
     if (hecho) return;
     hecho = true;
     quitar();
-    marcarHoy(uid, hoy);
     decir(await texto().catch(() => textoBienvenida('', [])));
   };
   const alGesto = () => void lanzar();
@@ -114,4 +116,53 @@ export function bienvenidaDelDia(uid: string, hoy: string, texto: () => Promise<
   const activo = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive;
   if (activo) void lanzar();
   else { addEventListener('pointerdown', alGesto, true); addEventListener('keydown', alGesto, true); }
+}
+
+/** "Apagado": acorde que baja y se apaga. */
+function apagado(): void {
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return;
+  const c = new Ctx();
+  const t = c.currentTime + 0.05;
+  [1046.5, 783.99, 523.25].forEach((f, i) => {
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(f, t + i * 0.12);
+    o.frequency.exponentialRampToValueAtTime(f / 2, t + i * 0.12 + 0.6);
+    g.gain.setValueAtTime(0.0001, t + i * 0.12);
+    g.gain.exponentialRampToValueAtTime(0.05, t + i * 0.12 + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.12 + 0.6);
+    o.connect(g).connect(c.destination);
+    o.start(t + i * 0.12);
+    o.stop(t + i * 0.12 + 0.7);
+  });
+  setTimeout(() => void c.close(), 1500);
+}
+
+export function textoDespedida(nombre: string, rol?: string | null): string {
+  const primero = nombre.trim().split(/\s+/)[0] ?? '';
+  return `${rol === 'ADMIN' ? 'Hasta luego, Analista.' : `Hasta luego, ${primero}.`} Cerrando sesión.`;
+}
+
+/** Despedirse y recién después cerrar la sesión (máximo unos segundos, por si la voz no arranca). */
+export function despedida(texto: string): Promise<void> {
+  if (!bienvenidaActiva() || !sonidoActivo() || !('speechSynthesis' in window)) return Promise.resolve();
+  return new Promise((listo) => {
+    let terminado = false;
+    const fin = () => { if (!terminado) { terminado = true; listo(); } };
+    setTimeout(fin, 6000);
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(texto);
+      const v = elegirVoz();
+      if (v) u.voice = v;
+      u.lang = v?.lang ?? 'es-AR';
+      u.rate = 1.02;
+      u.pitch = 0.85;
+      u.onend = () => { apagado(); setTimeout(fin, 700); };
+      u.onerror = fin;
+      speechSynthesis.speak(u);
+    } catch { fin(); }
+  });
 }

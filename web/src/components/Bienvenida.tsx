@@ -1,16 +1,16 @@
 import { useEffect } from 'react';
 import { estudiosPendientes, turnosDelDia } from '../api/datos';
 import { useUsuario } from '../auth/AuthContext';
-import { bienvenidaDelDia, textoBienvenida } from '../lib/bienvenida';
+import { bienvenidaAlIngresar, textoBienvenida } from '../lib/bienvenida';
 import { hoyLocal } from '../lib/fechas';
 
-/** Saludo por voz al entrar, con el resumen del día. No dibuja nada. */
+/** Saludo por voz al iniciar sesión, con el resumen del día. No dibuja nada. */
 export function Bienvenida() {
   const { usuario, rol, medicoId } = useUsuario();
   useEffect(() => {
     if (!usuario) return;
     const hoy = hoyLocal();
-    bienvenidaDelDia(usuario.uid, hoy, async () => {
+    bienvenidaAlIngresar(async () => {
       const esMedico = rol === 'MEDICO';
       const [turnos, estudios] = await Promise.all([
         turnosDelDia(hoy, esMedico ? medicoId : null).catch(() => []),

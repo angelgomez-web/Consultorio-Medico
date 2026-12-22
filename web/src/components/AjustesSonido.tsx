@@ -58,7 +58,7 @@ export function AjustesSonido() {
       <div className="fila-botones" style={{ alignItems: 'center' }}>
         <label className="atender__check">
           <input type="checkbox" checked={voz} onChange={(e) => { guardarBienvenida(e.target.checked); setVoz(e.target.checked); }} />
-          🤖 Bienvenida por voz al entrar (una vez por día)
+          🤖 Bienvenida y despedida por voz (al iniciar y al cerrar sesión)
         </label>
         <button type="button" className="btn btn-outline btn-chico" onClick={() => decir(textoBienvenida(usuario?.nombre ?? '', ['Así suena la bienvenida.'], rol))}>▶ Probar</button>
       </div>

@@ -9,6 +9,7 @@ import { Aviso, Campo, Modal } from '../../components/ui';
 import { mensajeError } from '../../lib/errores';
 import { auth } from '../../lib/firebase';
 import { CamposDatosPaciente, DATOS_VACIOS, esquemaDatosPaciente, registroPendiente } from './DatosPaciente';
+import { marcarInicioDeSesion } from '../../lib/bienvenida';
 
 type Vista = 'login' | 'registro' | 'recuperar';
 
@@ -55,6 +56,7 @@ function FormLogin({ alRecuperar, alRegistrar, volverA, alEntrar }: { alRecupera
     setEnviando(true);
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
+      marcarInicioDeSesion();
       const sesion = await recargar();
       if (sesion.desactivado) {
         await auth.signOut();

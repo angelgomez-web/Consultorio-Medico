@@ -5,6 +5,7 @@ import { Avatar } from '../../components/ui';
 import { NOMBRE_ROL } from '../../config/constants';
 import { AlertasFlotantes } from './AlertaInformes';
 import { Bienvenida } from '../../components/Bienvenida';
+import { despedida, textoDespedida } from '../../lib/bienvenida';
 import { AvisoRespaldo } from '../../components/Respaldo';
 import { seccionesPara } from './secciones';
 import { useTema } from './temas';
@@ -57,7 +58,7 @@ export function IntranetLayout() {
                 <div className="menu-usuario__lista" role="menu">
                   <button type="button" role="menuitem" onClick={() => { setMenuAbierto(false); navigate('/intranet/perfil'); }}>👤 Mi perfil</button>
                   <button type="button" role="menuitem" onClick={() => { setMenuAbierto(false); navigate('/intranet/ajustes'); }}>⚙️ Apariencia y sonidos</button>
-                  <button type="button" role="menuitem" className="texto-peligro" onClick={() => void cerrarSesion().then(() => navigate('/'))}>🚪 Cerrar sesión</button>
+                  <button type="button" role="menuitem" className="texto-peligro" onClick={() => void despedida(textoDespedida(usuario.nombre, rol)).then(cerrarSesion).then(() => navigate('/'))}>🚪 Cerrar sesión</button>
                 </div>
               )}
             </div>

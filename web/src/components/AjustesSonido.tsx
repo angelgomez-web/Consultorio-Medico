@@ -17,7 +17,7 @@ const TEMAS_SONIDO: { id: TemaSonido; nombre: string; detalle: string }[] = [
 export function AjustesSonido() {
   const [activo, setActivo] = useState(sonidoActivo);
   const [voz, setVoz] = useState(bienvenidaActiva);
-  const { usuario } = useUsuario();
+  const { usuario, rol } = useUsuario();
   const [tema, setTema] = useState<TemaSonido>(temaSonido);
   const [propios, setPropios] = useState<string[]>([]);
   const [error, setError] = useState('');
@@ -60,7 +60,7 @@ export function AjustesSonido() {
           <input type="checkbox" checked={voz} onChange={(e) => { guardarBienvenida(e.target.checked); setVoz(e.target.checked); }} />
           🤖 Bienvenida por voz al entrar (una vez por día)
         </label>
-        <button type="button" className="btn btn-outline btn-chico" onClick={() => decir(textoBienvenida(usuario?.nombre ?? '', ['Así suena la bienvenida.']))}>▶ Probar</button>
+        <button type="button" className="btn btn-outline btn-chico" onClick={() => decir(textoBienvenida(usuario?.nombre ?? '', ['Así suena la bienvenida.'], rol))}>▶ Probar</button>
       </div>
 
       <p className="texto-suave" style={{ marginBottom: '0.4rem' }}>Tema:</p>

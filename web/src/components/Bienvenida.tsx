@@ -22,7 +22,7 @@ export function Bienvenida() {
         activos === 0 ? 'No hay turnos para hoy.' : `${esMedico ? 'Tenés' : 'Hay'} ${activos} ${activos === 1 ? 'turno' : 'turnos'} para hoy.`,
         ...(informes > 0 ? [`${informes} ${informes === 1 ? 'informe espera' : 'informes esperan'} ser cargado${informes === 1 ? '' : 's'}.`] : []),
       ];
-      return textoBienvenida(usuario.nombre, resumen);
+      return textoBienvenida(usuario.nombre, resumen, rol);
     });
   }, [usuario, rol, medicoId]);
   return null;

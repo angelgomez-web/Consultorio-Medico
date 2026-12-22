@@ -68,9 +68,11 @@ function saludoDelMomento(): string {
   return h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
 }
 
-export function textoBienvenida(nombre: string, resumen: string[]): string {
+export function textoBienvenida(nombre: string, resumen: string[], rol?: string | null): string {
   const primero = nombre.trim().split(/\s+/)[0] ?? '';
-  return [`${saludoDelMomento()}, ${primero}.`, 'Sistema CEMECARD en línea.', ...resumen, 'Que tengas una excelente jornada.'].join(' ');
+  // Administración: el analista del sistema.
+  const saludo = rol === 'ADMIN' ? 'Bienvenido, Analista.' : `${saludoDelMomento()}, ${primero}.`;
+  return [saludo, 'Sistema CEMECARD en línea.', ...resumen, 'Que tengas una excelente jornada.'].join(' ');
 }
 
 /** Hablar ya (por ejemplo, el botón "Probar"). */

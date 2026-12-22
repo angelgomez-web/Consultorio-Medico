@@ -173,10 +173,6 @@ export function Turnero() {
           <h2>📅 Turnero</h2>
           <p className="texto-suave">{esMedico ? 'Tus turnos.' : 'Turnos de toda la clínica.'} Se actualiza solo cuando alguien reserva o cambia un turno.</p>
         </div>
-        <div className="fila-botones">
-          <button type="button" className="btn btn-outline" onClick={() => void cierreDeCaja()} title="Imprimir lo cobrado hoy, por medio de pago">🧾 Cierre de caja</button>
-          <AsignarTurno />
-        </div>
       </div>
 
       {!esMedico && <SolicitudesPendientes />}
@@ -227,6 +223,11 @@ export function Turnero() {
               <input type="date" value={hasta} min={desde} max={sumarDias(desde, 366)} onChange={(e) => actualizar({ hasta: e.target.value })} aria-label="Hasta" />
             </div>
           )}
+          {/* Acciones principales, a mano debajo del buscador */}
+          <div className="fila-botones filtros__acciones">
+            <button type="button" className="btn btn-outline" onClick={() => void cierreDeCaja()} title="Imprimir lo cobrado hoy, por medio de pago">🧾 Cierre de caja</button>
+            <AsignarTurno />
+          </div>
         </div>
 
         <div className="filtros__fila">

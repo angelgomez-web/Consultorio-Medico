@@ -28,6 +28,10 @@ export function AvisoAparatos({ motivo, fecha }: { motivo: string; fecha: string
   return (
     <Aviso tipo="info" sonido={false}>
       🔌 {data.nombre}: quedan <strong>{data.libres} de {data.cantidad}</strong> aparatos libres ese día.
+      {data.desde && <> Vuelven del paciente anterior: el primer turno posible es a las <strong>{data.desde} hs</strong>.</>}
+      {data.aparatos.length > 1 && data.aparatos.some((a) => a.desde) && (
+        <span className="texto-suave"> ({data.aparatos.map((a) => `n.º ${a.numero + 1}: ${a.desde ? `desde ${a.desde}` : 'libre todo el día'}`).join(' · ')})</span>
+      )}
     </Aviso>
   );
 }

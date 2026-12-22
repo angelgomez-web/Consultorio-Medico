@@ -114,7 +114,7 @@ export function NuevoTurno() {
             <input type="date" value={fecha} min={hoy} max={sumarDias(hoy, 120)} onChange={(e) => { setFecha(e.target.value); setHora(''); }} required />
           </Campo>
           <Campo etiqueta="Horario disponible" obligatorio>
-            <SelectorHorario medicoId={medicoId} fecha={fecha} valor={hora} alCambiar={setHora} />
+            <SelectorHorario medicoId={medicoId} fecha={fecha} valor={hora} alCambiar={setHora} motivo={motivo} />
           </Campo>
         </div>
         <AvisoAparatos motivo={motivo} fecha={fecha} />

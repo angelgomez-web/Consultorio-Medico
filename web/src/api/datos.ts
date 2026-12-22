@@ -7,6 +7,7 @@ import type { EstadoEstudio, EstadoTurno, MedioPago, TipoDocumento } from '../co
 import { auth, db } from '../lib/firebase';
 import { idOcupacion } from '../logic/agenda';
 import { aparatoDelMotivo, APARATOS_POR_DEFECTO, TIPOS_APARATO, type TipoAparato } from '../logic/dominio';
+import { diasAnteriores, type UsoAparato } from '../logic/aparatos';
 import type { DatosArchivo } from '../lib/archivoEstudio';
 import { hoyLocal } from '../lib/fechas';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
@@ -606,10 +607,13 @@ export async function guardarEquipo(tipo: TipoAparato, cantidad: number, uid: st
   await setDoc(doc(db, 'equipos', tipo), { cantidad: Math.max(0, Math.min(20, Math.round(cantidad))), actualizadoEn: serverTimestamp(), actualizadoPor: uid });
 }
 
-/** Números de aparato ya tomados ese día. */
-export async function aparatosUsados(tipo: TipoAparato, fecha: string): Promise<number[]> {
-  const snap = await getDocs(query(collection(db, 'aparatos'), where('tipo', '==', tipo), where('fecha', '==', fecha)));
-  return snap.docs.map((d) => Number(d.data().numero));
+/** Aparatos tomados ese día y los que pueden estar volviendo de días anteriores (con la hora en que se colocaron). */
+export async function aparatosUsados(tipo: TipoAparato, fecha: string): Promise<UsoAparato[]> {
+  const fechas = [fecha, ...diasAnteriores(fecha)];
+  const snaps = await Promise.all(fechas.map((f) => getDocs(query(collection(db, 'aparatos'), where('tipo', '==', tipo), where('fecha', '==', f)))));
+  return snaps.flatMap((s) => s.docs.map((d) => ({
+    numero: Number(d.data().numero), fecha: String(d.data().fecha), hora: typeof d.data().hora === 'string' ? d.data().hora : undefined,
+  })));
 }
 
 /** Avanza el estado de un estudio. Opcional: el informe escrito y/o los datos del archivo subido. */

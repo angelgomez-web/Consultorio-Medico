@@ -137,7 +137,7 @@ function reservar(r: Reserva) {
     });
   }
   if (r.aparato !== undefined && !r.sinCandadoAparato) {
-    b.set(doc(r.db, `aparatos/holter_${fecha}_${r.aparato}`), { tipo: 'holter', fecha, numero: r.aparato, turnoId: turnoRef.id, creadoEn: serverTimestamp() });
+    b.set(doc(r.db, `aparatos/holter_${fecha}_${r.aparato}`), { tipo: 'holter', fecha, hora, numero: r.aparato, turnoId: turnoRef.id, creadoEn: serverTimestamp() });
   }
   return b.commit();
 }

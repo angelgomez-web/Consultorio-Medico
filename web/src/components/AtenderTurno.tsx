@@ -323,7 +323,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
                       <input type="date" value={nuevaFecha} min={hoyLocal()} onChange={(e) => { setNuevaFecha(e.target.value); setNuevaHora(''); }} />
                     </Campo>
                     <Campo etiqueta="Nuevo horario">
-                      <SelectorHorario medicoId={turno.medicoId} fecha={nuevaFecha} valor={nuevaHora} alCambiar={setNuevaHora} />
+                      <SelectorHorario medicoId={turno.medicoId} fecha={nuevaFecha} valor={nuevaHora} alCambiar={setNuevaHora} motivo={turno.motivo} />
                     </Campo>
                   </div>
                   <AvisoAparatos motivo={turno.motivo} fecha={nuevaFecha} />

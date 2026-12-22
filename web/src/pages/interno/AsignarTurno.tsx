@@ -202,7 +202,7 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
                 <input type="date" value={f.fecha} min={hoyLocal()} onChange={(e) => { set('fecha', e.target.value); set('hora', ''); }} required />
               </Campo>
               <Campo etiqueta="Hora" obligatorio>
-                <SelectorHorario medicoId={f.medicoId} fecha={f.fecha} valor={f.hora} alCambiar={(h) => set('hora', h)} />
+                <SelectorHorario medicoId={f.medicoId} fecha={f.fecha} valor={f.hora} alCambiar={(h) => set('hora', h)} motivo={f.motivo} />
               </Campo>
             </div>
             <AvisoAparatos motivo={f.motivo} fecha={f.fecha} />

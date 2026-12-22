@@ -17,6 +17,7 @@ import { auth, configFirebase, db, usarEmuladores } from '../lib/firebase';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
 import { agendaPorDefecto, evaluarDisponibilidad, idOcupacion, type Agenda } from '../logic/agenda';
 import { aparatoDelMotivo, APARATOS_POR_DEFECTO, ESTADOS_ABIERTOS, MODALIDADES, NOMBRE_APARATO, type TipoAparato, ROLES_PERSONAL, TIPOS_ESTUDIO, type EstadoTurno, type Modalidad } from '../logic/dominio';
+import { aparatosDelDia, elegirAparato, primerHorarioAparato, type AparatoDelDia } from '../logic/aparatos';
 import { calcularEstadisticas, periodoAnterior, type ResultadoEstadisticas as ResultadoCalculo, type TurnoParaEstadistica } from '../logic/estadisticas';
 import { ahoraLocal, diasEntre, esFechaValida, esHoraValida, sumarDias } from '../logic/fechas';
 import { calcularGeografia, type UbicacionPaciente } from '../logic/ubicacion';
@@ -59,8 +60,11 @@ export interface AparatosDelDia {
   tipo: TipoAparato;
   nombre: string;
   cantidad: number;
-  usados: number[];
+  /** Aparatos libres ese día y desde qué hora se puede dar cada uno. */
+  aparatos: AparatoDelDia[];
   libres: number;
+  /** Primer horario posible (null = sin restricción; undefined = no queda ninguno). */
+  desde: string | null | undefined;
 }
 
 export interface DatosUsuarioPersonal {
@@ -374,11 +378,11 @@ async function horariosDisponibles({ medicoId, fecha }: { medicoId: string; fech
 async function aparatosLibres({ motivo, fecha }: { motivo: string; fecha: string }): Promise<AparatosDelDia | null> {
   const tipo = aparatoDelMotivo(motivo);
   if (!tipo || !esFechaValida(fecha)) return null;
-  const [eq, usados] = await Promise.all([getDoc(doc(db, 'equipos', tipo)), aparatosUsados(tipo, fecha)]);
+  const [eq, usos] = await Promise.all([getDoc(doc(db, 'equipos', tipo)), aparatosUsados(tipo, fecha)]);
   const c = eq.data()?.cantidad;
   const cantidad = typeof c === 'number' ? c : APARATOS_POR_DEFECTO;
-  const enUso = usados.filter((n) => n < cantidad);
-  return { tipo, nombre: NOMBRE_APARATO[tipo], cantidad, usados: enUso, libres: Math.max(0, cantidad - enUso.length) };
+  const aparatos = aparatosDelDia(cantidad, fecha, usos);
+  return { tipo, nombre: NOMBRE_APARATO[tipo], cantidad, aparatos, libres: aparatos.length, desde: primerHorarioAparato(aparatos) };
 }
 
 async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string }> {
@@ -426,18 +430,23 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
   let aparato: number | null = null;
   if (tipoAparato) {
     const equipoRef = doc(db, 'equipos', tipoAparato);
-    const [eq, usados] = await Promise.all([getDoc(equipoRef), aparatosUsados(tipoAparato, fecha)]);
+    const [eq, usos] = await Promise.all([getDoc(equipoRef), aparatosUsados(tipoAparato, fecha)]);
     if (!eq.exists()) {
       // La primera vez se guarda la cantidad por defecto (las reglas la necesitan para validar).
       if (rol !== 'ADMIN' && rol !== 'RECEPCIONISTA') falla('Para este estudio pedí el turno a recepción.');
       await setDoc(equipoRef, { cantidad: APARATOS_POR_DEFECTO, actualizadoEn: serverTimestamp(), actualizadoPor: uid });
     }
     const cantidad = eq.exists() ? Number(eq.data().cantidad) : APARATOS_POR_DEFECTO;
-    for (let n = 0; n < cantidad; n++) if (!usados.includes(n)) { aparato = n; break; }
-    if (aparato === null) {
+    const libres = aparatosDelDia(cantidad, fecha, usos);
+    if (!libres.length) {
       falla(cantidad === 0
         ? `No hay aparatos de ${NOMBRE_APARATO[tipoAparato]} disponibles (están todos fuera de servicio).`
         : `Ese día ya están ocupados los ${cantidad} aparatos de ${NOMBRE_APARATO[tipoAparato]}. Elegí otro día.`);
+    }
+    // El aparato vuelve a las 24 hs del paciente anterior: recién se puede dar 15 minutos después.
+    aparato = elegirAparato(libres, hora);
+    if (aparato === null) {
+      falla(`A esa hora todavía no volvió ningún ${NOMBRE_APARATO[tipoAparato]} (se retiran a las 24 hs). El primer horario posible es a las ${primerHorarioAparato(libres)} hs.`);
     }
   }
   const estudioId = d.estudioId ? texto(d.estudioId, 'estudio', { max: 40 }) : '';
@@ -511,7 +520,7 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
         ...(estudioId ? { estudioId } : {}),
         ...(reprogramadoDe ? { reprogramadoDe } : {}),
       });
-      if (aparatoRef) tx.set(aparatoRef, { tipo: tipoAparato, fecha, numero: aparato, turnoId: turnoRef.id, creadoEn: serverTimestamp() });
+      if (aparatoRef) tx.set(aparatoRef, { tipo: tipoAparato, fecha, hora, numero: aparato, turnoId: turnoRef.id, creadoEn: serverTimestamp() });
       tx.set(candadoRef, { turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp() });
     });
   } catch (e) {

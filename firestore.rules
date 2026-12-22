@@ -282,7 +282,8 @@ service cloud.firestore {
     match /aparatos/{id} {
       allow read: if tieneRol();
       allow create: if tieneRol()
-        && request.resource.data.keys().hasOnly(['tipo', 'fecha', 'numero', 'turnoId', 'creadoEn'])
+        && request.resource.data.keys().hasOnly(['tipo', 'fecha', 'hora', 'numero', 'turnoId', 'creadoEn'])
+        && (!('hora' in request.resource.data) || getAfter(rutaTurno(request.resource.data.turnoId)).data.hora == request.resource.data.hora)
         && request.resource.data.tipo in ['holter', 'presurometria']
         && request.resource.data.numero is int && request.resource.data.numero >= 0
         && request.resource.data.numero < get(/databases/$(database)/documents/equipos/$(request.resource.data.tipo)).data.cantidad

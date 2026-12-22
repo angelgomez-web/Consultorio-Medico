@@ -118,31 +118,9 @@ export function bienvenidaAlIngresar(texto: () => Promise<string>): void {
   else { addEventListener('pointerdown', alGesto, true); addEventListener('keydown', alGesto, true); }
 }
 
-/** "Apagado": acorde que baja y se apaga. */
-function apagado(): void {
-  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return;
-  const c = new Ctx();
-  const t = c.currentTime + 0.05;
-  [1046.5, 783.99, 523.25].forEach((f, i) => {
-    const o = c.createOscillator();
-    const g = c.createGain();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(f, t + i * 0.12);
-    o.frequency.exponentialRampToValueAtTime(f / 2, t + i * 0.12 + 0.6);
-    g.gain.setValueAtTime(0.0001, t + i * 0.12);
-    g.gain.exponentialRampToValueAtTime(0.05, t + i * 0.12 + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.12 + 0.6);
-    o.connect(g).connect(c.destination);
-    o.start(t + i * 0.12);
-    o.stop(t + i * 0.12 + 0.7);
-  });
-  setTimeout(() => void c.close(), 1500);
-}
-
 export function textoDespedida(nombre: string, rol?: string | null): string {
   const primero = nombre.trim().split(/\s+/)[0] ?? '';
-  return `${rol === 'ADMIN' ? 'Hasta luego, Analista.' : `Hasta luego, ${primero}.`} Cerrando sesión.`;
+  return rol === 'ADMIN' ? 'Hasta luego, Analista.' : `Hasta luego, ${primero}.`;
 }
 
 /** Despedirse y recién después cerrar la sesión (máximo unos segundos, por si la voz no arranca). */
@@ -160,7 +138,7 @@ export function despedida(texto: string): Promise<void> {
       u.lang = v?.lang ?? 'es-AR';
       u.rate = 1.02;
       u.pitch = 0.85;
-      u.onend = () => { apagado(); setTimeout(fin, 700); };
+      u.onend = () => setTimeout(fin, 200);
       u.onerror = fin;
       speechSynthesis.speak(u);
     } catch { fin(); }

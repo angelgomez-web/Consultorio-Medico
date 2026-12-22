@@ -188,7 +188,6 @@ export function Inicio() {
     ?? DRA_SOSA.medicoId;
   const otrosProfesionales = medicos.filter((m) => m.mostrarEnWeb && m.id !== idSosa);
 
-  const textoBotonPortal = s.usuario ? `${s.usuario.fotoPerfil ? '' : '👤 '}${s.usuario.nombre.split(' ')[0]}` : 'Mi Portal';
   const programasVisibles = [0, 1, 2].map((i) => PROGRAMAS[(progOffset + i) % PROGRAMAS.length]);
 
   return (
@@ -231,9 +230,15 @@ export function Inicio() {
           </div>
           <div className="nav-action-blocks">
             <button type="button" className="btn-nav-pill btn-nav-urgencia" onClick={() => setAlarmaAbierto(true)}>Señales de alarma</button>
-            <button type="button" className="btn-nav-pill btn-nav-outline" onClick={irAlPortal}>
-              {s.usuario?.fotoPerfil && <img src={s.usuario.fotoPerfil} alt="" className="btn-nav-foto" />}
-              {textoBotonPortal}
+            {/* Siempre el mismo ancho, con o sin sesión: así no se mueve nada al cargar. */}
+            <button type="button" className="btn-nav-pill btn-nav-outline btn-nav-portal" onClick={irAlPortal}
+              title={s.usuario ? `Sesión iniciada: ${s.usuario.nombre}` : 'Ingresar a Mi Portal'}>
+              <span className="btn-nav-avatar" aria-hidden="true">
+                {s.usuario?.fotoPerfil
+                  ? <img src={s.usuario.fotoPerfil} alt="" />
+                  : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>}
+              </span>
+              Mi Portal
             </button>
             <button type="button" className="btn-nav-pill btn-nav-solid" onClick={sacarTurno}>Turnos</button>
           </div>

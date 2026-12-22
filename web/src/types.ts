@@ -114,6 +114,30 @@ export interface Turno {
   aparato?: number;
 }
 
+/** Pedido de recepción a administración (p. ej. pasar un turno de particular a obra social). */
+export interface Solicitud {
+  id: string;
+  tipo: 'CAMBIO_COBERTURA';
+  turnoId: string;
+  pacienteNombre: string;
+  pacienteDni: string;
+  fecha: string;
+  hora: string;
+  medicoNombre: string;
+  /** Cobertura actual y pedida, en texto ("Particular", "Obra social: PAMI"). */
+  de: string;
+  a: string;
+  /** Obra social pedida, o 'Particular'. */
+  obraSocialNueva: string;
+  motivo: string;
+  pedidoPorUid: string;
+  pedidoPorNombre: string;
+  estado: 'PENDIENTE' | 'APROBADA' | 'RECHAZADA';
+  creadoEn?: Timestamp | null;
+  resueltoPorNombre?: string;
+  respuesta?: string;
+}
+
 export interface Estudio {
   id: string;
   pacienteId: string;

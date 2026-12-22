@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { actualizarPaciente, agregarEvolucion, crearEstudio, estudiosDePaciente, guardarAtencionTurno, obtenerPaciente } from '../api/datos';
+import { actualizarPaciente, agregarEvolucion, cambiarCoberturaTurno, crearEstudio, estudiosDePaciente, guardarAtencionTurno, obtenerPaciente, solicitarCambioCobertura } from '../api/datos';
 import { Funciones } from '../api/funciones';
 import { AvisoAparatos } from './Aparatos';
 import { SelectorHorario } from './SelectorHorario';
@@ -15,7 +15,7 @@ import { fechaConDia, hoyLocal } from '../lib/fechas';
 import { Sonidos } from '../lib/sonidos';
 import { pesos } from '../lib/texto';
 import type { Turno } from '../types';
-import { Aviso, Campo, EstudioBadge, Modal } from './ui';
+import { Aviso, Campo, EstudioBadge, Modal, OpcionesObraSocial } from './ui';
 
 /**
  * Botón para abrir el turno. Una vez atendido o cobrado ya no invita a "Atender":
@@ -48,10 +48,12 @@ export function EtiquetaCobro({ turno }: { turno: Turno }) {
  * La pantalla del turno que se está atendiendo: cambiar el estado, dejar indicaciones,
  * registrar el cobro y, si es médico, pasar las indicaciones a la historia clínica.
  */
-export function AtenderTurno({ turno, alCerrar, alGuardar }: {
+export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: {
   turno: Turno | null;
   alCerrar: () => void;
   alGuardar?: () => void;
+  /** Abrir directamente en "Modificar turno" (día, horario, cobertura). */
+  modificar?: boolean;
 }) {
   const { usuario, rol } = useUsuario();
   const [estado, setEstado] = useState<EstadoTurno>('PENDIENTE');
@@ -80,6 +82,10 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
   const [nuevaFecha, setNuevaFecha] = useState('');
   const [nuevaHora, setNuevaHora] = useState('');
   const [reprogramando, setReprogramando] = useState(false);
+  const [nuevaCobertura, setNuevaCobertura] = useState('');
+  const [motivoCambio, setMotivoCambio] = useState('');
+  const [cambiandoCobertura, setCambiandoCobertura] = useState(false);
+  const [avisoCobertura, setAvisoCobertura] = useState('');
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
 
@@ -97,6 +103,9 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
     setMotivoPedido('');
     setNuevaFecha('');
     setNuevaHora('');
+    setNuevaCobertura('');
+    setMotivoCambio('');
+    setAvisoCobertura('');
   }, [turno]);
 
   useEffect(() => {
@@ -110,6 +119,35 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
   const abierto = ESTADOS_ABIERTOS.includes(turno.estado);
   const yaPedidos = new Set(estudiosPac.filter((e) => e.estado === 'INDICADO').map((e) => e.tipo));
   const tiposPedibles = TIPOS_ESTUDIO.filter((t) => t.nombre !== 'Consulta');
+
+  const gestiona = rol === 'ADMIN' || rol === 'RECEPCIONISTA';
+  const coberturaActual = turno.modalidadPago === 'Particular' ? 'Particular' : turno.obraSocialNombre;
+
+  async function pedirCambioCobertura() {
+    if (!turno || !nuevaCobertura || nuevaCobertura === coberturaActual) return;
+    setCambiandoCobertura(true);
+    setError('');
+    try {
+      if (rol === 'ADMIN') {
+        if (!confirm(`¿Pasar el turno de ${turno.pacienteNombre} de "${coberturaActual}" a "${nuevaCobertura}"?`)) return;
+        await cambiarCoberturaTurno(turno.id, nuevaCobertura, usuario.uid);
+        Sonidos.estado();
+        alGuardar?.();
+        alCerrar();
+      } else {
+        await solicitarCambioCobertura(turno, nuevaCobertura, motivoCambio, { uid: usuario.uid, nombre: usuario.nombre });
+        Sonidos.exito();
+        void qc.invalidateQueries({ queryKey: ['solicitudes'] });
+        setAvisoCobertura(`🎫 Pedido enviado a administración: pasar a "${nuevaCobertura}". Cuando lo apruebe, el turno cambia solo.`);
+        setNuevaCobertura('');
+        setMotivoCambio('');
+      }
+    } catch (err) {
+      setError(mensajeError(err));
+    } finally {
+      setCambiandoCobertura(false);
+    }
+  }
 
   async function reprogramar() {
     if (!turno || !nuevaFecha || !nuevaHora) return;
@@ -274,22 +312,51 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
             </details>
           )}
 
-          {abierto && (
-            <details className="atender__reprogramar">
-              <summary>📅 Reprogramar este turno</summary>
-              <div className="grilla-2">
-                <Campo etiqueta="Nuevo día">
-                  <input type="date" value={nuevaFecha} min={hoyLocal()} onChange={(e) => { setNuevaFecha(e.target.value); setNuevaHora(''); }} />
-                </Campo>
-                <Campo etiqueta="Nuevo horario">
-                  <SelectorHorario medicoId={turno.medicoId} fecha={nuevaFecha} valor={nuevaHora} alCambiar={setNuevaHora} />
-                </Campo>
-              </div>
-              <AvisoAparatos motivo={turno.motivo} fecha={nuevaFecha} />
-              <button type="button" className="btn btn-outline" disabled={!nuevaFecha || !nuevaHora || reprogramando} onClick={() => void reprogramar()}>
-                {reprogramando ? 'Reprogramando…' : 'Reprogramar'}
-              </button>
-              <p className="texto-suave" style={{ margin: 0 }}>Se da el turno nuevo con los mismos datos y el actual queda cancelado (su horario se libera).</p>
+          {(abierto || gestiona) && (
+            <details className="atender__reprogramar" open={modificar || undefined}>
+              <summary>✏️ Modificar turno <span className="texto-suave">· día, horario{gestiona ? ', cobertura' : ''}</span></summary>
+              {abierto && (
+                <div className="atender__bloque">
+                  <strong>📅 Día y horario</strong>
+                  <div className="grilla-2">
+                    <Campo etiqueta="Nuevo día">
+                      <input type="date" value={nuevaFecha} min={hoyLocal()} onChange={(e) => { setNuevaFecha(e.target.value); setNuevaHora(''); }} />
+                    </Campo>
+                    <Campo etiqueta="Nuevo horario">
+                      <SelectorHorario medicoId={turno.medicoId} fecha={nuevaFecha} valor={nuevaHora} alCambiar={setNuevaHora} />
+                    </Campo>
+                  </div>
+                  <AvisoAparatos motivo={turno.motivo} fecha={nuevaFecha} />
+                  <button type="button" className="btn btn-outline" disabled={!nuevaFecha || !nuevaHora || reprogramando} onClick={() => void reprogramar()}>
+                    {reprogramando ? 'Cambiando…' : 'Cambiar día y horario'}
+                  </button>
+                  <p className="texto-suave" style={{ margin: 0 }}>Se da el turno nuevo con los mismos datos y el actual queda cancelado (su horario se libera).</p>
+                </div>
+              )}
+              {gestiona && (
+                <div className="atender__bloque">
+                  <strong>💳 Cobertura</strong> <span className="texto-suave">(hoy: {coberturaActual})</span>
+                  <div className="grilla-2">
+                    <Campo etiqueta="Pasar a">
+                      <select value={nuevaCobertura} onChange={(e) => { setNuevaCobertura(e.target.value); setAvisoCobertura(''); }}>
+                        <option value="">Elegí...</option>
+                        <OpcionesObraSocial />
+                      </select>
+                    </Campo>
+                    {rol !== 'ADMIN' && (
+                      <Campo etiqueta="Motivo (para administración)">
+                        <input value={motivoCambio} maxLength={500} onChange={(e) => setMotivoCambio(e.target.value)} placeholder="Ej.: trajo el carnet de PAMI" />
+                      </Campo>
+                    )}
+                  </div>
+                  <button type="button" className="btn btn-outline" disabled={!nuevaCobertura || nuevaCobertura === coberturaActual || cambiandoCobertura}
+                    onClick={() => void pedirCambioCobertura()}>
+                    {cambiandoCobertura ? 'Enviando…' : rol === 'ADMIN' ? 'Cambiar cobertura' : '🎫 Pedir el cambio a administración'}
+                  </button>
+                  {rol !== 'ADMIN' && <p className="texto-suave" style={{ margin: 0 }}>Como afecta lo que se cobra, el cambio lo aprueba administración.</p>}
+                  {avisoCobertura && <Aviso tipo="ok">{avisoCobertura}</Aviso>}
+                </div>
+              )}
             </details>
           )}
 

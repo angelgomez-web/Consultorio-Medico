@@ -381,12 +381,44 @@ service cloud.firestore {
         && soloCambia(['estado', 'notas', 'actualizadoPor', 'actualizadoEn', 'canceladoEn',
                        'cobrado', 'montoCobrado', 'medioPago', 'cobradoPor', 'cobradoEn']);
 
+      // Solo administración cambia la cobertura de un turno (recepción lo pide con una solicitud).
+      allow update: if esAdmin()
+        && request.resource.data.actualizadoPor == miUid()
+        && request.resource.data.modalidadPago in ['Obra Social', 'Particular']
+        && request.resource.data.obraSocialNombre is string
+        && request.resource.data.obraSocialNombre.size() > 0 && request.resource.data.obraSocialNombre.size() <= 80
+        && (request.resource.data.modalidadPago != 'Particular' || request.resource.data.obraSocialNombre == 'Particular')
+        && request.resource.data.arancel is number && request.resource.data.arancel >= 0
+        && soloCambia(['modalidadPago', 'obraSocialNombre', 'arancel', 'actualizadoPor', 'actualizadoEn']);
+
       // El paciente solo puede cancelar sus turnos pendientes o confirmados.
       allow update: if esPaciente() && resource.data.pacienteId == miPacienteId()
         && resource.data.estado in ['PENDIENTE', 'CONFIRMADO']
         && request.resource.data.estado == 'CANCELADO'
         && request.resource.data.actualizadoPor == miUid()
         && soloCambia(['estado', 'actualizadoPor', 'actualizadoEn', 'canceladoEn']);
+    }
+
+    // ---------- Solicitudes a administración (p. ej. cambiar la cobertura de un turno) ----------
+    // Recepción las crea; administración las aprueba o rechaza. Quedan como registro.
+    match /solicitudes/{id} {
+      allow read: if gestiona();
+      allow create: if gestiona()
+        && request.resource.data.keys().hasOnly(['tipo', 'turnoId', 'pacienteNombre', 'pacienteDni', 'fecha', 'hora',
+             'medicoNombre', 'de', 'a', 'obraSocialNueva', 'motivo', 'pedidoPorUid', 'pedidoPorNombre', 'estado', 'creadoEn'])
+        && request.resource.data.tipo == 'CAMBIO_COBERTURA'
+        && request.resource.data.estado == 'PENDIENTE'
+        && request.resource.data.pedidoPorUid == miUid()
+        && request.resource.data.creadoEn == request.time
+        && request.resource.data.turnoId is string
+        && exists(rutaTurno(request.resource.data.turnoId))
+        && textoCorto('motivo', 500) && textoCorto('de', 120) && textoCorto('a', 120) && textoCorto('obraSocialNueva', 80);
+      allow update: if esAdmin()
+        && request.resource.data.estado in ['APROBADA', 'RECHAZADA']
+        && request.resource.data.resueltoPorUid == miUid()
+        && soloCambia(['estado', 'resueltoPorUid', 'resueltoPorNombre', 'resueltoEn', 'respuesta'])
+        && textoCorto('respuesta', 500);
+      allow delete: if esAdmin();
     }
 
     // Candados de horario (id = medico_fecha_HHMM). Solo dicen qué horario está tomado, sin datos del paciente.

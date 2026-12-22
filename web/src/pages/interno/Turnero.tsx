@@ -14,6 +14,8 @@ import { linkConfirmacionTurno } from '../../lib/whatsapp';
 import type { Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
 import { EstudiosParaDarTurno } from '../../components/EstudiosParaDarTurno';
+import { SolicitudesPendientes } from '../../components/Solicitudes';
+import { ESTADOS_ABIERTOS } from '../../logic/dominio';
 import { Sonidos } from '../../lib/sonidos';
 import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
 
@@ -134,6 +136,7 @@ export function Turnero() {
   }
 
   const [atendiendo, setAtendiendo] = useState<Turno | null>(null);
+  const [modificando, setModificando] = useState(false);
 
   async function cierreDeCaja() {
     try {
@@ -186,6 +189,7 @@ export function Turnero() {
         </div>
       </div>
 
+      {!esMedico && <SolicitudesPendientes />}
       {!esMedico && <EstudiosParaDarTurno />}
 
       {/* ----- Barra de filtros ----- */}
@@ -333,7 +337,11 @@ export function Turnero() {
                         >
                           {ESTADOS_TURNO.map((e) => <option key={e} value={e}>{ESTADO_TURNO_ESTILO[e].label}</option>)}
                         </select>
-                        <BotonAtender turno={t} esHoy={esHoy} alAbrir={() => setAtendiendo(t)} />
+                        <BotonAtender turno={t} esHoy={esHoy} alAbrir={() => { setModificando(false); setAtendiendo(t); }} />
+                        {ESTADOS_ABIERTOS.includes(t.estado) && (
+                          <button type="button" className="btn-icono-borrar btn-icono-editar" onClick={() => { setModificando(true); setAtendiendo(t); }}
+                            title="Modificar día, horario o cobertura" aria-label={`Modificar el turno de ${t.pacienteNombre}`}>✏️</button>
+                        )}
                         <EtiquetaCobro turno={t} />
                         {rol === 'ADMIN' && (
                           <button type="button" className="btn-icono-borrar" data-sonido onClick={() => void borrar(t)}
@@ -356,7 +364,7 @@ export function Turnero() {
           alCambiarPorPagina={(n) => actualizar({ pp: String(n) })}
         />
       </section>
-      <AtenderTurno turno={atendiendo} alCerrar={() => setAtendiendo(null)} />
+      <AtenderTurno turno={atendiendo} modificar={modificando} alCerrar={() => setAtendiendo(null)} />
     </div>
   );
 }

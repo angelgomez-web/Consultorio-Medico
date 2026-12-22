@@ -702,3 +702,7 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .cuadro-estado__nombre { grid-column: 1 / -1; font-size: 0.78rem; font-weight: 600; opacity: 0.95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cuadro-estado--activo { outline: 3px solid #0f172a; outline-offset: 2px; }
 .cuadro-estado--apagado { opacity: 0.45; filter: saturate(0.6); }
+.atender__bloque { display: grid; gap: 0.5rem; padding-top: 0.6rem; border-top: 1px dashed var(--borde, #e2e8f0); }
+.atender__bloque:first-of-type { border-top: none; padding-top: 0; }
+.btn-icono-editar { border-color: #c7d2fe; }
+.btn-icono-editar:hover { background: #e0e7ff; border-color: #818cf8; }

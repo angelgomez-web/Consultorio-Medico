@@ -11,7 +11,7 @@ import type { DatosArchivo } from '../lib/archivoEstudio';
 import { hoyLocal } from '../lib/fechas';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
 import type {
-  Agenda, DocumentoClinico, Estudio, Evolucion, Feriado, HistoriaClinica, Medico, Paciente, Turno, Usuario,
+  Agenda, DocumentoClinico, Estudio, Evolucion, Feriado, HistoriaClinica, Medico, Paciente, Solicitud, Turno, Usuario,
 } from '../types';
 
 function conId<T>(d: QueryDocumentSnapshot<DocumentData>): T {
@@ -385,6 +385,55 @@ export async function borrarPaciente(dni: string, alAvanzar?: (texto: string) =>
   b.delete(doc(db, 'historias', dni));
   cuentas.docs.filter((c) => c.data().rol === 'PACIENTE').forEach((c) => b.delete(c.ref));
   b.delete(doc(db, 'pacientes', dni));
+  await b.commit();
+}
+
+// ---------------- Solicitudes a administración ----------------
+const textoCobertura = (obraSocial: string) => (obraSocial === 'Particular' ? 'Particular' : `Obra social: ${obraSocial}`);
+
+/** Recepción pide pasar un turno a otra cobertura. Lo aprueba (y aplica) administración. */
+export async function solicitarCambioCobertura(t: Turno, obraSocialNueva: string, motivo: string, quien: { uid: string; nombre: string }): Promise<void> {
+  const actual = t.modalidadPago === 'Particular' ? 'Particular' : t.obraSocialNombre;
+  if (actual === obraSocialNueva) throw new Error('Elegí una cobertura distinta a la actual.');
+  await addDoc(collection(db, 'solicitudes'), {
+    tipo: 'CAMBIO_COBERTURA', turnoId: t.id, pacienteNombre: t.pacienteNombre, pacienteDni: t.pacienteDni,
+    fecha: t.fecha, hora: t.hora, medicoNombre: t.medicoNombre,
+    de: textoCobertura(actual), a: textoCobertura(obraSocialNueva), obraSocialNueva,
+    motivo: motivo.trim().slice(0, 500), pedidoPorUid: quien.uid, pedidoPorNombre: quien.nombre,
+    estado: 'PENDIENTE', creadoEn: serverTimestamp(),
+  });
+}
+
+export async function solicitudesPendientes(): Promise<Solicitud[]> {
+  const snap = await getDocs(query(collection(db, 'solicitudes'), where('estado', '==', 'PENDIENTE'), limit(100)));
+  return snap.docs.map((d) => conId<Solicitud>(d)).sort((a, b) => (a.creadoEn?.toMillis() ?? 0) - (b.creadoEn?.toMillis() ?? 0));
+}
+
+/** Solo administración: cambia la cobertura del turno (el arancel particular sale del profesional). */
+export async function cambiarCoberturaTurno(turnoId: string, obraSocialNueva: string, uid: string, b?: ReturnType<typeof writeBatch>): Promise<void> {
+  const t = await getDoc(doc(db, 'turnos', turnoId));
+  if (!t.exists()) throw new Error('El turno ya no existe.');
+  const particular = obraSocialNueva === 'Particular';
+  let arancel = 0;
+  if (particular) {
+    const m = await getDoc(doc(db, 'medicos', String(t.data().medicoId)));
+    arancel = typeof m.data()?.valorConsulta === 'number' ? m.data()!.valorConsulta : 0;
+  }
+  const lote = b ?? writeBatch(db);
+  lote.update(t.ref, {
+    modalidadPago: particular ? 'Particular' : 'Obra Social', obraSocialNombre: obraSocialNueva, arancel,
+    actualizadoPor: uid, actualizadoEn: serverTimestamp(),
+  });
+  if (!b) await lote.commit();
+}
+
+export async function resolverSolicitud(s: Solicitud, aprobar: boolean, quien: { uid: string; nombre: string }, respuesta = ''): Promise<void> {
+  const b = writeBatch(db);
+  if (aprobar) await cambiarCoberturaTurno(s.turnoId, s.obraSocialNueva, quien.uid, b);
+  b.update(doc(db, 'solicitudes', s.id), {
+    estado: aprobar ? 'APROBADA' : 'RECHAZADA', resueltoPorUid: quien.uid, resueltoPorNombre: quien.nombre,
+    resueltoEn: serverTimestamp(), respuesta: respuesta.trim().slice(0, 500),
+  });
   await b.commit();
 }
 

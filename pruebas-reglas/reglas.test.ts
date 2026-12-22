@@ -379,6 +379,27 @@ describe('borrar turnos', () => {
   });
 });
 
+describe('cambio de cobertura con solicitud', () => {
+  const pedido = (uid: string) => ({
+    tipo: 'CAMBIO_COBERTURA', turnoId: 't1', pacienteNombre: 'Ana', pacienteDni: '11111111', fecha: '2030-01-07', hora: '09:00',
+    medicoNombre: 'Dra. Sosa', de: 'Particular', a: 'Obra social: PAMI', obraSocialNueva: 'PAMI', motivo: 'Trajo el carnet',
+    pedidoPorUid: uid, pedidoPorNombre: 'Recepción', estado: 'PENDIENTE', creadoEn: serverTimestamp(),
+  });
+  it('recepción pide el cambio; no puede cambiar la cobertura del turno ella misma', async () => {
+    await assertSucceeds(setDoc(doc(recepcion().firestore(), 'solicitudes/s1'), pedido('uid-rec')));
+    await assertFails(setDoc(doc(recepcion().firestore(), 'solicitudes/s2'), { ...pedido('uid-rec'), estado: 'APROBADA' }));
+    await assertFails(setDoc(doc(medico().firestore(), 'solicitudes/s3'), pedido('uid-med')));
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'turnos/t1'), { modalidadPago: 'Obra Social', obraSocialNombre: 'PAMI', arancel: 0, actualizadoPor: 'uid-rec' }));
+  });
+  it('administración aprueba y cambia la cobertura', async () => {
+    await assertSucceeds(setDoc(doc(recepcion().firestore(), 'solicitudes/s1'), pedido('uid-rec')));
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'solicitudes/s1'), { estado: 'APROBADA', resueltoPorUid: 'uid-rec' }));
+    await assertSucceeds(updateDoc(doc(admin().firestore(), 'solicitudes/s1'), { estado: 'APROBADA', resueltoPorUid: 'uid-adm' }));
+    await assertSucceeds(updateDoc(doc(admin().firestore(), 'turnos/t1'), { modalidadPago: 'Obra Social', obraSocialNombre: 'PAMI', arancel: 0, actualizadoPor: 'uid-adm' }));
+    await assertFails(updateDoc(doc(admin().firestore(), 'turnos/t1'), { modalidadPago: 'Particular', obraSocialNombre: 'PAMI', arancel: 0, actualizadoPor: 'uid-adm' }));
+  });
+});
+
 describe('borrar estudios', () => {
   it('recepción borra estudios no informados; los informados solo administración; el médico no', async () => {
     await assertFails(deleteDoc(doc(medico().firestore(), 'estudios/s1')));

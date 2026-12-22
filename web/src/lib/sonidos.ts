@@ -165,21 +165,66 @@ function bip(c: AudioContext, freq: number, inicio: number, dur: number, vol: nu
   osc.stop(inicio + dur);
 }
 
+/** Chasquido de ruido filtrado: el "chk" metálico de las consolas. */
+function ruido(c: AudioContext, inicio: number, dur: number, vol: number, frecuencia = 2500, q = 1.2) {
+  const largo = Math.max(1, Math.floor(c.sampleRate * dur));
+  const buffer = c.createBuffer(1, largo, c.sampleRate);
+  const datos = buffer.getChannelData(0);
+  for (let i = 0; i < largo; i++) datos[i] = (Math.random() * 2 - 1) * (1 - i / largo);
+  const src = c.createBufferSource();
+  const filtro = c.createBiquadFilter();
+  const gain = c.createGain();
+  src.buffer = buffer;
+  filtro.type = 'bandpass';
+  filtro.frequency.value = frecuencia;
+  filtro.Q.value = q;
+  gain.gain.value = vol;
+  src.connect(filtro);
+  filtro.connect(gain);
+  gain.connect(c.destination);
+  src.start(inicio);
+}
+
+/** Tono "de computadora": onda cuadrada con un leve temblor (vibrato rápido). */
+function zumbido(c: AudioContext, freq: number, inicio: number, dur: number, vol: number, tipo: OscillatorType = 'square') {
+  const osc = c.createOscillator();
+  const lfo = c.createOscillator();
+  const lfoGain = c.createGain();
+  const gain = c.createGain();
+  osc.type = tipo;
+  osc.frequency.setValueAtTime(freq, inicio);
+  lfo.frequency.value = 38;
+  lfoGain.gain.value = freq * 0.03;
+  lfo.connect(lfoGain);
+  lfoGain.connect(osc.frequency);
+  gain.gain.setValueAtTime(vol, inicio);
+  gain.gain.setValueAtTime(vol, inicio + dur * 0.7);
+  gain.gain.exponentialRampToValueAtTime(0.0008, inicio + dur);
+  osc.connect(gain);
+  gain.connect(c.destination);
+  osc.start(inicio); lfo.start(inicio);
+  osc.stop(inicio + dur); lfo.stop(inicio + dur);
+}
+
 type Fx = (c: AudioContext, t: number) => void;
 const FUTURISTA: Record<string, Fx> = {
-  pasar: (c, t) => bip(c, 1760, t, 0.03, 0.025),
-  clic: (c, t) => { bip(c, 1480, t, 0.025, 0.04); bip(c, 620, t + 0.03, 0.045, 0.035); },
-  exito: (c, t) => { bip(c, 880, t, 0.07, 0.04); bip(c, 1318.5, t + 0.08, 0.14, 0.04); },
-  error: (c, t) => { bip(c, 160, t, 0.28, 0.06, 'sawtooth'); bip(c, 152, t, 0.28, 0.05, 'square'); },
-  estado: (c, t) => { bip(c, 1046.5, t, 0.05, 0.035); bip(c, 1568, t + 0.06, 0.07, 0.035); },
-  cancelado: (c, t) => { bip(c, 440, t, 0.1, 0.04); bip(c, 330, t + 0.11, 0.22, 0.04); },
-  borrado: (c, t) => bip(c, 700, t, 0.32, 0.05, 'sawtooth', 70),
-  cobrado: (c, t) => { bip(c, 1975.5, t, 0.05, 0.04); bip(c, 2637, t + 0.06, 0.22, 0.04); bip(c, 2637, t + 0.24, 0.2, 0.015); },
-  abrirInforme: (c, t) => bip(c, 400, t, 0.13, 0.035, 'square', 1200),
-  archivoCargado: (c, t) => [660, 880, 1320].forEach((f, i) => bip(c, f, t + i * 0.05, 0.05, 0.035)),
-  avisar: (c, t) => { bip(c, 300, t, 0.28, 0.035, 'sawtooth', 2000); bip(c, 2093, t + 0.27, 0.1, 0.03); },
-  realizado: (c, t) => { bip(c, 784, t, 0.08, 0.04); bip(c, 1046.5, t + 0.09, 0.15, 0.04); },
-  informado: (c, t) => [523.25, 784, 1046.5, 1568].forEach((f, i) => bip(c, f, t + i * 0.06, 0.09, 0.035)),
+  // Pasar el mouse: "tsk" de ruido muy corto + blip grave
+  pasar: (c, t) => { ruido(c, t, 0.025, 0.25, 4200, 2); bip(c, 520, t, 0.03, 0.025); },
+  // Clic: "chk-chk" metálico
+  clic: (c, t) => { ruido(c, t, 0.03, 0.5, 2600, 1.5); ruido(c, t + 0.045, 0.035, 0.35, 1600, 1.5); bip(c, 140, t, 0.05, 0.05); },
+  // Guardado: "bip-biiip" electrónico con temblor
+  exito: (c, t) => { zumbido(c, 660, t, 0.09, 0.035); zumbido(c, 990, t + 0.11, 0.2, 0.035); },
+  // Error: "acceso denegado" grave y áspero
+  error: (c, t) => { zumbido(c, 110, t, 0.18, 0.06, 'sawtooth'); zumbido(c, 98, t + 0.2, 0.3, 0.06, 'sawtooth'); ruido(c, t, 0.15, 0.2, 400, 0.8); },
+  estado: (c, t) => { ruido(c, t, 0.02, 0.3, 3000, 2); zumbido(c, 880, t + 0.02, 0.07, 0.03); zumbido(c, 1320, t + 0.1, 0.08, 0.03); },
+  cancelado: (c, t) => { zumbido(c, 392, t, 0.12, 0.04); zumbido(c, 262, t + 0.14, 0.26, 0.04); },
+  borrado: (c, t) => { bip(c, 900, t, 0.35, 0.05, 'sawtooth', 60); ruido(c, t + 0.05, 0.3, 0.25, 900, 0.7); },
+  cobrado: (c, t) => { ruido(c, t, 0.03, 0.4, 3500, 2); zumbido(c, 1568, t + 0.03, 0.08, 0.035); zumbido(c, 2093, t + 0.12, 0.25, 0.035); zumbido(c, 2093, t + 0.4, 0.2, 0.012); },
+  abrirInforme: (c, t) => { ruido(c, t, 0.12, 0.25, 1800, 0.9); bip(c, 300, t, 0.14, 0.03, 'square', 900); },
+  archivoCargado: (c, t) => [523, 784, 1046].forEach((f, i) => zumbido(c, f, t + i * 0.06, 0.06, 0.03)),
+  avisar: (c, t) => { bip(c, 200, t, 0.3, 0.035, 'sawtooth', 1800); ruido(c, t + 0.28, 0.04, 0.4, 3000, 2); },
+  realizado: (c, t) => { zumbido(c, 587, t, 0.08, 0.04); zumbido(c, 880, t + 0.1, 0.16, 0.04); },
+  informado: (c, t) => [392, 587, 784, 1175].forEach((f, i) => zumbido(c, f, t + i * 0.07, 0.1, 0.03)),
 };
 
 /** Cada sonido suena solo si el usuario no los apagó: primero el propio, si no el del tema elegido. */

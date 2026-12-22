@@ -65,7 +65,7 @@ export function TarjetaAparatos() {
 
   return (
     <section className="card aparatos">
-      <h3>🔌 Aparatos de Holter y MAPA</h3>
+      <h3>🔌 Horarios y aparatos disponibles</h3>
       <p className="texto-suave">
         Cada aparato se coloca a un paciente por día y se retira a las 24 hs. Si se compra uno nuevo o se rompe, sumalo o restalo:
         los turnos de esos estudios se dan según esta cantidad.

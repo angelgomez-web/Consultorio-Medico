@@ -238,7 +238,10 @@ function EditarMedico({ medico, alCerrar, alGuardar }: { medico: Medico | 'nuevo
   const [f, setF] = useState<Medico>(inicial as Medico);
   const [error, setError] = useState('');
   const [clave, setClave] = useState<unknown>(null);
-  if (clave !== medico) { setClave(medico); setF(inicial as Medico); setError(''); }
+  const [acceso, setAcceso] = useState({ email: '', password: '' });
+  const [guardando, setGuardando] = useState(false);
+  if (clave !== medico) { setClave(medico); setF(inicial as Medico); setError(''); setAcceso({ email: '', password: '' }); }
+  const sinUsuario = medico && medico !== 'nuevo' && !medico.uid;
 
   async function elegirFoto(archivo: File | undefined) {
     if (!archivo) return;
@@ -254,6 +257,10 @@ function EditarMedico({ medico, alCerrar, alGuardar }: { medico: Medico | 'nuevo
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
+    const conAcceso = sinUsuario && (acceso.email.trim() || acceso.password);
+    if (conAcceso && !acceso.email.trim()) return setError('Escribí el correo con el que va a entrar.');
+    if (conAcceso && acceso.password.length < 8) return setError('La contraseña inicial debe tener al menos 8 caracteres.');
+    setGuardando(true);
     try {
       const datos = { ...f, nombre: f.nombre.trim(), valorConsulta: Number(f.valorConsulta) || 0 };
       if (medico === 'nuevo') {
@@ -261,9 +268,19 @@ function EditarMedico({ medico, alCerrar, alGuardar }: { medico: Medico | 'nuevo
         void _id;
         await crearMedico(resto);
       } else await guardarMedico(datos);
+      // Primero los datos y después la cuenta: crear la cuenta vincula el usuario al profesional.
+      if (conAcceso && medico && typeof medico !== 'string') {
+        await Funciones.crearUsuarioPersonal({
+          nombre: datos.nombre, email: acceso.email.trim(), telefono: '', password: acceso.password, rol: 'MEDICO',
+          medico: { medicoId: medico.id },
+        });
+        alert(`Listo: ${datos.nombre} ya puede entrar con ${acceso.email.trim()} y la contraseña inicial. Desde "Mi perfil" puede cambiarla.`);
+      }
       alGuardar();
     } catch (err) {
       setError(mensajeError(err));
+    } finally {
+      setGuardando(false);
     }
   }
 
@@ -287,12 +304,22 @@ function EditarMedico({ medico, alCerrar, alGuardar }: { medico: Medico | 'nuevo
           <Campo etiqueta="Consultorio"><input value={f.consultorio ?? ''} onChange={(e) => setF({ ...f, consultorio: e.target.value })} /></Campo>
           <Campo etiqueta="Valor consulta particular"><input type="number" min="0" value={f.valorConsulta} onChange={(e) => setF({ ...f, valorConsulta: Number(e.target.value) })} /></Campo>
         </div>
-        <label><input type="checkbox" checked={f.activo !== false} onChange={(e) => setF({ ...f, activo: e.target.checked })} /> Activo (aparece para sacar turnos)</label>
-        <label><input type="checkbox" checked={!!f.mostrarEnWeb} onChange={(e) => setF({ ...f, mostrarEnWeb: e.target.checked })} /> Mostrar en la página pública (sección “Nuestros profesionales”)</label>
+        {sinUsuario && (
+          <fieldset className="grupo">
+            <legend>Acceso al sistema</legend>
+            <p className="texto-suave" style={{ marginTop: 0 }}>Todavía no tiene usuario. Completá esto para que pueda entrar; si lo dejás vacío, solo se guardan los datos.</p>
+            <div className="grilla-2">
+              <Campo etiqueta="Correo con el que va a entrar"><input type="email" value={acceso.email} onChange={(e) => setAcceso({ ...acceso, email: e.target.value })} autoComplete="off" /></Campo>
+              <Campo etiqueta="Contraseña inicial" ayuda="Mínimo 8 caracteres. Después la cambia ella."><input type="text" value={acceso.password} onChange={(e) => setAcceso({ ...acceso, password: e.target.value })} autoComplete="new-password" /></Campo>
+            </div>
+          </fieldset>
+        )}
+        <label className="casilla-linea"><input type="checkbox" checked={f.activo !== false} onChange={(e) => setF({ ...f, activo: e.target.checked })} /> Activo (aparece para sacar turnos)</label>
+        <label className="casilla-linea"><input type="checkbox" checked={!!f.mostrarEnWeb} onChange={(e) => setF({ ...f, mostrarEnWeb: e.target.checked })} /> Mostrar en la página pública (sección “Nuestros profesionales”)</label>
         <Aviso tipo="error">{error}</Aviso>
         <div className="fila-botones fila-botones--fin">
           <button type="button" className="btn btn-outline" onClick={alCerrar}>Cancelar</button>
-          <button type="submit" className="btn btn-primary">Guardar</button>
+          <button type="submit" className="btn btn-primary" disabled={guardando}>{guardando ? 'Guardando...' : 'Guardar'}</button>
         </div>
       </form>
     </Modal>

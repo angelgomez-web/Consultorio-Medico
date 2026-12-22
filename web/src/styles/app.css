@@ -840,3 +840,12 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
   .nav-action-blocks { gap: 0.4rem; }
   .nav-action-blocks .btn-nav-pill { padding-left: 0.7rem; padding-right: 0.7rem; }
 }
+/* Escritorio: mismo espaciado en todos los anchos (el contenedor mide 1200 px como máximo) y el menú nunca pisa los botones */
+@media (min-width: 1101px) {
+  .nav-links { flex: 0 0 auto; min-width: auto; }
+}
+@media (min-width: 1251px) {
+  .nav-links .nav-link { padding-left: 0.55rem; padding-right: 0.55rem; letter-spacing: 0.2px; }
+  .nav-action-blocks { gap: 0.5rem; }
+  .nav-action-blocks .btn-nav-pill { padding-left: 0.8rem; padding-right: 0.8rem; }
+}

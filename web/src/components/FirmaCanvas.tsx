@@ -1,5 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import { leerComoDataURL } from '../lib/imagen';
+import { avisar } from '../lib/dialogos';
 
 /** Firma dibujada con el mouse, el dedo o un lápiz; también se puede subir una imagen. */
 export function FirmaCanvas({ valor, alCambiar }: { valor: string; alCambiar: (dataUrl: string) => void }) {
@@ -64,7 +65,7 @@ export function FirmaCanvas({ valor, alCambiar }: { valor: string; alCambiar: (d
           <input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={async (e) => {
             const f = e.target.files?.[0];
             if (!f) return;
-            if (f.size > 200_000) return alert('La imagen de la firma debe pesar menos de 200 KB.');
+            if (f.size > 200_000) return void avisar('La imagen de la firma debe pesar menos de 200 KB.');
             alCambiar(await leerComoDataURL(f));
           }} />
         </label>

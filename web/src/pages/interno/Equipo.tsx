@@ -11,6 +11,7 @@ import { ESPECIALIDADES, NOMBRE_ROL } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { pesos } from '../../lib/texto';
 import type { Medico, Usuario } from '../../types';
+import { avisar, confirmar } from '../../lib/dialogos';
 
 export function Equipo() {
   const { usuario } = useUsuario();
@@ -33,7 +34,7 @@ export function Equipo() {
   }
 
   async function recalcular() {
-    if (!confirm('¿Recalcular qué médico atiende a cada paciente a partir de los turnos? Solo agrega asignaciones, no quita ninguna.')) return;
+    if (!await confirmar('¿Recalcular qué médico atiende a cada paciente a partir de los turnos? Solo agrega asignaciones, no quita ninguna.')) return;
     try {
       const r = await Funciones.recalcularAsignaciones();
       setMensaje({ tipo: 'ok', texto: `Listo: ${r.pacientes} pacientes y ${r.estudios} estudios actualizados.` });
@@ -43,7 +44,7 @@ export function Equipo() {
   }
 
   async function borrar(m: Medico) {
-    if (!confirm(`¿Borrar a ${m.nombre}${m.matricula ? ` (matrícula ${m.matricula})` : ''}? Se borra también su agenda de horarios. No se puede deshacer.`)) return;
+    if (!await confirmar(`¿Borrar a ${m.nombre}${m.matricula ? ` (matrícula ${m.matricula})` : ''}? Se borra también su agenda de horarios. No se puede deshacer.`)) return;
     try {
       await borrarMedico(m.id);
       setMensaje({ tipo: 'ok', texto: `${m.nombre} se borró.` });
@@ -94,7 +95,7 @@ export function Equipo() {
                           <button type="button" className="btn btn-outline" onClick={() => setCambiandoRol(u)}>Cambiar rol</button>
                           {u.activo === false
                             ? <button type="button" className="btn btn-outline" onClick={() => void cambiarAcceso(u.uid, true)}>Reactivar</button>
-                            : <button type="button" className="btn btn-outline texto-peligro" onClick={() => { if (confirm(`¿Quitar el acceso de ${u.nombre}?`)) void cambiarAcceso(u.uid, false); }}>Desactivar</button>}
+                            : <button type="button" className="btn btn-outline texto-peligro" onClick={async () => { if (await confirmar(`¿Quitar el acceso de ${u.nombre}?`)) void cambiarAcceso(u.uid, false); }}>Desactivar</button>}
                         </div>
                       )}
                     </td>
@@ -274,7 +275,7 @@ function EditarMedico({ medico, alCerrar, alGuardar }: { medico: Medico | 'nuevo
           nombre: datos.nombre, email: acceso.email.trim(), telefono: '', password: acceso.password, rol: 'MEDICO',
           medico: { medicoId: medico.id },
         });
-        alert(`Listo: ${datos.nombre} ya puede entrar con ${acceso.email.trim()} y la contraseña inicial. Desde "Mi perfil" puede cambiarla.`);
+        void avisar(`Listo: ${datos.nombre} ya puede entrar con ${acceso.email.trim()} y la contraseña inicial. Desde "Mi perfil" puede cambiarla.`);
       }
       alGuardar();
     } catch (err) {
@@ -398,7 +399,7 @@ function CambiarRol({ cuenta, medicos, alCerrar, alGuardar }: {
   async function guardar(e: FormEvent) {
     e.preventDefault();
     if (!cuenta) return;
-    if (rol === 'ADMIN' && !confirm(`¿Darle a ${cuenta.nombre} acceso total de administración (equipo, historias clínicas, respaldo)?`)) return;
+    if (rol === 'ADMIN' && !await confirmar(`¿Darle a ${cuenta.nombre} acceso total de administración (equipo, historias clínicas, respaldo)?`)) return;
     setGuardando(true);
     setError('');
     try {

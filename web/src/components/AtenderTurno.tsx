@@ -16,6 +16,7 @@ import { Sonidos } from '../lib/sonidos';
 import { pesos } from '../lib/texto';
 import type { Turno } from '../types';
 import { Aviso, Campo, EstudioBadge, Modal, OpcionesObraSocial } from './ui';
+import { confirmar } from '../lib/dialogos';
 
 /**
  * Botón para abrir el turno. Una vez atendido o cobrado ya no invita a "Atender":
@@ -129,7 +130,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
     setError('');
     try {
       if (rol === 'ADMIN') {
-        if (!confirm(`¿Pasar el turno de ${turno.pacienteNombre} de "${coberturaActual}" a "${nuevaCobertura}"?`)) return;
+        if (!await confirmar(`¿Pasar el turno de ${turno.pacienteNombre} de "${coberturaActual}" a "${nuevaCobertura}"?`)) return;
         await cambiarCoberturaTurno(turno.id, nuevaCobertura, usuario.uid);
         Sonidos.estado();
         alGuardar?.();
@@ -151,7 +152,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
 
   async function reprogramar() {
     if (!turno || !nuevaFecha || !nuevaHora) return;
-    if (!confirm(`¿Pasar el turno de ${turno.pacienteNombre} al ${fechaConDia(nuevaFecha)} a las ${nuevaHora} hs? El horario actual queda libre.`)) return;
+    if (!await confirmar(`¿Pasar el turno de ${turno.pacienteNombre} al ${fechaConDia(nuevaFecha)} a las ${nuevaHora} hs? El horario actual queda libre.`)) return;
     setReprogramando(true);
     setError('');
     try {
@@ -177,7 +178,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
       setError('Revisá el monto cobrado.');
       return;
     }
-    if (estado === 'CANCELADO' && !confirm(`¿Cancelar el turno de ${turno.pacienteNombre}? El horario queda libre y no se puede deshacer.`)) return;
+    if (estado === 'CANCELADO' && !await confirmar(`¿Cancelar el turno de ${turno.pacienteNombre}? El horario queda libre y no se puede deshacer.`)) return;
     setGuardando(true);
     setError('');
     try {

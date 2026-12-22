@@ -18,6 +18,7 @@ import { SolicitudesPendientes } from '../../components/Solicitudes';
 import { ESTADOS_ABIERTOS } from '../../logic/dominio';
 import { Sonidos } from '../../lib/sonidos';
 import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
+import { confirmar } from '../../lib/dialogos';
 
 type Periodo = 'hoy' | 'manana' | 'semana' | 'proximos30' | 'mes' | 'pasados30' | 'personalizado';
 
@@ -149,7 +150,7 @@ export function Turnero() {
 
   async function borrar(t: Turno) {
     const extra = t.cobrado ? ' Tiene un cobro registrado: también desaparece de la caja.' : '';
-    if (!confirm(`¿BORRAR el turno de ${t.pacienteNombre} (${fechaConDia(t.fecha)} ${t.hora} hs)?${extra} No queda registro y no se puede deshacer. Si el paciente no viene, mejor usá "Cancelado".`)) return;
+    if (!await confirmar(`¿BORRAR el turno de ${t.pacienteNombre} (${fechaConDia(t.fecha)} ${t.hora} hs)?${extra} No queda registro y no se puede deshacer. Si el paciente no viene, mejor usá "Cancelado".`)) return;
     try {
       await borrarTurno(t.id);
       Sonidos.borrado();
@@ -159,7 +160,7 @@ export function Turnero() {
   }
 
   async function cambiarEstado(t: Turno, estado: EstadoTurno) {
-    if (estado === 'CANCELADO' && !confirm(`¿Cancelar el turno de ${t.pacienteNombre} (${fechaConDia(t.fecha)} ${t.hora} hs)? El horario queda libre y no se puede deshacer.`)) return;
+    if (estado === 'CANCELADO' && !await confirmar(`¿Cancelar el turno de ${t.pacienteNombre} (${fechaConDia(t.fecha)} ${t.hora} hs)? El horario queda libre y no se puede deshacer.`)) return;
     try {
       await cambiarEstadoTurno(t.id, estado, usuario.uid);
       if (estado === 'CANCELADO') Sonidos.cancelado(); else Sonidos.estado();

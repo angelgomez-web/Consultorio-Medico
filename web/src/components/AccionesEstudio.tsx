@@ -5,6 +5,7 @@ import { imprimirEstudio } from '../lib/imprimir';
 import { avisarEstudio, descargarPdfEstudio } from '../lib/pdfEstudio';
 import { Sonidos } from '../lib/sonidos';
 import type { Estudio } from '../types';
+import { avisar as mostrarAviso } from '../lib/dialogos';
 
 /**
  * Imprimir, descargar en PDF y (para el equipo) avisar al paciente con el PDF por WhatsApp.
@@ -19,7 +20,7 @@ export function AccionesEstudio({ estudio, conAviso = false }: { estudio: Estudi
     try {
       await accion();
     } catch (e) {
-      alert(mensajeError(e));
+      void mostrarAviso(mensajeError(e));
     } finally {
       setOcupado('');
     }

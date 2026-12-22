@@ -14,6 +14,7 @@ import { normalizar } from '../../lib/texto';
 import { Sonidos } from '../../lib/sonidos';
 import type { Estudio, Paciente } from '../../types';
 import { CargarInforme, NuevoEstudio } from './SeguimientoEstudios';
+import { confirmar } from '../../lib/dialogos';
 
 export function Estudios() {
   const { usuario, rol } = useUsuario();
@@ -53,7 +54,7 @@ export function Estudios() {
   }
 
   async function borrar(e: Estudio) {
-    if (!confirm(`¿Estás seguro de borrar el estudio ${e.tipo} de ${e.pacienteNombre}?`)) return;
+    if (!await confirmar(`¿Estás seguro de borrar el estudio ${e.tipo} de ${e.pacienteNombre}?`)) return;
     try {
       await borrarEstudio(e.id);
       Sonidos.borrado();

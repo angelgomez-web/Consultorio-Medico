@@ -9,6 +9,7 @@ import { mensajeError } from '../../lib/errores';
 import { fechaConDia, hoyLocal } from '../../lib/fechas';
 import type { Turno } from '../../types';
 import { Sonidos } from '../../lib/sonidos';
+import { confirmar } from '../../lib/dialogos';
 
 export function MisTurnos() {
   const { usuario } = useUsuario();
@@ -26,7 +27,7 @@ export function MisTurnos() {
   const anteriores = (turnos ?? []).filter((t) => !proximos.includes(t));
 
   async function cancelar(t: Turno) {
-    if (!confirm(`¿Cancelar el turno del ${fechaConDia(t.fecha)} a las ${t.hora} hs?`)) return;
+    if (!await confirmar(`¿Cancelar el turno del ${fechaConDia(t.fecha)} a las ${t.hora} hs?`)) return;
     try {
       await cambiarEstadoTurno(t.id, 'CANCELADO', usuario.uid);
       Sonidos.cancelado();

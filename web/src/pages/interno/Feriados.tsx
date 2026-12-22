@@ -6,6 +6,7 @@ import { useUsuario } from '../../auth/AuthContext';
 import { Aviso, Cargando, Vacio } from '../../components/ui';
 import { mensajeError } from '../../lib/errores';
 import { fechaConDia, hoyLocal } from '../../lib/fechas';
+import { confirmar } from '../../lib/dialogos';
 
 export function Feriados() {
   const { rol } = useUsuario();
@@ -62,7 +63,7 @@ export function Feriados() {
                 <span><strong>{fechaConDia(f.fecha)}</strong> — {f.motivo}</span>
                 {puedeEditar && f.fecha >= hoy && (
                   <button type="button" className="link-boton texto-peligro" onClick={async () => {
-                    if (!confirm(`¿Quitar el feriado del ${fechaConDia(f.fecha)}?`)) return;
+                    if (!await confirmar(`¿Quitar el feriado del ${fechaConDia(f.fecha)}?`)) return;
                     try { await quitarFeriado(f.fecha); await refrescar(); } catch (err) { setError(mensajeError(err)); }
                   }}>Quitar</button>
                 )}

@@ -14,6 +14,7 @@ import { mensajeError } from '../../lib/errores';
 import { calcularEdad } from '../../lib/fechas';
 import { soloDigitos } from '../../lib/texto';
 import type { Paciente } from '../../types';
+import { confirmar } from '../../lib/dialogos';
 
 /** Buscador + listado paginado de pacientes. `destino` arma el enlace de cada paciente. */
 export function BuscadorPacientes({ destino, titulo, permitirAlta = true }: {
@@ -33,7 +34,7 @@ export function BuscadorPacientes({ destino, titulo, permitirAlta = true }: {
   const [errorBorrar, setErrorBorrar] = useState('');
 
   async function borrar(p: Paciente) {
-    if (!confirm(`¿Estás seguro de borrar a ${p.nombre} (DNI ${p.dni}) con todos sus turnos y estudios? No se puede deshacer.`)) return;
+    if (!await confirmar(`¿Estás seguro de borrar a ${p.nombre} (DNI ${p.dni}) con todos sus turnos y estudios? No se puede deshacer.`)) return;
     setBorrando(p.dni);
     setErrorBorrar('');
     try {

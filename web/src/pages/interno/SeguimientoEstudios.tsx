@@ -13,6 +13,7 @@ import { fechaConDia, hoyLocal } from '../../lib/fechas';
 import { ACEPTA_ARCHIVO, MAX_MB_ARCHIVO, subirArchivoEstudio, validarArchivo } from '../../lib/archivoEstudio';
 import { guardarSonido, sonidoActivo, Sonidos } from '../../lib/sonidos';
 import type { Estudio, Paciente } from '../../types';
+import { confirmar } from '../../lib/dialogos';
 
 /** Seguimiento Indicado → Realizado → Informado de los estudios de un paciente. */
 export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
@@ -38,7 +39,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
 
   async function borrar(e: Estudio) {
     const aviso = e.estado === 'INFORMADO' ? ' Ya tiene informe: se borra también el informe y su archivo.' : '';
-    if (!confirm(`¿Estás seguro de borrar el estudio ${e.tipo} del ${fechaConDia(e.fecha)}?${aviso}`)) return;
+    if (!await confirmar(`¿Estás seguro de borrar el estudio ${e.tipo} del ${fechaConDia(e.fecha)}?${aviso}`)) return;
     try {
       await borrarEstudio(e.id);
       Sonidos.borrado();

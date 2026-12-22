@@ -3,11 +3,12 @@ import type { DocumentoClinico, Estudio, Turno } from '../types';
 import { pesos } from './texto';
 import { fechaConDia } from './fechas';
 import { escaparHTML as e, urlImagenSegura } from './html';
+import { avisar } from './dialogos';
 
 function abrirParaImprimir(titulo: string, cuerpo: string): void {
   const win = window.open('', '_blank', 'width=850,height=700');
   if (!win) {
-    alert('El navegador bloqueó la ventana de impresión. Permití las ventanas emergentes para este sitio.');
+    void avisar('El navegador bloqueó la ventana de impresión. Permití las ventanas emergentes para este sitio.');
     return;
   }
   win.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${e(titulo)}</title>

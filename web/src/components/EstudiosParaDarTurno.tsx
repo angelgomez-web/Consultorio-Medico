@@ -12,6 +12,7 @@ import { Sonidos } from '../lib/sonidos';
 import { linkWhatsApp } from '../lib/whatsapp';
 import type { Estudio } from '../types';
 import { Aviso, EstudioBadge } from './ui';
+import { confirmar } from '../lib/dialogos';
 
 /** Cuántos estudios pedidos esperan turno (para el número rojo del menú). */
 export function useEstudiosParaDarTurno(habilitado: boolean) {
@@ -36,7 +37,7 @@ export function EstudiosParaDarTurno() {
   const hoy = hoyLocal();
 
   async function borrar(e: Estudio) {
-    if (!confirm(`¿BORRAR el pedido de ${e.tipo} de ${e.pacienteNombre}? Desaparece también de su ficha. No se puede deshacer.`)) return;
+    if (!await confirmar(`¿BORRAR el pedido de ${e.tipo} de ${e.pacienteNombre}? Desaparece también de su ficha. No se puede deshacer.`)) return;
     setErrorAccion('');
     try {
       await borrarEstudio(e.id);
@@ -49,7 +50,7 @@ export function EstudiosParaDarTurno() {
   }
 
   async function quitar(e: Estudio) {
-    if (!confirm(`¿Sacar el ${e.tipo} de ${e.pacienteNombre} de esta lista sin darle turno? (El estudio sigue en su ficha como pedido.)`)) return;
+    if (!await confirmar(`¿Sacar el ${e.tipo} de ${e.pacienteNombre} de esta lista sin darle turno? (El estudio sigue en su ficha como pedido.)`)) return;
     setErrorAccion('');
     try {
       await descartarPedidoDeTurno(e.id);

@@ -7,6 +7,7 @@ import { fechaConDia } from '../lib/fechas';
 import { Sonidos } from '../lib/sonidos';
 import type { Solicitud } from '../types';
 import { Aviso } from './ui';
+import { confirmar, preguntar } from '../lib/dialogos';
 
 export function useSolicitudesPendientes(habilitado: boolean) {
   return useQuery({ queryKey: ['solicitudes'], queryFn: solicitudesPendientes, enabled: habilitado, refetchInterval: 60_000 });
@@ -27,10 +28,10 @@ export function SolicitudesPendientes() {
   async function resolver(s: Solicitud, aprobar: boolean) {
     let respuesta = '';
     if (!aprobar) {
-      const r = prompt('¿Por qué se rechaza? (opcional, lo ve recepción)');
+      const r = await preguntar('¿Por qué se rechaza? (opcional, lo ve recepción)');
       if (r === null) return;
       respuesta = r;
-    } else if (!confirm(`¿Aprobar y pasar el turno de ${s.pacienteNombre} de "${s.de}" a "${s.a}"?`)) return;
+    } else if (!await confirmar(`¿Aprobar y pasar el turno de ${s.pacienteNombre} de "${s.de}" a "${s.a}"?`)) return;
     setTrabajando(s.id);
     setError('');
     try {

@@ -18,6 +18,7 @@ import type { Paciente, Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
 import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
 import { SeguimientoEstudios } from './SeguimientoEstudios';
+import { confirmar } from '../../lib/dialogos';
 
 export function PacienteDetalle() {
   const { dni = '' } = useParams();
@@ -247,7 +248,7 @@ function BotonBorrarPaciente({ paciente }: { paciente: Paciente }) {
   const [error, setError] = useState('');
 
   async function borrar() {
-    if (!confirm(`¿Estás seguro de borrar a ${paciente.nombre} (DNI ${paciente.dni}) con todos sus turnos y estudios? No se puede deshacer.`)) return;
+    if (!await confirmar(`¿Estás seguro de borrar a ${paciente.nombre} (DNI ${paciente.dni}) con todos sus turnos y estudios? No se puede deshacer.`)) return;
     setError('');
     try {
       await borrarPaciente(paciente.dni, setEstado);

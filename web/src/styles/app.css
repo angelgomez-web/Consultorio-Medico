@@ -812,3 +812,9 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 @media (prefers-reduced-motion: reduce) { .etiqueta-entregado--recien { animation: none; } }
 .dialogo__opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.5rem; margin-bottom: 1rem; }
 .dialogo__opciones .btn { min-height: 48px; }
+
+/* Volver arriba: encima del botón de WhatsApp */
+.volver-arriba { position: fixed; right: 31px; bottom: 96px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #fff; color: #c8102e; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22); display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 900; transition: transform 0.2s ease; }
+.volver-arriba:hover { transform: translateY(-3px); }
+.volver-arriba:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .volver-arriba { transition: none; } .volver-arriba:hover { transform: none; } }

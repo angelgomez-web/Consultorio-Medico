@@ -125,6 +125,11 @@ function iniciales(nombre: string): string {
   return nombre.replace(/^(dr|dra|lic)\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('');
 }
 
+function irArriba() {
+  const suave = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: 0, behavior: suave ? 'smooth' : 'auto' });
+}
+
 export function Inicio() {
   const s = useSesion();
   const navigate = useNavigate();
@@ -136,6 +141,14 @@ export function Inicio() {
   const [progOffset, setProgOffset] = useState(0);
   const claseNav = useNavbarInteligente();
   const [menuAbierto, setMenuAbierto] = useState(false);
+  // Botón "Volver arriba": aparece después de bajar un poco.
+  const [verArriba, setVerArriba] = useState(false);
+  useEffect(() => {
+    const alBajar = () => setVerArriba(window.scrollY > 600);
+    alBajar();
+    addEventListener('scroll', alBajar, { passive: true });
+    return () => removeEventListener('scroll', alBajar);
+  }, []);
   const paciente = s.rol === 'PACIENTE' ? s.usuario : null;
 
   const { data: misTurnos = [] } = useQuery({
@@ -486,8 +499,14 @@ export function Inicio() {
             </ul>
           </div>
         </div>
-        <p className="footer-legal">© {new Date().getFullYear()} {CLINICA.nombre} · <Link to="/privacidad">Política de privacidad</Link></p>
+        <p className="footer-legal">© {new Date().getFullYear()} {CLINICA.nombre} · <Link to="/privacidad">Política de privacidad</Link> · <a href="#inicio" onClick={(e) => { e.preventDefault(); irArriba(); }}>Volver arriba ↑</a></p>
       </footer>
+
+      {verArriba && (
+        <button type="button" className="volver-arriba" onClick={irArriba} title="Volver arriba" aria-label="Volver arriba">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+        </button>
+      )}
 
       <a
         href={`https://wa.me/${CLINICA.whatsapp}?text=${encodeURIComponent(`Hola ${CLINICA.nombre}, quisiera consultar por un turno.`)}`}

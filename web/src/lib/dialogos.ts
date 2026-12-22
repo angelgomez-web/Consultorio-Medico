@@ -20,9 +20,9 @@ const PELIGRO = /\b(borrar|cancelar el|quitar|desactivar|eliminar)\b/i;
 function abrir(mensaje: string, tipo: 'aviso' | 'confirmar' | 'preguntar', op: Opciones = {}): Promise<string | null> {
   return new Promise((resolver) => {
     const d = document.createElement('dialog');
-    d.className = 'modal dialogo';
     d.style.maxWidth = '460px';
     const peligro = op.peligro ?? (tipo === 'confirmar' && PELIGRO.test(mensaje));
+    d.className = peligro ? 'modal dialogo dialogo--peligro' : 'modal dialogo';
     const titulo = op.titulo ?? (tipo === 'aviso' ? 'Aviso' : tipo === 'preguntar' ? 'Completá el dato' : peligro ? '¿Estás seguro?' : 'Confirmar');
 
     const cont = document.createElement('div');

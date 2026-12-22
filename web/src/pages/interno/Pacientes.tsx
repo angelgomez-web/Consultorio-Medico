@@ -34,7 +34,15 @@ export function BuscadorPacientes({ destino, titulo, permitirAlta = true }: {
   const [errorBorrar, setErrorBorrar] = useState('');
 
   async function borrar(p: Paciente) {
-    if (!await confirmar(`¿Estás seguro de borrar a ${p.nombre} (DNI ${p.dni}) con todos sus turnos y estudios? No se puede deshacer.`)) return;
+    const seguro = await confirmar(
+      `Vas a borrar a ${p.nombre} (DNI ${p.dni}).
+
+Se borran también todos sus turnos, sus estudios y su cuenta del portal. No se puede deshacer.
+
+Si tiene evoluciones o documentos en la historia clínica, el sistema no lo deja borrar.`,
+      { titulo: "⚠️ Borrar paciente", aceptar: "Sí, borrar paciente", cancelar: "No, volver", peligro: true },
+    );
+    if (!seguro) return;
     setBorrando(p.dni);
     setErrorBorrar('');
     try {

@@ -248,7 +248,15 @@ function BotonBorrarPaciente({ paciente }: { paciente: Paciente }) {
   const [error, setError] = useState('');
 
   async function borrar() {
-    if (!await confirmar(`¿Estás seguro de borrar a ${paciente.nombre} (DNI ${paciente.dni}) con todos sus turnos y estudios? No se puede deshacer.`)) return;
+    const seguro = await confirmar(
+      `Vas a borrar a ${paciente.nombre} (DNI ${paciente.dni}).
+
+Se borran también todos sus turnos, sus estudios y su cuenta del portal. No se puede deshacer.
+
+Si tiene evoluciones o documentos en la historia clínica, el sistema no lo deja borrar.`,
+      { titulo: "⚠️ Borrar paciente", aceptar: "Sí, borrar paciente", cancelar: "No, volver", peligro: true },
+    );
+    if (!seguro) return;
     setError('');
     try {
       await borrarPaciente(paciente.dni, setEstado);

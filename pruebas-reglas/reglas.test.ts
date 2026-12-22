@@ -74,6 +74,7 @@ beforeEach(async () => {
     };
     await setDoc(doc(db, 'agendas/sosa'), { medicoId: 'sosa', ...agenda });
     await setDoc(doc(db, 'equipos/holter'), { cantidad: 2 });
+    await setDoc(doc(db, 'equipos/agenda'), { inicio: '08:15', fin: '12:00', intervalo: 15 });
     await setDoc(doc(db, 'agendas/m2'), { medicoId: 'm2', ...agenda });
     await setDoc(doc(db, 'turnos/t1'), turnoBase);
     await setDoc(doc(db, 'turnos/t2'), { ...turnoBase, medicoId: 'm2', pacienteId: '22222222', pacienteUid: 'uid-pac2' });
@@ -131,10 +132,14 @@ function reservar(r: Reserva) {
     busqueda: 'ana 11111111', recordatorio24hEnviado: false, creadoEn: serverTimestamp(),
     ...r.extra,
   });
-  if (!r.sinCandado) {
+  if (!r.sinCandado && r.aparato === undefined) {
     b.set(doc(r.db, `ocupacion/${medicoId}_${fecha}_${hora.replace(':', '')}`), {
       turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp(),
     });
+  }
+  // Holter/MAPA: candado del horario de colocación (no de la agenda del médico)
+  if (!r.sinCandado && r.aparato !== undefined) {
+    b.set(doc(r.db, `colocaciones/${fecha}_${hora.replace(':', '')}`), { turnoId: turnoRef.id, fecha, hora, creadoEn: serverTimestamp() });
   }
   if (r.aparato !== undefined && !r.sinCandadoAparato) {
     b.set(doc(r.db, `aparatos/holter_${fecha}_${r.aparato}`), { tipo: 'holter', fecha, hora, numero: r.aparato, turnoId: turnoRef.id, creadoEn: serverTimestamp() });
@@ -445,6 +450,9 @@ describe('cambiar el rol de una cuenta', () => {
 describe('aparatos de Holter y MAPA', () => {
   it('recepción cambia la cantidad de aparatos; el médico y el paciente no', async () => {
     await assertSucceeds(setDoc(doc(recepcion().firestore(), 'equipos/holter'), { cantidad: 3 }));
+    await assertSucceeds(setDoc(doc(recepcion().firestore(), 'equipos/agenda'), { inicio: '08:15', fin: '11:00', intervalo: 15 }));
+    await assertFails(setDoc(doc(recepcion().firestore(), 'equipos/agenda'), { inicio: '8', fin: '11:00', intervalo: 15 }));
+    await assertFails(setDoc(doc(medico().firestore(), 'equipos/agenda'), { inicio: '08:15', fin: '11:00', intervalo: 15 }));
     await assertFails(setDoc(doc(medico().firestore(), 'equipos/holter'), { cantidad: 9 }));
     await assertFails(setDoc(doc(paciente().firestore(), 'equipos/presurometria'), { cantidad: 1 }));
     await assertFails(setDoc(doc(recepcion().firestore(), 'equipos/ecografo'), { cantidad: 1 }));
@@ -454,6 +462,11 @@ describe('aparatos de Holter y MAPA', () => {
     await assertSucceeds(comoRecepcion({ hora: '09:30', aparato: 1 }));
     await assertFails(comoRecepcion({ hora: '10:00', aparato: 1 }));
     await assertFails(comoRecepcion({ hora: '10:00', aparato: 2 }));
+    // 08:15 vale para aparatos (aunque no esté en la grilla de la doctora); 08:20 no
+    await assertSucceeds(comoRecepcion({ hora: '08:15', aparato: 1, fecha: masDias(LUNES, 1) }));
+    await assertFails(comoRecepcion({ hora: '08:20', aparato: 0, fecha: masDias(LUNES, 1) }));
+    // Holter y MAPA no a la misma hora: el horario de colocación ya está tomado
+    await assertFails(comoRecepcion({ hora: '08:15', aparato: 0, fecha: masDias(LUNES, 1) }));
     // Sin tomar un aparato, un Holter no se puede dar
     await assertFails(comoRecepcion({ hora: '10:30', extra: { motivo: 'Holter' } }));
   });

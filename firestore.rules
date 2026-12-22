@@ -271,10 +271,50 @@ service cloud.firestore {
     match /equipos/{tipo} {
       allow read: if tieneRol();
       allow write: if gestiona()
-        && tipo in ['holter', 'presurometria']
-        && request.resource.data.keys().hasOnly(['cantidad', 'actualizadoEn', 'actualizadoPor'])
-        && request.resource.data.cantidad is int
-        && request.resource.data.cantidad >= 0 && request.resource.data.cantidad <= 20;
+        && ((tipo in ['holter', 'presurometria']
+            && request.resource.data.keys().hasOnly(['cantidad', 'actualizadoEn', 'actualizadoPor'])
+            && request.resource.data.cantidad is int
+            && request.resource.data.cantidad >= 0 && request.resource.data.cantidad <= 20)
+          // equipos/agenda: horario de colocación (lo hace recepción, no ocupa la agenda del médico)
+          || (tipo == 'agenda'
+            && request.resource.data.keys().hasOnly(['inicio', 'fin', 'intervalo', 'actualizadoEn', 'actualizadoPor'])
+            && request.resource.data.inicio is string && request.resource.data.inicio.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+            && request.resource.data.fin is string && request.resource.data.fin.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+            && request.resource.data.intervalo in [10, 15, 20, 30]));
+    }
+
+    // Horario de colocación de Holter/MAPA: de lunes a viernes, entre inicio y fin, cada "intervalo" minutos.
+    function horarioDeAparatos(fecha, hora) {
+      let cfg = get(/databases/$(database)/documents/equipos/agenda).data;
+      let f = fecha.split('-');
+      let dia = timestamp.date(int(f[0]), int(f[1]), int(f[2]));
+      let ds = dia.dayOfWeek() % 7;
+      let m = aMinutos(hora);
+      let ini = aMinutos(cfg.inicio);
+      return ds >= 1 && ds <= 5
+        && !exists(/databases/$(database)/documents/feriados/$(fecha))
+        && m >= ini && m < aMinutos(cfg.fin) && (m - ini) % cfg.intervalo == 0
+        && dia + duration.value(m + 180, 'm') > request.time
+        && dia < request.time + duration.value(366, 'd');
+    }
+    function rutaColocacion(fecha, hora) {
+      return /databases/$(database)/documents/colocaciones/$(fecha + '_' + hora.replace(':', ''));
+    }
+
+    // Candado del horario de colocación (Holter y MAPA comparten la grilla: uno por horario).
+    match /colocaciones/{id} {
+      allow read: if tieneRol();
+      allow create: if tieneRol()
+        && request.resource.data.keys().hasOnly(['turnoId', 'fecha', 'hora', 'creadoEn'])
+        && request.resource.data.turnoId is string
+        && request.resource.data.hora is string
+        && id == request.resource.data.fecha + '_' + request.resource.data.hora.replace(':', '')
+        && !exists(rutaTurno(request.resource.data.turnoId))
+        && getAfter(rutaTurno(request.resource.data.turnoId)).data.fecha == request.resource.data.fecha
+        && getAfter(rutaTurno(request.resource.data.turnoId)).data.hora == request.resource.data.hora;
+      allow delete: if (esAdmin() && !existsAfter(rutaTurno(resource.data.turnoId)))
+        || (tieneRol() && getAfter(rutaTurno(resource.data.turnoId)).data.estado == 'CANCELADO');
+      allow update: if false;
     }
 
     // Uso de un aparato en un día (id = tipo_fecha_número). Se toma junto con el turno:
@@ -345,9 +385,14 @@ service cloud.firestore {
         && d.pacienteEmail is string && d.pacienteEmail.size() <= 120
         && d.busqueda is string && d.busqueda.size() <= 200
         && d.recordatorio24hEnviado is bool
-        && !exists(rutaOcupacion(d.medicoId, d.fecha, d.hora))
-        && getAfter(rutaOcupacion(d.medicoId, d.fecha, d.hora)).data.turnoId == turnoId
-        && horarioEnAgenda(d.medicoId, d.fecha, d.hora);
+        // Holter/MAPA: horario de colocación propio (no ocupa la agenda del médico). El resto: agenda del médico.
+        && (d.motivo in ['Holter', 'Presurometría']
+          ? (!exists(rutaColocacion(d.fecha, d.hora))
+            && getAfter(rutaColocacion(d.fecha, d.hora)).data.turnoId == turnoId
+            && horarioDeAparatos(d.fecha, d.hora))
+          : (!exists(rutaOcupacion(d.medicoId, d.fecha, d.hora))
+            && getAfter(rutaOcupacion(d.medicoId, d.fecha, d.hora)).data.turnoId == turnoId
+            && horarioEnAgenda(d.medicoId, d.fecha, d.hora)));
     }
 
     // El rol y el perfil se leen una sola vez (las reglas tienen un tope de 1000 operaciones por escritura)

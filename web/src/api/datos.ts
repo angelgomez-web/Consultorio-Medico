@@ -6,7 +6,7 @@ import {
 import type { EstadoEstudio, EstadoTurno, MedioPago, TipoDocumento } from '../config/constants';
 import { auth, db } from '../lib/firebase';
 import { idOcupacion } from '../logic/agenda';
-import { aparatoDelMotivo, APARATOS_POR_DEFECTO, TIPOS_APARATO, type TipoAparato } from '../logic/dominio';
+import { AGENDA_APARATOS_POR_DEFECTO, aparatoDelMotivo, APARATOS_POR_DEFECTO, idColocacion, TIPOS_APARATO, type AgendaAparatos, type TipoAparato } from '../logic/dominio';
 import { diasAnteriores, type UsoAparato } from '../logic/aparatos';
 import type { DatosArchivo } from '../lib/archivoEstudio';
 import { hoyLocal } from '../lib/fechas';
@@ -287,7 +287,7 @@ export async function turnosDePaciente(dni: string, medicoId?: string | null): P
  */
 /** Al cancelar: libera el horario y, si era Holter/MAPA, el aparato de ese día. */
 async function liberarCandados(b: ReturnType<typeof writeBatch>, id: string, t: Turno): Promise<void> {
-  const refs = [doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora))];
+  const refs = [doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora)), doc(db, 'colocaciones', idColocacion(t.fecha, t.hora))];
   const tipo = aparatoDelMotivo(t.motivo);
   if (tipo && typeof t.aparato === 'number') refs.push(doc(db, 'aparatos', `${tipo}_${t.fecha}_${t.aparato}`));
   const snaps = await Promise.all(refs.map((r) => getDoc(r).catch(() => null)));
@@ -325,7 +325,7 @@ export async function borrarTurno(id: string): Promise<void> {
   const t = snap.data() as Turno;
   const b = writeBatch(db);
   b.delete(ref);
-  const candados = [doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora))];
+  const candados = [doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora)), doc(db, 'colocaciones', idColocacion(t.fecha, t.hora))];
   const tipo = aparatoDelMotivo(t.motivo);
   if (tipo && typeof t.aparato === 'number') candados.push(doc(db, 'aparatos', `${tipo}_${t.fecha}_${t.aparato}`));
   const snaps = await Promise.all(candados.map((r) => getDoc(r).catch(() => null)));
@@ -601,6 +601,15 @@ export async function obtenerEquipos(): Promise<Equipos> {
     r[t] = typeof c === 'number' ? c : APARATOS_POR_DEFECTO;
   });
   return r;
+}
+
+export async function obtenerAgendaAparatos(): Promise<AgendaAparatos> {
+  const s = await getDoc(doc(db, 'equipos', 'agenda'));
+  return { ...AGENDA_APARATOS_POR_DEFECTO, ...(s.data() as Partial<AgendaAparatos> | undefined) };
+}
+
+export async function guardarAgendaAparatos(a: AgendaAparatos, uid: string): Promise<void> {
+  await setDoc(doc(db, 'equipos', 'agenda'), { inicio: a.inicio, fin: a.fin, intervalo: a.intervalo, actualizadoEn: serverTimestamp(), actualizadoPor: uid });
 }
 
 export async function guardarEquipo(tipo: TipoAparato, cantidad: number, uid: string): Promise<void> {

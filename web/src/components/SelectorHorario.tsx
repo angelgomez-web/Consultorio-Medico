@@ -15,7 +15,7 @@ export function SelectorHorario({ medicoId, fecha, valor, alCambiar, id, motivo 
   /** Holter / MAPA: los horarios antes de que vuelva un aparato quedan deshabilitados. */
   motivo?: string;
 }) {
-  const { data, isFetching, error } = useHorariosDisponibles(medicoId, fecha);
+  const { data, isFetching, error } = useHorariosDisponibles(medicoId, fecha, motivo);
   const usaAparato = !!aparatoDelMotivo(motivo);
   const { data: aparatos } = useQuery({
     queryKey: ['aparatos', motivo, fecha],

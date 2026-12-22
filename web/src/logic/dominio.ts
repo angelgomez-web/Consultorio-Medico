@@ -23,6 +23,13 @@ export const TIPOS_ESTUDIO = [
 export const TIPOS_APARATO = ['holter', 'presurometria'] as const;
 export type TipoAparato = (typeof TIPOS_APARATO)[number];
 export const NOMBRE_APARATO: Record<TipoAparato, string> = { holter: 'Holter', presurometria: 'MAPA (Presurometría)' };
+/** Horario de colocación de Holter/MAPA (lo hace recepción; no ocupa la agenda del médico). */
+export interface AgendaAparatos { inicio: string; fin: string; intervalo: number }
+export const AGENDA_APARATOS_POR_DEFECTO: AgendaAparatos = { inicio: '08:15', fin: '12:00', intervalo: 15 };
+export const INTERVALOS_APARATOS = [10, 15, 20, 30] as const;
+export function idColocacion(fecha: string, hora: string): string {
+  return `${fecha}_${hora.replace(':', '')}`;
+}
 /** Aparatos de cada tipo si todavía no se configuró la cantidad. */
 export const APARATOS_POR_DEFECTO = 2;
 export function aparatoDelMotivo(motivo: string): TipoAparato | null {

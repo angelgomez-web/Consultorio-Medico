@@ -1,3 +1,4 @@
+import { aparatoDelMotivo } from '../logic/dominio';
 import { useQuery } from '@tanstack/react-query';
 import { listarFeriados, listarMedicos } from './datos';
 import { Funciones } from './funciones';
@@ -23,10 +24,12 @@ export function useFeriados() {
   return useQuery({ queryKey: claves.feriados, queryFn: listarFeriados, staleTime: 5 * 60_000 });
 }
 
-export function useHorariosDisponibles(medicoId: string, fecha: string) {
+export function useHorariosDisponibles(medicoId: string, fecha: string, motivo = '') {
+  // Holter/MAPA tienen su propio horario de colocación (no el del médico).
+  const aparato = aparatoDelMotivo(motivo) ? 'aparatos' : '';
   return useQuery({
-    queryKey: claves.horarios(medicoId, fecha),
-    queryFn: () => Funciones.horariosDisponibles({ medicoId, fecha }),
+    queryKey: [...claves.horarios(medicoId, fecha), aparato],
+    queryFn: () => Funciones.horariosDisponibles({ medicoId, fecha, motivo }),
     enabled: !!medicoId && !!fecha,
     staleTime: 15_000,
   });

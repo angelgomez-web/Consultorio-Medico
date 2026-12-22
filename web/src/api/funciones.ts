@@ -16,10 +16,10 @@ import { aparatosUsados, cambiarEstadoTurno, obtenerUsuario, perfilActual, vincu
 import { auth, configFirebase, db, usarEmuladores } from '../lib/firebase';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
 import { agendaPorDefecto, evaluarDisponibilidad, idOcupacion, type Agenda } from '../logic/agenda';
-import { aparatoDelMotivo, APARATOS_POR_DEFECTO, ESTADOS_ABIERTOS, MODALIDADES, NOMBRE_APARATO, type TipoAparato, ROLES_PERSONAL, TIPOS_ESTUDIO, type EstadoTurno, type Modalidad } from '../logic/dominio';
+import { AGENDA_APARATOS_POR_DEFECTO, aparatoDelMotivo, APARATOS_POR_DEFECTO, idColocacion, type AgendaAparatos, ESTADOS_ABIERTOS, MODALIDADES, NOMBRE_APARATO, type TipoAparato, ROLES_PERSONAL, TIPOS_ESTUDIO, type EstadoTurno, type Modalidad } from '../logic/dominio';
 import { aparatosDelDia, elegirAparato, primerHorarioAparato, type AparatoDelDia } from '../logic/aparatos';
 import { calcularEstadisticas, periodoAnterior, type ResultadoEstadisticas as ResultadoCalculo, type TurnoParaEstadistica } from '../logic/estadisticas';
-import { ahoraLocal, diasEntre, esFechaValida, esHoraValida, sumarDias } from '../logic/fechas';
+import { ahoraLocal, aMinutos, deMinutos, diaSemana, diasEntre, esFechaValida, esHoraValida, sumarDias } from '../logic/fechas';
 import { calcularGeografia, type UbicacionPaciente } from '../logic/ubicacion';
 import type { Disponibilidad, Turno, Usuario } from '../types';
 
@@ -356,7 +356,37 @@ async function cambiarRolUsuario({ uid, rol, medicoId }: { uid: string; rol: Usu
 }
 
 // ---------------- Turnos ----------------
-async function horariosDisponibles({ medicoId, fecha }: { medicoId: string; fecha: string }): Promise<Disponibilidad> {
+/**
+ * Holter / MAPA: los coloca recepción en su propio horario (de lunes a viernes, por la mañana,
+ * cada 15 min por defecto). Holter y MAPA comparten la grilla: uno por horario.
+ */
+async function horariosAparatos(fecha: string): Promise<Disponibilidad> {
+  if (!esFechaValida(fecha)) falla('La fecha no es válida.');
+  const [cfgSnap, feriado, tomadas] = await Promise.all([
+    getDoc(doc(db, 'equipos', 'agenda')),
+    getDoc(doc(db, 'feriados', fecha)),
+    getDocs(query(collection(db, 'colocaciones'), where('fecha', '==', fecha))),
+  ]);
+  const cfg = { ...AGENDA_APARATOS_POR_DEFECTO, ...(cfgSnap.data() as Partial<AgendaAparatos> | undefined) };
+  const ahora = ahoraLocal();
+  if (fecha < ahora.fecha) return { ok: false, motivo: 'No se pueden reservar fechas anteriores a hoy.', slots: [] };
+  if (feriado.exists()) return { ok: false, motivo: `Clínica cerrada: ${String(feriado.data().motivo ?? 'Feriado')}`, slots: [] };
+  const ds = diaSemana(fecha);
+  if (ds < 1 || ds > 5) return { ok: false, motivo: 'Holter y MAPA se colocan de lunes a viernes.', slots: [] };
+  const ocupadas = new Set(tomadas.docs.map((d) => String(d.data().hora)));
+  const slots: Disponibilidad['slots'] = [];
+  for (let m = aMinutos(cfg.inicio); m < aMinutos(cfg.fin); m += cfg.intervalo) {
+    const hora = deMinutos(m);
+    if (fecha === ahora.fecha && m <= ahora.minutos) slots.push({ hora, disponible: false, estadoTexto: 'Horario pasado' });
+    else if (ocupadas.has(hora)) slots.push({ hora, disponible: false, estadoTexto: 'Ocupado' });
+    else slots.push({ hora, disponible: true, estadoTexto: 'Disponible' });
+  }
+  const hay = slots.some((s) => s.disponible);
+  return { ok: hay, motivo: hay ? '' : 'No quedan horarios de colocación ese día.', slots };
+}
+
+async function horariosDisponibles({ medicoId, fecha, motivo = '' }: { medicoId: string; fecha: string; motivo?: string }): Promise<Disponibilidad> {
+  if (aparatoDelMotivo(motivo)) return horariosAparatos(fecha);
   if (!esFechaValida(fecha)) falla('La fecha no es válida.');
   const [agendaSnap, feriado, ocupadas] = await Promise.all([
     getDoc(doc(db, 'agendas', medicoId)),
@@ -408,7 +438,7 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
   const pacRef = doc(db, 'pacientes', dni);
   const [medicoSnap, disp, pacienteLeido, mios] = await Promise.all([
     getDoc(doc(db, 'medicos', medicoId)),
-    horariosDisponibles({ medicoId, fecha }),
+    horariosDisponibles({ medicoId, fecha, motivo: d.motivo }),
     getDoc(pacRef).then(
       (snap) => (snap.exists() ? snap.data() : null),
       (e) => {
@@ -431,10 +461,13 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
   if (tipoAparato) {
     const equipoRef = doc(db, 'equipos', tipoAparato);
     const [eq, usos] = await Promise.all([getDoc(equipoRef), aparatosUsados(tipoAparato, fecha)]);
-    if (!eq.exists()) {
-      // La primera vez se guarda la cantidad por defecto (las reglas la necesitan para validar).
+    const agendaRef = doc(db, 'equipos', 'agenda');
+    const agendaAparatos = await getDoc(agendaRef);
+    if (!eq.exists() || !agendaAparatos.exists()) {
+      // La primera vez se guardan los valores por defecto (las reglas los necesitan para validar).
       if (rol !== 'ADMIN' && rol !== 'RECEPCIONISTA') falla('Para este estudio pedí el turno a recepción.');
-      await setDoc(equipoRef, { cantidad: APARATOS_POR_DEFECTO, actualizadoEn: serverTimestamp(), actualizadoPor: uid });
+      if (!eq.exists()) await setDoc(equipoRef, { cantidad: APARATOS_POR_DEFECTO, actualizadoEn: serverTimestamp(), actualizadoPor: uid });
+      if (!agendaAparatos.exists()) await setDoc(agendaRef, { ...AGENDA_APARATOS_POR_DEFECTO, actualizadoEn: serverTimestamp(), actualizadoPor: uid });
     }
     const cantidad = eq.exists() ? Number(eq.data().cantidad) : APARATOS_POR_DEFECTO;
     const libres = aparatosDelDia(cantidad, fecha, usos);
@@ -483,7 +516,8 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
   }
 
   const turnoRef = doc(collection(db, 'turnos'));
-  const candadoRef = doc(db, 'ocupacion', idOcupacion(medicoId, fecha, hora));
+  // Holter/MAPA: candado del horario de colocación; el resto, de la agenda del médico.
+  const candadoRef = tipoAparato ? doc(db, 'colocaciones', idColocacion(fecha, hora)) : doc(db, 'ocupacion', idOcupacion(medicoId, fecha, hora));
   const nombrePac = String(datosPac.nombre);
   const aparatoRef = tipoAparato && aparato !== null ? doc(db, 'aparatos', `${tipoAparato}_${fecha}_${aparato}`) : null;
   try {
@@ -521,7 +555,9 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
         ...(reprogramadoDe ? { reprogramadoDe } : {}),
       });
       if (aparatoRef) tx.set(aparatoRef, { tipo: tipoAparato, fecha, hora, numero: aparato, turnoId: turnoRef.id, creadoEn: serverTimestamp() });
-      tx.set(candadoRef, { turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp() });
+      tx.set(candadoRef, tipoAparato
+        ? { turnoId: turnoRef.id, fecha, hora, creadoEn: serverTimestamp() }
+        : { turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp() });
     });
   } catch (e) {
     if (esDenegado(e)) {

@@ -215,6 +215,7 @@ function FichaEditable({ paciente, alCambiarPendiente }: { paciente: Paciente; a
   const [f, setF] = useState(desde(paciente));
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [editando, setEditando] = useState(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => setF(desde(paciente)), [paciente, medicos.length]);
   const pendiente = JSON.stringify(f) !== JSON.stringify(desde(paciente));
@@ -232,6 +233,7 @@ function FichaEditable({ paciente, alCambiarPendiente }: { paciente: Paciente; a
       });
       await qc.invalidateQueries({ queryKey: claves.paciente(paciente.dni) });
       setMensaje({ tipo: 'ok', texto: 'Ficha guardada.' });
+      setEditando(false);
     } catch (err) {
       setMensaje({ tipo: 'error', texto: mensajeError(err) });
     } finally {
@@ -239,9 +241,36 @@ function FichaEditable({ paciente, alCambiarPendiente }: { paciente: Paciente; a
     }
   }
 
+  const domicilio = [f.direccion, f.barrio, f.ciudad, f.provincia].filter(Boolean).join(', ');
+  const nacimiento = f.fechaNacimiento ? f.fechaNacimiento.split('-').reverse().join('/') : '';
+
+  // Resumen compacto: el formulario aparece solo al editar.
+  if (!editando) {
+    return (
+      <div className="card ficha-resumen">
+        <div className="ficha-resumen__cabecera">
+          <h3>Ficha del paciente</h3>
+          <button type="button" className="btn btn-outline btn-chico" onClick={() => { setEditando(true); setMensaje(null); }}>✏️ Editar ficha</button>
+        </div>
+        <dl className="ficha-resumen__datos">
+          <div><dt>WhatsApp</dt><dd>{f.telefono || '—'}</dd></div>
+          <div><dt>Correo</dt><dd>{f.email || '—'}</dd></div>
+          <div><dt>Nacimiento</dt><dd>{nacimiento || '—'}</dd></div>
+          <div><dt>Cobertura</dt><dd>{f.obraSocial}{f.nroAfiliado ? ` · ${f.nroAfiliado}` : ''}</dd></div>
+          <div><dt>Médico de cabecera</dt><dd>{f.medicoCabecera || '—'}</dd></div>
+          <div className="ficha-resumen__ancho"><dt>Domicilio</dt><dd>{domicilio || '—'}</dd></div>
+        </dl>
+        {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
+      </div>
+    );
+  }
+
   return (
     <div className="card">
-      <h3>Ficha del paciente</h3>
+      <div className="ficha-resumen__cabecera">
+        <h3>Editar ficha</h3>
+        <button type="button" className="btn btn-outline btn-chico" onClick={() => { setF(desde(paciente)); setEditando(false); }}>Cancelar</button>
+      </div>
       <form onSubmit={guardar}>
         <div className="grilla-3">
           <Campo etiqueta="Nombre y apellido" obligatorio><input value={f.nombre} onChange={set('nombre')} required /></Campo>
@@ -289,9 +318,10 @@ function MedicosAsignados({ paciente }: { paciente: Paciente }) {
     }
   }
 
+  const nombres = medicos.filter((m) => (paciente.medicosIds ?? []).includes(m.id)).map((m) => m.nombre).join(', ');
   return (
-    <div className="card">
-      <h3>🔒 Profesionales que lo atienden</h3>
+    <details className="card plegable profesionales-plegable">
+      <summary><h3>🔒 Profesionales que lo atienden: <span className="texto-suave">{nombres || 'ninguno'}</span></h3></summary>
       <p className="texto-suave">
         Solo estos médicos pueden ver la ficha, la historia clínica, los estudios y las recetas de {paciente.nombre.split(' ')[0]}.
         Cuando le das un turno con otro profesional, se agrega solo. Quitá a alguien si ya no lo atiende.
@@ -315,7 +345,7 @@ function MedicosAsignados({ paciente }: { paciente: Paciente }) {
       <button type="button" className="btn btn-primary" onClick={() => void guardar()} disabled={!cambio || guardando}>
         {guardando ? 'Guardando...' : 'Guardar profesionales'}
       </button>
-    </div>
+    </details>
   );
 }
 

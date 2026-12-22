@@ -792,3 +792,13 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 }
 
 .titulo-historia { margin: 1.5rem 0 0.75rem; font-size: 1.3rem; }
+
+/* Ficha compacta: resumen de pocas líneas; el formulario solo al editar */
+.ficha-resumen__cabecera { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.6rem; }
+.ficha-resumen__cabecera h3 { margin: 0; }
+.ficha-resumen__datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.4rem 1.25rem; margin: 0; }
+.ficha-resumen__datos div { min-width: 0; }
+.ficha-resumen__datos dt { font-size: 0.78rem; color: #64748b; }
+.ficha-resumen__datos dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ficha-resumen__ancho { grid-column: 1 / -1; }
+.profesionales-plegable summary h3 { font-size: 1rem; display: inline; }

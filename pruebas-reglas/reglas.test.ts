@@ -362,6 +362,24 @@ describe('reserva de turnos (sin servidor)', () => {
   });
 });
 
+describe('cambiar el rol de una cuenta', () => {
+  it('administración pasa una cuenta de paciente a recepcionista; nadie más puede', async () => {
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'usuarios/uid-pac'), { rol: 'RECEPCIONISTA' }));
+    await assertFails(updateDoc(doc(paciente().firestore(), 'usuarios/uid-pac'), { rol: 'RECEPCIONISTA' }));
+    await assertFails(updateDoc(doc(admin().firestore(), 'usuarios/uid-pac'), { rol: 'DUEÑO' }));
+    await assertFails(updateDoc(doc(admin().firestore(), 'usuarios/uid-pac'), { rol: 'RECEPCIONISTA', email: 'x@x.com' }));
+    await assertSucceeds(updateDoc(doc(admin().firestore(), 'usuarios/uid-pac'), { rol: 'RECEPCIONISTA', actualizadoPor: 'uid-adm' }));
+  });
+  it('a médico solo con un profesional que existe; no a sí mismo', async () => {
+    await assertFails(updateDoc(doc(admin().firestore(), 'usuarios/uid-rec'), { rol: 'MEDICO' }));
+    await assertFails(updateDoc(doc(admin().firestore(), 'usuarios/uid-rec'), { rol: 'MEDICO', medicoId: 'nadie' }));
+    await assertSucceeds(updateDoc(doc(admin().firestore(), 'usuarios/uid-rec'), { rol: 'MEDICO', medicoId: 'm2' }));
+    await assertFails(updateDoc(doc(admin().firestore(), 'usuarios/uid-adm'), { rol: 'RECEPCIONISTA' }));
+    // Recepción no tiene ficha: no puede pasar a paciente
+    await assertFails(updateDoc(doc(admin().firestore(), 'usuarios/uid-baja'), { rol: 'PACIENTE' }));
+  });
+});
+
 describe('aparatos de Holter y MAPA', () => {
   it('recepción cambia la cantidad de aparatos; el médico y el paciente no', async () => {
     await assertSucceeds(setDoc(doc(recepcion().firestore(), 'equipos/holter'), { cantidad: 3 }));

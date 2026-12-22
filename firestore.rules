@@ -153,6 +153,16 @@ service cloud.firestore {
         && soloCambia(['activo', 'actualizadoEn'])
         && request.resource.data.activo is bool;
 
+      // El administrador cambia el rol de otra cuenta (p. ej. alguien del equipo que se registró como paciente).
+      // A médico solo si queda vinculado a un profesional que existe; a paciente solo si la cuenta tiene ficha.
+      allow update: if esAdmin() && uid != miUid()
+        && soloCambia(['rol', 'medicoId', 'actualizadoEn', 'actualizadoPor'])
+        && request.resource.data.rol in ['PACIENTE', 'MEDICO', 'RECEPCIONISTA', 'ADMIN']
+        && (request.resource.data.rol != 'MEDICO'
+          || (request.resource.data.medicoId is string
+            && exists(/databases/$(database)/documents/medicos/$(request.resource.data.medicoId))))
+        && (request.resource.data.rol != 'PACIENTE' || dniValido(resource.data.get('pacienteId', '')));
+
       allow delete: if false;
     }
 

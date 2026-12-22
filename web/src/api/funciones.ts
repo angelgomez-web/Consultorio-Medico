@@ -299,6 +299,53 @@ async function cambiarAccesoUsuario({ uid, activo }: { uid: string; activo: bool
   return { ok: true };
 }
 
+/** Busca cuentas por DNI (las de pacientes) o por correo. Solo administración. */
+async function buscarCuentas(textoBusqueda: string): Promise<Usuario[]> {
+  await exigirRol(['ADMIN']);
+  const t = textoBusqueda.trim();
+  const dni = soloDigitos(t);
+  const consultas = t.includes('@')
+    ? [query(collection(db, 'usuarios'), where('email', '==', t.toLowerCase()), limit(10)), query(collection(db, 'usuarios'), where('email', '==', t), limit(10))]
+    : dni.length >= 6 ? [query(collection(db, 'usuarios'), where('pacienteId', '==', dni), limit(10))] : [];
+  if (!consultas.length) falla('Escribí un DNI (solo números) o un correo completo.');
+  const snaps = await Promise.all(consultas.map((q) => getDocs(q)));
+  const vistos = new Map<string, Usuario>();
+  snaps.forEach((sn) => sn.docs.forEach((d) => vistos.set(d.id, { ...(d.data() as Omit<Usuario, 'uid'>), uid: d.id })));
+  return [...vistos.values()];
+}
+
+/**
+ * Cambia el rol de otra cuenta (p. ej. el secretario que se registró como paciente pasa a Recepción).
+ * Si pasa a médico, queda vinculado al profesional elegido; si deja de serlo, el profesional queda libre.
+ */
+async function cambiarRolUsuario({ uid, rol, medicoId }: { uid: string; rol: Usuario['rol']; medicoId?: string }): Promise<{ ok: boolean }> {
+  const s = await exigirRol(['ADMIN']);
+  if (uid === s.uid) falla('No podés cambiar tu propio rol.');
+  if (!['PACIENTE', 'MEDICO', 'RECEPCIONISTA', 'ADMIN'].includes(rol)) falla('El rol no es válido.');
+  const ref = doc(db, 'usuarios', uid);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) falla('La cuenta ya no existe.');
+  const actual = snap.data() as Usuario;
+  if (rol === 'PACIENTE' && !actual.pacienteId) falla('Esta cuenta no tiene ficha de paciente: no puede pasar a paciente.');
+  const b = writeBatch(db);
+  let nuevoMedico: string | null = null;
+  if (rol === 'MEDICO') {
+    nuevoMedico = texto(medicoId, 'profesional', { max: 60 });
+    const m = await getDoc(doc(db, 'medicos', nuevoMedico));
+    if (!m.exists()) falla('El profesional elegido no existe.');
+    if (m.data().uid && m.data().uid !== uid) falla('Ese profesional ya tiene otro usuario vinculado.');
+    b.update(m.ref, { uid });
+  }
+  // Si era médico de otro profesional, ese profesional queda sin usuario.
+  if (actual.medicoId && actual.medicoId !== nuevoMedico) {
+    const viejo = await getDoc(doc(db, 'medicos', actual.medicoId));
+    if (viejo.exists() && viejo.data().uid === uid) b.update(viejo.ref, { uid: null });
+  }
+  b.update(ref, { rol, medicoId: nuevoMedico, actualizadoEn: serverTimestamp(), actualizadoPor: s.uid });
+  await b.commit();
+  return { ok: true };
+}
+
 // ---------------- Turnos ----------------
 async function horariosDisponibles({ medicoId, fecha }: { medicoId: string; fecha: string }): Promise<Disponibilidad> {
   if (!esFechaValida(fecha)) falla('La fecha no es válida.');
@@ -663,6 +710,8 @@ export const Funciones = {
   activarAdminInicial,
   crearUsuarioPersonal,
   cambiarAccesoUsuario,
+  buscarCuentas,
+  cambiarRolUsuario,
   horariosDisponibles,
   reservarTurno,
   reprogramarTurno,

@@ -9,7 +9,7 @@ import { TarjetaRespaldo } from '../../components/Respaldo';
 import { ESPECIALIDADES, NOMBRE_ROL } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { pesos } from '../../lib/texto';
-import type { Medico } from '../../types';
+import type { Medico, Usuario } from '../../types';
 
 export function Equipo() {
   const { usuario } = useUsuario();
@@ -17,6 +17,7 @@ export function Equipo() {
   const { data: equipo, isLoading } = useQuery({ queryKey: ['equipo'], queryFn: listarEquipo });
   const { data: medicos = [] } = useMedicos(true);
   const [altaUsuario, setAltaUsuario] = useState(false);
+  const [cambiandoRol, setCambiandoRol] = useState<Usuario | null>(null);
   const [editandoMedico, setEditandoMedico] = useState<Medico | 'nuevo' | null>(null);
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
 
@@ -87,9 +88,14 @@ export function Equipo() {
                     <td>{NOMBRE_ROL[u.rol]}</td>
                     <td>{u.medicoId ? medicos.find((m) => m.id === u.medicoId)?.nombre ?? u.medicoId : '—'}</td>
                     <td>
-                      {u.uid === usuario.uid ? <span className="texto-suave">Vos</span> : u.activo === false
-                        ? <button type="button" className="btn btn-outline" onClick={() => void cambiarAcceso(u.uid, true)}>Reactivar</button>
-                        : <button type="button" className="btn btn-outline texto-peligro" onClick={() => { if (confirm(`¿Quitar el acceso de ${u.nombre}?`)) void cambiarAcceso(u.uid, false); }}>Desactivar</button>}
+                      {u.uid === usuario.uid ? <span className="texto-suave">Vos</span> : (
+                        <div className="fila-botones" style={{ flexWrap: 'nowrap' }}>
+                          <button type="button" className="btn btn-outline" onClick={() => setCambiandoRol(u)}>Cambiar rol</button>
+                          {u.activo === false
+                            ? <button type="button" className="btn btn-outline" onClick={() => void cambiarAcceso(u.uid, true)}>Reactivar</button>
+                            : <button type="button" className="btn btn-outline texto-peligro" onClick={() => { if (confirm(`¿Quitar el acceso de ${u.nombre}?`)) void cambiarAcceso(u.uid, false); }}>Desactivar</button>}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -135,6 +141,10 @@ export function Equipo() {
           </div>
         )}
       </div>
+
+      <BuscarCuenta alElegir={setCambiandoRol} />
+      <CambiarRol cuenta={cambiandoRol} medicos={medicos} alCerrar={() => setCambiandoRol(null)}
+        alGuardar={(texto) => { setMensaje({ tipo: 'ok', texto }); void qc.invalidateQueries({ queryKey: ['equipo'] }); void qc.invalidateQueries({ queryKey: claves.medicos }); }} />
 
       <TarjetaRespaldo />
 
@@ -260,6 +270,123 @@ function EditarMedico({ medico, alCerrar, alGuardar }: { medico: Medico | 'nuevo
         <div className="fila-botones fila-botones--fin">
           <button type="button" className="btn btn-outline" onClick={alCerrar}>Cancelar</button>
           <button type="submit" className="btn btn-primary">Guardar</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Buscar una cuenta que no está en el equipo (p. ej. alguien que se registró como paciente) para cambiarle el rol. */
+function BuscarCuenta({ alElegir }: { alElegir: (u: Usuario) => void }) {
+  const [texto, setTexto] = useState('');
+  const [resultado, setResultado] = useState<Usuario[] | null>(null);
+  const [error, setError] = useState('');
+  const [buscando, setBuscando] = useState(false);
+
+  async function buscar(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    setBuscando(true);
+    try {
+      setResultado(await Funciones.buscarCuentas(texto));
+    } catch (err) {
+      setError(mensajeError(err));
+      setResultado(null);
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  return (
+    <div className="card">
+      <h3>Cambiar el rol de una cuenta</h3>
+      <p className="texto-suave">
+        Si alguien del equipo se registró desde la página, quedó como <strong>paciente</strong>. Buscalo por su DNI o su correo y pasalo a Recepción, Médico o Administración.
+      </p>
+      <form className="fila-botones" onSubmit={buscar}>
+        <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="DNI (sin puntos) o correo" aria-label="DNI o correo" style={{ flex: '1 1 220px' }} />
+        <button type="submit" className="btn btn-primary" disabled={buscando || !texto.trim()}>{buscando ? 'Buscando…' : '🔎 Buscar'}</button>
+      </form>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+      {resultado && !resultado.length && <Aviso tipo="alerta">No hay ninguna cuenta con ese DNI o correo. Puede que se haya registrado con otro correo, o que todavía no haya terminado el registro.</Aviso>}
+      {resultado && resultado.length > 0 && (
+        <ul className="lista-simple" style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '0.5rem' }}>
+          {resultado.map((u) => (
+            <li key={u.uid} className="fila-botones fila-botones--entre" style={{ border: '1px solid var(--borde, #e2e8f0)', borderRadius: 10, padding: '0.5rem 0.75rem' }}>
+              <span><strong>{u.nombre}</strong> · {u.email} · <em>{NOMBRE_ROL[u.rol] ?? u.rol}</em>{u.pacienteId ? ` · DNI ${u.pacienteId}` : ''}</span>
+              <button type="button" className="btn btn-outline" onClick={() => alElegir(u)}>Cambiar rol</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const ROLES_ELEGIBLES: Usuario['rol'][] = ['RECEPCIONISTA', 'MEDICO', 'ADMIN', 'PACIENTE'];
+
+function CambiarRol({ cuenta, medicos, alCerrar, alGuardar }: {
+  cuenta: Usuario | null;
+  medicos: Medico[];
+  alCerrar: () => void;
+  alGuardar: (mensaje: string) => void;
+}) {
+  const [rol, setRol] = useState<Usuario['rol']>('RECEPCIONISTA');
+  const [medicoId, setMedicoId] = useState('');
+  const [error, setError] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const [ultima, setUltima] = useState<string | null>(null);
+  if (cuenta && cuenta.uid !== ultima) {
+    setUltima(cuenta.uid);
+    setRol(cuenta.rol === 'PACIENTE' ? 'RECEPCIONISTA' : cuenta.rol);
+    setMedicoId(cuenta.medicoId ?? '');
+    setError('');
+  }
+  if (!cuenta) return null;
+  const libres = medicos.filter((m) => !m.uid || m.uid === cuenta.uid);
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault();
+    if (!cuenta) return;
+    if (rol === 'ADMIN' && !confirm(`¿Darle a ${cuenta.nombre} acceso total de administración (equipo, historias clínicas, respaldo)?`)) return;
+    setGuardando(true);
+    setError('');
+    try {
+      await Funciones.cambiarRolUsuario({ uid: cuenta.uid, rol, medicoId: rol === 'MEDICO' ? medicoId : undefined });
+      alGuardar(`${cuenta.nombre} ahora es ${NOMBRE_ROL[rol]}. Tiene que cerrar sesión y volver a entrar para ver el cambio.`);
+      setUltima(null);
+      alCerrar();
+    } catch (err) {
+      setError(mensajeError(err));
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <Modal titulo={`Cambiar rol de ${cuenta.nombre}`} abierto={!!cuenta} alCerrar={() => { setUltima(null); alCerrar(); }} ancho={520}>
+      <form onSubmit={guardar}>
+        <p className="texto-suave">{cuenta.email} · hoy es <strong>{NOMBRE_ROL[cuenta.rol] ?? cuenta.rol}</strong></p>
+        <Campo etiqueta="Nuevo rol" obligatorio>
+          <select value={rol} onChange={(e) => setRol(e.target.value as Usuario['rol'])}>
+            {ROLES_ELEGIBLES.filter((r) => r !== 'PACIENTE' || cuenta.pacienteId).map((r) => <option key={r} value={r}>{NOMBRE_ROL[r]}</option>)}
+          </select>
+        </Campo>
+        {rol === 'MEDICO' && (
+          <Campo etiqueta="Profesional al que corresponde" obligatorio ayuda={libres.length ? undefined : 'No hay profesionales sin usuario: crealo primero en "+ Nuevo profesional".'}>
+            <select value={medicoId} onChange={(e) => setMedicoId(e.target.value)} required>
+              <option value="">Elegí...</option>
+              {libres.map((m) => <option key={m.id} value={m.id}>{m.nombre} — {m.especialidad}</option>)}
+            </select>
+          </Campo>
+        )}
+        {rol === 'RECEPCIONISTA' && <p className="texto-suave">Recepción da turnos, atiende y cobra, ve fichas y estudios. No ve historias clínicas.</p>}
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="fila-botones fila-botones--fin">
+          <button type="button" className="btn btn-outline" onClick={() => { setUltima(null); alCerrar(); }}>Cerrar</button>
+          <button type="submit" className="btn btn-primary" disabled={guardando || rol === cuenta.rol && (rol !== 'MEDICO' || medicoId === cuenta.medicoId)}>
+            {guardando ? 'Guardando…' : 'Guardar'}
+          </button>
         </div>
       </form>
     </Modal>

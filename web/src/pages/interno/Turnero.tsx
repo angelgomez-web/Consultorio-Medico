@@ -46,6 +46,10 @@ function rangoDe(periodo: Periodo, hoy: string, desde: string, hasta: string): [
 
 const ESTADOS_VALIDOS = new Set<string>(ESTADOS_TURNO);
 
+const ICONO_ESTADO: Record<EstadoTurno, string> = {
+  PENDIENTE: '🕒', CONFIRMADO: '👍', EN_ESPERA: '🪑', ATENDIDO: '✅', AUSENTE: '🚷', CANCELADO: '✖️',
+};
+
 export function Turnero() {
   const { usuario, rol, medicoId: miMedicoId } = useUsuario();
   const esMedico = rol === 'MEDICO';
@@ -232,15 +236,19 @@ export function Turnero() {
         </div>
 
         <div className="filtros__fila">
-          <div className="chips" role="group" aria-label="Estado">
+          <div className="cuadros-estado" role="group" aria-label="Filtrar por estado">
             {ESTADOS_TURNO.map((e) => {
               const est = ESTADO_TURNO_ESTILO[e];
               const activo = estadosFiltro.includes(e);
+              const apagado = estadosFiltro.length > 0 && !activo;
               return (
-                <button key={e} type="button" aria-pressed={activo} className="chip chip--estado"
-                  style={activo ? { background: est.color, color: '#fff', borderColor: est.color } : { color: est.color, borderColor: est.border, background: est.bg }}
-                  onClick={() => alternarEstado(e)}>
-                  {est.label} <span className="chip__num">{conteoPorEstado[e]}</span>
+                <button key={e} type="button" aria-pressed={activo}
+                  className={`cuadro-estado${activo ? ' cuadro-estado--activo' : ''}${apagado ? ' cuadro-estado--apagado' : ''}`}
+                  style={{ background: `linear-gradient(135deg, ${est.border}, ${est.color})` }}
+                  onClick={() => alternarEstado(e)} title={activo ? 'Quitar filtro' : `Ver solo: ${est.label}`}>
+                  <span className="cuadro-estado__icono" aria-hidden="true">{ICONO_ESTADO[e]}</span>
+                  <span className="cuadro-estado__num">{conteoPorEstado[e]}</span>
+                  <span className="cuadro-estado__nombre">{est.label}</span>
                 </button>
               );
             })}

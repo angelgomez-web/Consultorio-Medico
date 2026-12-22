@@ -686,3 +686,19 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .celda-persona .avatar { flex: none; object-fit: cover; }
 .foto-profesional { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.75rem; }
 .foto-profesional .avatar { object-fit: cover; }
+
+/* ---------- Turnero: estados como cuadraditos de color (filtran al tocarlos) ---------- */
+.cuadros-estado { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.6rem; width: 100%; }
+@media (max-width: 760px) { .cuadros-estado { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.cuadro-estado {
+  position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center;
+  column-gap: 0.4rem; row-gap: 0.1rem; padding: 0.6rem 0.75rem; min-height: 72px; text-align: left;
+  border: none; border-radius: 14px; color: #fff; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12); transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s, filter 0.15s;
+}
+.cuadro-estado:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15, 23, 42, 0.18); }
+.cuadro-estado__icono { font-size: 1.15rem; line-height: 1; }
+.cuadro-estado__num { font-size: 1.55rem; font-weight: 800; line-height: 1; justify-self: end; }
+.cuadro-estado__nombre { grid-column: 1 / -1; font-size: 0.78rem; font-weight: 600; opacity: 0.95; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cuadro-estado--activo { outline: 3px solid #0f172a; outline-offset: 2px; }
+.cuadro-estado--apagado { opacity: 0.45; filter: saturate(0.6); }

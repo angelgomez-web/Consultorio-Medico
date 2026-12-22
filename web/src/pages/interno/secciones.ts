@@ -19,9 +19,9 @@ export const SECCIONES: Seccion[] = [
   { ruta: 'estudios', icono: '🔬', titulo: 'Estudios', descripcion: 'Indicar, cargar e informar estudios. Avisar al paciente.', roles: TODOS, color: 'linear-gradient(135deg,#db2777,#be185d)' },
   { ruta: 'documentos', icono: '💊', titulo: 'Receta electrónica', descripcion: 'Recetas, certificados e informes con firma digital.', roles: ['MEDICO', 'ADMIN'], color: 'linear-gradient(135deg,#16a34a,#15803d)' },
   { ruta: 'estadisticas', icono: '📊', titulo: 'Estadísticas', descripcion: 'Demanda, asistencia, ocupación de agendas y coberturas.', roles: TODOS, color: 'linear-gradient(135deg,#ea580c,#c2410c)' },
-  { ruta: 'horarios', icono: '🕒', titulo: 'Horarios de atención', descripcion: 'Días, franjas y duración de turnos de cada profesional.', roles: TODOS, color: 'linear-gradient(135deg,#475569,#334155)' },
+  { ruta: 'horarios', icono: '🕒', titulo: 'Horarios de atención y equipos', descripcion: 'Días, franjas y duración de turnos de cada profesional; aparatos de Holter y MAPA.', roles: TODOS, color: 'linear-gradient(135deg,#475569,#334155)' },
   { ruta: 'feriados', icono: '🚫', titulo: 'Feriados', descripcion: 'Días en que la clínica no da turnos.', roles: TODOS, color: 'linear-gradient(135deg,#b91c1c,#991b1b)' },
-  { ruta: 'equipo', icono: '🧑‍⚕️', titulo: 'Equipo y profesionales', descripcion: 'Usuarios del personal y profesionales de la clínica.', roles: ['ADMIN'], color: 'linear-gradient(135deg,#1e296b,#2e3192)' },
+  { ruta: 'equipo', icono: '🧑‍⚕️', titulo: 'Profesionales', descripcion: 'Usuarios del personal y profesionales de la clínica.', roles: ['ADMIN'], color: 'linear-gradient(135deg,#1e296b,#2e3192)' },
 ];
 
 export function seccionesPara(rol: Rol): Seccion[] {

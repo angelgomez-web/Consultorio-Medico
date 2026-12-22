@@ -67,7 +67,7 @@ export function Equipo() {
     <div className="pagina">
       <div className="pagina__cabecera">
         <div>
-          <h2>🧑‍⚕️ Equipo y profesionales</h2>
+          <h2>🧑‍⚕️ Profesionales</h2>
           <p className="texto-suave">Solo la administración ve esta sección. Cada persona del equipo entra con su propio usuario.</p>
         </div>
       </div>

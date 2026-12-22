@@ -97,7 +97,7 @@ export function Horarios() {
     <div className="pagina">
       <div className="pagina__cabecera">
         <div>
-          <h2>🕒 Horarios de atención</h2>
+          <h2>🕒 Horarios de atención y equipos</h2>
           <p className="texto-suave">
             {puedeEditar
               ? 'Configurá los días, las franjas y la duración de los turnos de cada profesional. Los cambios valen para los turnos nuevos.'

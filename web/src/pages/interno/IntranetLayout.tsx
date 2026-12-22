@@ -4,6 +4,7 @@ import { useUsuario } from '../../auth/AuthContext';
 import { Avatar } from '../../components/ui';
 import { NOMBRE_ROL } from '../../config/constants';
 import { AlertasFlotantes } from './AlertaInformes';
+import { Bienvenida } from '../../components/Bienvenida';
 import { AvisoRespaldo } from '../../components/Respaldo';
 import { seccionesPara } from './secciones';
 import { useTema } from './temas';
@@ -84,6 +85,7 @@ export function IntranetLayout() {
       </div>
 
       <AlertasFlotantes />
+      <Bienvenida />
     </div>
   );
 }

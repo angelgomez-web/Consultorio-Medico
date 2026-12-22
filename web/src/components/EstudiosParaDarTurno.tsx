@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { borrarEstudio, descartarPedidoDeTurno, estudiosParaDarTurno } from '../api/datos';
+import { borrarEstudio, descartarPedidoDeTurno, estudiosParaDarTurno, puedeBorrarEstudio } from '../api/datos';
 import { useUsuario } from '../auth/AuthContext';
 import { CLINICA } from '../config/constants';
 import { AsignarTurno } from '../pages/interno/AsignarTurno';
@@ -94,7 +94,7 @@ export function EstudiosParaDarTurno() {
                   {wa && <a className="btn btn-outline" href={wa} target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>}
                   <button type="button" className="btn btn-primary" onClick={() => setPedido(e)}>📅 Dar turno</button>
                   <button type="button" className="btn btn-outline" onClick={() => void quitar(e)} title="Sacar de la lista sin turno">✖</button>
-                  {rol === 'ADMIN' && (
+                  {puedeBorrarEstudio(rol, e) && (
                     <button type="button" className="btn-icono-borrar" data-sonido onClick={() => void borrar(e)} title="Borrar el pedido" aria-label={`Borrar el pedido de ${e.tipo}`}>🗑️</button>
                   )}
                 </div>

@@ -6,6 +6,7 @@ import { Avatar, Campo, OpcionesObraSocial } from '../../components/ui';
 import { reducirFoto } from '../../lib/imagen';
 import { soloDigitos } from '../../lib/texto';
 import { CamposUbicacion } from '../../components/CamposUbicacion';
+import { CampoMedicoCabecera, idMedicoPorNombre } from '../../components/CampoMedicoCabecera';
 import { UBICACION_INICIAL } from '../../config/ubicacion';
 
 export const esquemaDatosPaciente = z.object({
@@ -15,6 +16,8 @@ export const esquemaDatosPaciente = z.object({
   obraSocial: z.string(),
   nroAfiliado: z.string().trim().max(40),
   medicoCabeceraId: z.string(),
+  medicoCabecera: z.string().trim().max(120).optional(),
+  direccion: z.string().trim().max(120).optional(),
   fotoPerfil: z.string(),
   provincia: z.string().min(1, "Elegí la provincia."),
   ciudad: z.string().trim().min(2, "Ingresá tu localidad (nos ayuda a saber de dónde vienen nuestros pacientes).").max(80),
@@ -22,7 +25,7 @@ export const esquemaDatosPaciente = z.object({
 });
 
 export const DATOS_VACIOS: DatosRegistroPaciente = {
-  nombre: '', dni: '', telefono: '', obraSocial: 'Particular', nroAfiliado: '', medicoCabeceraId: '', fotoPerfil: '', ...UBICACION_INICIAL,
+  nombre: '', dni: '', telefono: '', obraSocial: 'Particular', nroAfiliado: '', medicoCabeceraId: '', medicoCabecera: '', fotoPerfil: '', ...UBICACION_INICIAL,
 };
 
 const CLAVE_PENDIENTE = 'registroPacientePendiente';
@@ -80,12 +83,8 @@ export function CamposDatosPaciente({ valor, alCambiar }: { valor: DatosRegistro
         </Campo>
       </div>
       <CamposUbicacion valor={valor} alCambiar={(u) => alCambiar({ ...valor, ...u })} />
-      <Campo etiqueta="Médico de cabecera (opcional)">
-        <select value={valor.medicoCabeceraId} onChange={(e) => set('medicoCabeceraId', e.target.value)}>
-          <option value="">Ninguno / a elección en cada turno</option>
-          {medicos.map((m) => <option key={m.id} value={m.id}>{m.nombre} ({m.especialidad})</option>)}
-        </select>
-      </Campo>
+      <CampoMedicoCabecera etiqueta="Médico de cabecera (opcional)" valor={valor.medicoCabecera ?? ''} medicos={medicos}
+        alCambiar={(t) => alCambiar({ ...valor, medicoCabecera: t, medicoCabeceraId: idMedicoPorNombre(t, medicos) })} />
     </>
   );
 }

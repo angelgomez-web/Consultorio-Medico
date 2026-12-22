@@ -4,7 +4,8 @@ import { borrarMedico, crearMedico, guardarMedico, listarEquipo } from '../../ap
 import { Funciones, type DatosUsuarioPersonal } from '../../api/funciones';
 import { claves, useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
-import { Aviso, Cargando, Campo, Modal, Vacio } from '../../components/ui';
+import { Avatar, Aviso, Cargando, Campo, Modal, Vacio } from '../../components/ui';
+import { reducirFoto } from '../../lib/imagen';
 import { TarjetaRespaldo } from '../../components/Respaldo';
 import { ESPECIALIDADES, NOMBRE_ROL } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
@@ -83,7 +84,7 @@ export function Equipo() {
               <tbody>
                 {equipo.map((u) => (
                   <tr key={u.uid} className={u.activo === false ? 'fila-cancelada' : undefined}>
-                    <td>{u.nombre}</td>
+                    <td><span className="celda-persona"><Avatar nombre={u.nombre} foto={u.fotoPerfil || medicos.find((m) => m.id === u.medicoId)?.foto} tam={34} />{u.nombre}</span></td>
                     <td>{u.email}</td>
                     <td>{NOMBRE_ROL[u.rol]}</td>
                     <td>{u.medicoId ? medicos.find((m) => m.id === u.medicoId)?.nombre ?? u.medicoId : '—'}</td>
@@ -121,7 +122,7 @@ export function Equipo() {
               <tbody>
                 {medicos.map((m) => (
                   <tr key={m.id} className={m.activo === false ? 'fila-cancelada' : undefined}>
-                    <td>{m.nombre}</td><td>{m.especialidad}</td><td>{m.matricula || '—'}</td><td>{m.consultorio || '—'}</td>
+                    <td><span className="celda-persona"><Avatar nombre={m.nombre} foto={m.foto || equipo?.find((u) => u.uid === m.uid)?.fotoPerfil} tam={34} />{m.nombre}</span></td><td>{m.especialidad}</td><td>{m.matricula || '—'}</td><td>{m.consultorio || '—'}</td>
                     <td>{pesos(m.valorConsulta || 0)}</td>
                     <td>{m.uid ? '✅ Vinculado' : <span className="texto-suave">Sin usuario</span>}</td>
                     <td>
@@ -239,6 +240,18 @@ function EditarMedico({ medico, alCerrar, alGuardar }: { medico: Medico | 'nuevo
   const [clave, setClave] = useState<unknown>(null);
   if (clave !== medico) { setClave(medico); setF(inicial as Medico); setError(''); }
 
+  async function elegirFoto(archivo: File | undefined) {
+    if (!archivo) return;
+    try {
+      setError('');
+      setF((x) => ({ ...x, foto: '' }));
+      const foto = await reducirFoto(archivo, 240);
+      setF((x) => ({ ...x, foto }));
+    } catch {
+      setError('No se pudo leer la imagen. Probá con una foto JPG o PNG.');
+    }
+  }
+
   async function guardar(e: FormEvent) {
     e.preventDefault();
     try {
@@ -257,6 +270,16 @@ function EditarMedico({ medico, alCerrar, alGuardar }: { medico: Medico | 'nuevo
   return (
     <Modal titulo={medico === 'nuevo' ? 'Nuevo profesional' : 'Editar profesional'} abierto={!!medico} alCerrar={alCerrar}>
       <form onSubmit={guardar}>
+        <div className="foto-profesional">
+          <Avatar nombre={f.nombre || '?'} foto={f.foto} tam={72} />
+          <div className="fila-botones">
+            <label className="btn btn-outline">
+              📷 {f.foto ? 'Cambiar foto' : 'Subir foto'}
+              <input type="file" accept="image/*" hidden onChange={(e) => void elegirFoto(e.target.files?.[0])} />
+            </label>
+            {f.foto && <button type="button" className="btn btn-outline texto-peligro" onClick={() => setF({ ...f, foto: '' })}>Quitar</button>}
+          </div>
+        </div>
         <Campo etiqueta="Nombre" obligatorio><input value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} required /></Campo>
         <div className="grilla-2">
           <Campo etiqueta="Especialidad"><select value={f.especialidad} onChange={(e) => setF({ ...f, especialidad: e.target.value })}>{ESPECIALIDADES.map((x) => <option key={x}>{x}</option>)}</select></Campo>

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { avanzarEstudio, borrarEstudio, crearEstudio, estudiosDePaciente } from '../../api/datos';
+import { avanzarEstudio, borrarEstudio, crearEstudio, estudiosDePaciente, puedeBorrarEstudio } from '../../api/datos';
 import { claves } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { AccionesEstudio } from '../../components/AccionesEstudio';
@@ -32,11 +32,12 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
   async function refrescar() {
     await qc.invalidateQueries({ queryKey: ['estudios'] });
     await qc.invalidateQueries({ queryKey: claves.estudiosPendientes });
+    void qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
   }
 
   async function borrar(e: Estudio) {
     const aviso = e.estado === 'INFORMADO' ? ' Ya tiene informe: se borra también el informe y su archivo.' : '';
-    if (!confirm(`¿Borrar el estudio ${e.tipo} del ${fechaConDia(e.fecha)}?${aviso} No se puede deshacer.`)) return;
+    if (!confirm(`¿Estás seguro de borrar el estudio ${e.tipo} del ${fechaConDia(e.fecha)}?${aviso}`)) return;
     try {
       await borrarEstudio(e.id);
       Sonidos.borrado();
@@ -94,7 +95,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
                     {e.estado === 'INDICADO' && <button type="button" className="btn btn-outline" onClick={() => void marcarRealizado(e)}>Marcar realizado</button>}
                     {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" data-sonido onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
                     {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
-                    {rol === 'ADMIN' && (
+                    {puedeBorrarEstudio(rol, e) && (
                       <button type="button" className="btn-icono-borrar" data-sonido onClick={() => void borrar(e)} title="Borrar estudio" aria-label={`Borrar el estudio ${e.tipo}`}>🗑️</button>
                     )}
                   </div>
@@ -219,6 +220,8 @@ export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesion
       const id = await crearEstudio({
         paciente, tipo: f.tipo, titulo: f.tipo, motivo: f.motivo, solicitante: f.solicitante,
         fecha: f.fecha, estado: f.estado, informe: f.estado === 'INDICADO' ? '' : f.informe.trim(), profesional, creadoPorUid: uid,
+        // Indicado = todavía no se hizo: le aparece a secretaría para darle turno.
+        pendienteDeTurno: f.estado === 'INDICADO',
       });
       if (archivo && f.estado !== 'INDICADO') {
         setGuardando('Subiendo archivo...');

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { cambiarEstadoTurno, suscribirTurnos, turnosDelDia, borrarTurno } from '../../api/datos';
 import { useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
-import { Aviso, Cargando, EstudioBadge, Paginacion, Vacio } from '../../components/ui';
+import { Avatar, Aviso, Cargando, EstudioBadge, Paginacion, Vacio } from '../../components/ui';
 import { ESTADOS_TURNO, ESTADO_TURNO_ESTILO, TIPOS_ESTUDIO, type EstadoTurno } from '../../config/constants';
 import { descargarCSV } from '../../lib/csv';
 import { mensajeError } from '../../lib/errores';
@@ -301,7 +301,14 @@ export function Turnero() {
                         <Link to={`/intranet/pacientes/${t.pacienteDni}`} className="link-paciente">{t.pacienteNombre}</Link><br />
                         <span className="texto-suave">DNI {t.pacienteDni}</span>
                       </td>
-                      {!esMedico && <td>{t.medicoNombre}<br /><span className="texto-suave">{t.especialidad}</span></td>}
+                      {!esMedico && (
+                        <td>
+                          <span className="celda-persona">
+                            <Avatar nombre={t.medicoNombre} foto={medicos.find((m) => m.id === t.medicoId)?.foto} tam={30} />
+                            <span>{t.medicoNombre}<br /><span className="texto-suave">{t.especialidad}</span></span>
+                          </span>
+                        </td>
+                      )}
                       <td><EstudioBadge nombre={t.motivo} /></td>
                       <td>{t.modalidadPago === 'Particular' ? 'Particular' : t.obraSocialNombre}</td>
                       <td>

@@ -13,7 +13,7 @@ export function MisDatos() {
   const { usuario, recargar } = useUsuario();
   const { data: ficha, isLoading } = useMiFicha();
   const qc = useQueryClient();
-  const [form, setForm] = useState({ telefono: '', obraSocial: 'Particular', nroAfiliado: '', barrio: '', ciudad: '', provincia: '' });
+  const [form, setForm] = useState({ telefono: '', obraSocial: 'Particular', nroAfiliado: '', direccion: '', barrio: '', ciudad: '', provincia: '' });
   const [foto, setFoto] = useState(usuario.fotoPerfil ?? '');
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -22,7 +22,7 @@ export function MisDatos() {
     if (ficha) {
       setForm({
         telefono: ficha.telefono ?? '', obraSocial: ficha.obraSocial ?? 'Particular', nroAfiliado: ficha.nroAfiliado ?? '',
-        barrio: ficha.barrio ?? '', ciudad: ficha.ciudad ?? '', provincia: ficha.provincia || 'Formosa',
+        direccion: ficha.direccion ?? '', barrio: ficha.barrio ?? '', ciudad: ficha.ciudad ?? '', provincia: ficha.provincia || 'Formosa',
       });
     }
   }, [ficha]);

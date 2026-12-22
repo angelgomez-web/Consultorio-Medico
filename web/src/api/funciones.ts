@@ -29,6 +29,9 @@ export interface DatosRegistroPaciente {
   obraSocial: string;
   nroAfiliado: string;
   medicoCabeceraId: string;
+  /** Médico de cabecera escrito a mano (puede ser de otro consultorio). */
+  medicoCabecera?: string;
+  direccion?: string;
   fotoPerfil: string;
   provincia: string;
   ciudad: string;
@@ -45,7 +48,7 @@ export interface DatosReserva {
   /** Solo personal: DNI del paciente. */
   pacienteDni?: string;
   /** Solo personal: datos para dar de alta al paciente si no existe. */
-  pacienteNuevo?: { nombre: string; telefono: string; email: string; provincia?: string; ciudad?: string; barrio?: string };
+  pacienteNuevo?: { nombre: string; telefono: string; email: string; direccion?: string; provincia?: string; ciudad?: string; barrio?: string };
   /** Estudio pedido por el médico al que corresponde este turno (sale de las tareas de secretaría). */
   estudioId?: string;
   /** Turno que se reprograma. */
@@ -182,6 +185,8 @@ async function registrarPaciente(d: DatosRegistroPaciente): Promise<{ ok: boolea
       obraSocial: texto(d.obraSocial, 'obra social', { opcional: true, max: 80 }) || 'Particular',
       nroAfiliado: texto(d.nroAfiliado, 'número de afiliado', { opcional: true, max: 40 }),
       medicoCabeceraId: cabecera, medicosIds: cabecera ? [cabecera] : [],
+      medicoCabecera: texto(d.medicoCabecera, 'médico de cabecera', { opcional: true, max: 120 }),
+      direccion: texto(d.direccion, 'dirección', { opcional: true, max: 120 }),
       provincia: texto(d.provincia, 'provincia', { max: 60 }),
       ciudad: texto(d.ciudad, 'localidad', { min: 2, max: 80 }),
       barrio: texto(d.barrio, 'barrio', { opcional: true, max: 80 }),
@@ -458,6 +463,7 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
       // El domicilio se completa después, al atender o en la ficha (dar un turno tiene que ser rápido).
       provincia: texto(n.provincia, 'provincia', { opcional: true, max: 60 }), ciudad: texto(n.ciudad, 'localidad', { opcional: true, min: 2, max: 80 }),
       barrio: texto(n.barrio, 'barrio', { opcional: true, max: 80 }),
+      direccion: texto(n.direccion, 'dirección', { opcional: true, max: 120 }),
       nroAfiliado: '', fechaNacimiento: '', medicoCabeceraId: '', medicosIds: [medicoId], creadoEn: serverTimestamp(),
     };
   }

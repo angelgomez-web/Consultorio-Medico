@@ -105,7 +105,7 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
         modalidadPago: f.modalidad,
         obraSocial: f.obraSocial,
         pacienteDni: soloDigitos(f.dni),
-        pacienteNuevo: paciente ? undefined : { nombre: f.nombre, telefono: f.telefono, email: f.email },
+        pacienteNuevo: paciente ? undefined : { nombre: f.nombre, telefono: f.telefono, email: f.email, direccion: f.direccion },
         estudioId: estudioId || undefined,
       });
       void qc.invalidateQueries({ queryKey: ['horarios'] });
@@ -160,6 +160,11 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
                 <Campo etiqueta="WhatsApp" obligatorio><input type="tel" value={f.telefono} onChange={(e) => set('telefono', e.target.value)} placeholder="3704556677" required /></Campo>
                 <Campo etiqueta="Correo"><input type="email" value={f.email} onChange={(e) => set('email', e.target.value)} /></Campo>
               </div>
+            )}
+            {paciente === null && (
+              <Campo etiqueta="Dirección" ayuda="Calle y número. La localidad y el barrio se completan al atenderlo o en su ficha.">
+                <input value={f.direccion ?? ''} onChange={(e) => set('direccion', e.target.value)} placeholder="Ej: Jujuy 364" maxLength={120} autoComplete="street-address" />
+              </Campo>
             )}
           </fieldset>
 

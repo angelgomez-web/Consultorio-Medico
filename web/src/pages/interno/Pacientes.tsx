@@ -1,11 +1,14 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
-import { buscarPacientes, crearPaciente, listarPacientesPagina } from '../../api/datos';
+import { borrarPaciente, buscarPacientes, crearPaciente, listarPacientesPagina } from '../../api/datos';
+import { useUsuario } from '../../auth/AuthContext';
+import { Sonidos } from '../../lib/sonidos';
 import { useMedicos } from '../../api/hooks';
 import { Aviso, Cargando, Campo, Modal, OpcionesObraSocial, Vacio } from '../../components/ui';
 import { CamposUbicacion } from '../../components/CamposUbicacion';
+import { CampoMedicoCabecera, idMedicoPorNombre } from '../../components/CampoMedicoCabecera';
 import { UBICACION_INICIAL } from '../../config/ubicacion';
 import { mensajeError } from '../../lib/errores';
 import { calcularEdad } from '../../lib/fechas';
@@ -24,6 +27,25 @@ export function BuscadorPacientes({ destino, titulo, permitirAlta = true }: {
   const [pagina, setPagina] = useState(0);
   const [altaAbierta, setAltaAbierta] = useState(false);
   const navigate = useNavigate();
+  const { rol } = useUsuario();
+  const qc = useQueryClient();
+  const [borrando, setBorrando] = useState('');
+  const [errorBorrar, setErrorBorrar] = useState('');
+
+  async function borrar(p: Paciente) {
+    if (!confirm(`¿Estás seguro de borrar a ${p.nombre} (DNI ${p.dni}) con todos sus turnos y estudios? No se puede deshacer.`)) return;
+    setBorrando(p.dni);
+    setErrorBorrar('');
+    try {
+      await borrarPaciente(p.dni);
+      Sonidos.borrado();
+      await qc.invalidateQueries();
+    } catch (e) {
+      setErrorBorrar(`${p.nombre}: ${mensajeError(e)}`);
+    } finally {
+      setBorrando('');
+    }
+  }
 
   useEffect(() => {
     const id = setTimeout(() => setConsulta(texto.trim()), 300);
@@ -69,6 +91,7 @@ export function BuscadorPacientes({ destino, titulo, permitirAlta = true }: {
         />
         <p className="texto-suave">{buscando ? `Resultados para “${consulta}”` : 'Todos los pacientes, en orden alfabético.'}</p>
         {error && <Aviso tipo="error">{mensajeError(error)}</Aviso>}
+        {errorBorrar && <Aviso tipo="error">{errorBorrar}</Aviso>}
         {cargando ? <Cargando /> : resultados.length === 0 ? (
           <div className="fila-botones fila-botones--entre">
             <Vacio>{buscando ? 'No se encontraron pacientes.' : 'Todavía no hay pacientes cargados.'}</Vacio>
@@ -77,7 +100,7 @@ export function BuscadorPacientes({ destino, titulo, permitirAlta = true }: {
         ) : (
           <ul className="lista-pacientes">
             {resultados.map((p) => (
-              <li key={p.id}>
+              <li key={p.id} className="lista-pacientes__fila">
                 <Link to={destino(p.dni)} className="lista-pacientes__item">
                   <span className="avatar avatar--inicial" aria-hidden="true">{p.nombre.charAt(0)}</span>
                   <span>
@@ -87,6 +110,12 @@ export function BuscadorPacientes({ destino, titulo, permitirAlta = true }: {
                   {p.uid && <span className="insignia insignia--suave" title="Tiene cuenta en el portal">Portal</span>}
                   <span aria-hidden="true">›</span>
                 </Link>
+                {rol === 'ADMIN' && (
+                  <button type="button" className="btn-icono-borrar" data-sonido disabled={borrando === p.dni}
+                    onClick={() => void borrar(p)} title="Borrar paciente" aria-label={`Borrar a ${p.nombre}`}>
+                    {borrando === p.dni ? '…' : '🗑️'}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -124,7 +153,7 @@ export function AltaPaciente({ abierto, alCerrar, alGuardar, dniInicial = '', no
   nombreInicial?: string;
 }) {
   const { data: medicos = [] } = useMedicos();
-  const vacio = { nombre: '', dni: '', telefono: '', email: '', fechaNacimiento: '', obraSocial: 'Particular', nroAfiliado: '', peso: '', altura: '', medicoCabeceraId: '', ...UBICACION_INICIAL };
+  const vacio = { nombre: '', dni: '', telefono: '', email: '', fechaNacimiento: '', obraSocial: 'Particular', nroAfiliado: '', peso: '', altura: '', medicoCabecera: '', ...UBICACION_INICIAL };
   const [f, setF] = useState(vacio);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -141,7 +170,10 @@ export function AltaPaciente({ abierto, alCerrar, alGuardar, dniInicial = '', no
     if (f.ciudad.trim().length < 2) return setError('Ingresá la localidad del paciente.');
     setGuardando(true);
     try {
-      const p = await crearPaciente({ ...f, nombre: f.nombre.trim() });
+      const p = await crearPaciente({
+        ...f, nombre: f.nombre.trim(), direccion: (f.direccion ?? '').trim(),
+        medicoCabecera: f.medicoCabecera.trim(), medicoCabeceraId: idMedicoPorNombre(f.medicoCabecera, medicos),
+      });
       alCerrar();
       alGuardar(p);
     } catch (err) {
@@ -173,12 +205,7 @@ export function AltaPaciente({ abierto, alCerrar, alGuardar, dniInicial = '', no
         <div className="grilla-3">
           <Campo etiqueta="Peso (kg)"><input type="number" step="0.1" value={f.peso} onChange={set('peso')} /></Campo>
           <Campo etiqueta="Altura (cm)"><input type="number" value={f.altura} onChange={set('altura')} /></Campo>
-          <Campo etiqueta="Médico de cabecera">
-            <select value={f.medicoCabeceraId} onChange={set('medicoCabeceraId')}>
-              <option value="">Ninguno</option>
-              {medicos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
-            </select>
-          </Campo>
+          <CampoMedicoCabecera valor={f.medicoCabecera} alCambiar={(t) => setF({ ...f, medicoCabecera: t })} medicos={medicos} />
         </div>
         <Aviso tipo="error">{error}</Aviso>
         <div className="fila-botones fila-botones--fin">

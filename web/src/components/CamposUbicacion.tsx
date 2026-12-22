@@ -3,7 +3,7 @@ import { LOCALIDADES_FORMOSA, PROVINCIAS, PROVINCIA_LOCAL, esCapital, type Ubica
 import { Campo } from './ui';
 
 /**
- * Provincia + localidad (+ barrio si vive en la capital).
+ * Dirección + provincia + localidad (+ barrio si vive en la capital).
  * Se usa en todas las altas y ediciones de pacientes para que las estadísticas
  * de "¿De dónde son mis pacientes?" agrupen bien.
  */
@@ -15,9 +15,14 @@ export function CamposUbicacion({ valor, alCambiar, obligatorio = true }: {
   const idLista = useId();
   const esLocal = valor.provincia === PROVINCIA_LOCAL;
   return (
+    <>
+    <Campo etiqueta="Dirección" ayuda="Calle y número (y piso o depto. si hace falta).">
+      <input value={valor.direccion ?? ''} onChange={(e) => alCambiar({ ...valor, direccion: e.target.value })}
+        placeholder="Ej: Jujuy 364" maxLength={120} autoComplete="street-address" />
+    </Campo>
     <div className="grilla-3">
       <Campo etiqueta="Provincia" obligatorio={obligatorio}>
-        <select value={valor.provincia} onChange={(e) => alCambiar({ provincia: e.target.value, ciudad: '', barrio: '' })} required={obligatorio}>
+        <select value={valor.provincia} onChange={(e) => alCambiar({ ...valor, provincia: e.target.value, ciudad: '', barrio: '' })} required={obligatorio}>
           {!valor.provincia && <option value="">Elegí...</option>}
           {PROVINCIAS.map((p) => <option key={p}>{p}</option>)}
         </select>
@@ -41,5 +46,6 @@ export function CamposUbicacion({ valor, alCambiar, obligatorio = true }: {
         </Campo>
       ) : <div />}
     </div>
+    </>
   );
 }

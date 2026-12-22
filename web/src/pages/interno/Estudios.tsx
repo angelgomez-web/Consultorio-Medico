@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { avanzarEstudio, estudiosPendientes, estudiosRecientes } from '../../api/datos';
+import { avanzarEstudio, borrarEstudio, estudiosPendientes, estudiosRecientes, puedeBorrarEstudio } from '../../api/datos';
 import { claves } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { AccionesEstudio } from '../../components/AccionesEstudio';
@@ -16,7 +16,7 @@ import type { Estudio, Paciente } from '../../types';
 import { CargarInforme, NuevoEstudio } from './SeguimientoEstudios';
 
 export function Estudios() {
-  const { usuario } = useUsuario();
+  const { usuario, rol } = useUsuario();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const estado = (ESTADOS_ESTUDIO as readonly string[]).includes(params.get('estado') ?? '') ? (params.get('estado') as EstadoEstudio) : '';
@@ -49,6 +49,18 @@ export function Estudios() {
   async function refrescar() {
     await qc.invalidateQueries({ queryKey: ['estudios'] });
     await qc.invalidateQueries({ queryKey: claves.estudiosPendientes });
+    void qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
+  }
+
+  async function borrar(e: Estudio) {
+    if (!confirm(`¿Estás seguro de borrar el estudio ${e.tipo} de ${e.pacienteNombre}?`)) return;
+    try {
+      await borrarEstudio(e.id);
+      Sonidos.borrado();
+      await refrescar();
+    } catch (err) {
+      setError(mensajeError(err));
+    }
   }
 
   return (
@@ -110,6 +122,9 @@ export function Estudios() {
                     )}
                     {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" data-sonido onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
                     {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
+                    {puedeBorrarEstudio(rol, e) && (
+                      <button type="button" className="btn-icono-borrar" data-sonido onClick={() => void borrar(e)} title="Borrar estudio" aria-label={`Borrar el estudio ${e.tipo} de ${e.pacienteNombre}`}>🗑️</button>
+                    )}
                   </div>
                 </li>
               );

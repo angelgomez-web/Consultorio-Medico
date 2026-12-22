@@ -7,6 +7,7 @@ import { useUsuario } from '../../auth/AuthContext';
 import { SiRol } from '../../auth/RutaProtegida';
 import { Aviso, Cargando, Campo, EstadoTurnoBadge, EstudioBadge, OpcionesObraSocial, Vacio } from '../../components/ui';
 import { CamposUbicacion } from '../../components/CamposUbicacion';
+import { CampoMedicoCabecera, idMedicoPorNombre, textoMedicoCabecera } from '../../components/CampoMedicoCabecera';
 import { CLINICA, TIPOS_DOCUMENTO } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { calcularEdad, fechaConDia, hoyLocal } from '../../lib/fechas';
@@ -71,19 +72,23 @@ function FichaEditable({ paciente }: { paciente: Paciente }) {
   const desde = (p: Paciente) => ({
     nombre: p.nombre, telefono: p.telefono ?? '', email: p.email ?? '', fechaNacimiento: p.fechaNacimiento ?? '',
     obraSocial: p.obraSocial ?? 'Particular', nroAfiliado: p.nroAfiliado ?? '', peso: p.peso ?? '', altura: p.altura ?? '',
-    medicoCabeceraId: p.medicoCabeceraId ?? '', barrio: p.barrio ?? '', ciudad: p.ciudad ?? '', provincia: p.provincia || 'Formosa',
+    medicoCabecera: textoMedicoCabecera(p, medicos), direccion: p.direccion ?? '', barrio: p.barrio ?? '', ciudad: p.ciudad ?? '', provincia: p.provincia || 'Formosa',
   });
   const [f, setF] = useState(desde(paciente));
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
-  useEffect(() => setF(desde(paciente)), [paciente]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setF(desde(paciente)), [paciente, medicos.length]);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setMensaje(null); };
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
     setGuardando(true);
     try {
-      await actualizarPaciente(paciente.dni, { ...f, nombre: f.nombre.trim(), email: f.email.trim().toLowerCase() });
+      await actualizarPaciente(paciente.dni, {
+        ...f, nombre: f.nombre.trim(), email: f.email.trim().toLowerCase(),
+        medicoCabecera: f.medicoCabecera.trim(), medicoCabeceraId: idMedicoPorNombre(f.medicoCabecera, medicos), direccion: (f.direccion ?? '').trim(),
+      });
       await qc.invalidateQueries({ queryKey: claves.paciente(paciente.dni) });
       setMensaje({ tipo: 'ok', texto: 'Ficha actualizada.' });
     } catch (err) {
@@ -108,12 +113,7 @@ function FichaEditable({ paciente }: { paciente: Paciente }) {
           <Campo etiqueta="N° de afiliado"><input value={f.nroAfiliado} onChange={set('nroAfiliado')} /></Campo>
           <Campo etiqueta="Peso (kg)"><input type="number" step="0.1" value={f.peso} onChange={set('peso')} /></Campo>
           <Campo etiqueta="Altura (cm)"><input type="number" value={f.altura} onChange={set('altura')} /></Campo>
-          <Campo etiqueta="Médico de cabecera">
-            <select value={f.medicoCabeceraId} onChange={set('medicoCabeceraId')}>
-              <option value="">Ninguno</option>
-              {medicos.map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
-            </select>
-          </Campo>
+          <CampoMedicoCabecera valor={f.medicoCabecera} alCambiar={(t) => setF({ ...f, medicoCabecera: t })} medicos={medicos} />
         </div>
         <CamposUbicacion valor={f} alCambiar={(u) => setF({ ...f, ...u })} obligatorio={false} />
         <p className="texto-suave">El DNI no se puede modificar porque identifica al paciente en todos sus registros.</p>
@@ -247,9 +247,7 @@ function BotonBorrarPaciente({ paciente }: { paciente: Paciente }) {
   const [error, setError] = useState('');
 
   async function borrar() {
-    const escrito = prompt(`Vas a BORRAR a ${paciente.nombre} con todos sus turnos y estudios. No se puede deshacer.\n\nPara confirmar, escribí su DNI (${paciente.dni}):`);
-    if (escrito === null) return;
-    if (escrito.replace(/\D/g, '') !== paciente.dni) { setError('El DNI no coincide: no se borró nada.'); return; }
+    if (!confirm(`¿Estás seguro de borrar a ${paciente.nombre} (DNI ${paciente.dni}) con todos sus turnos y estudios? No se puede deshacer.`)) return;
     setError('');
     try {
       await borrarPaciente(paciente.dni, setEstado);

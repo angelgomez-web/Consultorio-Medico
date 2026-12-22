@@ -336,7 +336,12 @@ export async function borrarTurno(id: string): Promise<void> {
   await b.commit();
 }
 
-/** Solo administración: borra un estudio y su archivo (los pedazos guardados en la base). */
+/** Quién puede borrar un estudio: administración siempre; recepción si todavía no está informado. */
+export function puedeBorrarEstudio(rol: string, e: { estado: string }): boolean {
+  return rol === 'ADMIN' || (rol === 'RECEPCIONISTA' && e.estado !== 'INFORMADO');
+}
+
+/** Administración (o recepción si no está informado): borra un estudio y su archivo (los pedazos guardados en la base). */
 export async function borrarEstudio(id: string): Promise<void> {
   const partes = await getDocs(collection(db, 'estudios', id, 'partes'));
   for (let i = 0; i < partes.docs.length; i += 400) {

@@ -100,7 +100,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
   }, [turno]);
 
   useEffect(() => {
-    if (ficha) setUbicacion({ provincia: ficha.provincia || UBICACION_INICIAL.provincia, ciudad: ficha.ciudad ?? '', barrio: ficha.barrio ?? '' });
+    if (ficha) setUbicacion({ provincia: ficha.provincia || UBICACION_INICIAL.provincia, ciudad: ficha.ciudad ?? '', barrio: ficha.barrio ?? '', direccion: ficha.direccion ?? '' });
   }, [ficha]);
 
   if (!turno) return null;
@@ -149,7 +149,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
         cobro: cobrado ? { monto: Math.round(montoNum), medioPago: medio } : null,
       }, usuario.uid);
       if (ficha && ubicacionTocada) {
-        await actualizarPaciente(turno.pacienteDni, { provincia: ubicacion.provincia, ciudad: ubicacion.ciudad.trim(), barrio: ubicacion.barrio.trim() });
+        await actualizarPaciente(turno.pacienteDni, { provincia: ubicacion.provincia, ciudad: ubicacion.ciudad.trim(), barrio: ubicacion.barrio.trim(), direccion: (ubicacion.direccion ?? '').trim() });
       }
       if (pedidos.length) {
         if (!ficha) throw new Error('No se pudo leer la ficha del paciente para pedir los estudios. Probá de nuevo.');
@@ -236,10 +236,10 @@ export function AtenderTurno({ turno, alCerrar, alGuardar }: {
           )}
 
           {ficha && (
-            <details className="atender__domicilio" open={!ficha.ciudad}>
+            <details className="atender__domicilio" open={!ficha.ciudad || !ficha.direccion}>
               <summary>
                 🏠 Domicilio del paciente{' '}
-                {ficha.ciudad ? <span className="texto-suave">({ficha.ciudad}{ficha.barrio ? `, ${ficha.barrio}` : ''})</span> : <span className="atender__falta">falta completar</span>}
+                {ficha.ciudad ? <span className="texto-suave">({ficha.direccion ? `${ficha.direccion}, ` : ''}{ficha.ciudad}{ficha.barrio ? `, ${ficha.barrio}` : ''})</span> : <span className="atender__falta">falta completar</span>}
               </summary>
               <CamposUbicacion obligatorio={false} valor={ubicacion} alCambiar={(u) => { setUbicacion((x) => ({ ...x, ...u })); setUbicacionTocada(true); }} />
             </details>

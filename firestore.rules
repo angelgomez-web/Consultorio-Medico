@@ -200,7 +200,8 @@ service cloud.firestore {
         && getAfter(rutaPerfil()).data.pacienteId == dni
         && textoCorto('nombre', 120) && textoCorto('telefono', 30) && textoCorto('email', 120)
         && textoCorto('obraSocial', 80) && textoCorto('nroAfiliado', 40)
-        && textoCorto('provincia', 60) && textoCorto('ciudad', 80) && textoCorto('barrio', 80);
+        && textoCorto('provincia', 60) && textoCorto('ciudad', 80) && textoCorto('barrio', 80)
+        && textoCorto('direccion', 120) && textoCorto('medicoCabecera', 120);
 
       // Registro desde el portal de alguien que la clínica ya tenía cargado: solo se vincula
       // si el correo de la ficha coincide con el de la cuenta (así nadie se apropia de un DNI ajeno).
@@ -229,7 +230,8 @@ service cloud.firestore {
       // El paciente actualiza sus datos de contacto y cobertura. Al sacar turno con un
       // profesional nuevo, lo suma a su lista (de a uno, sin quitar a nadie).
       allow update: if esPaciente() && dni == miPacienteId()
-        && soloCambia(['telefono', 'obraSocial', 'nroAfiliado', 'barrio', 'ciudad', 'provincia', 'medicosIds', 'actualizadoEn'])
+        && soloCambia(['telefono', 'obraSocial', 'nroAfiliado', 'direccion', 'barrio', 'ciudad', 'provincia', 'medicosIds', 'actualizadoEn'])
+        && textoCorto('direccion', 120)
         && agregaHastaUnMedico()
         && textoCorto('telefono', 30) && textoCorto('obraSocial', 80) && textoCorto('nroAfiliado', 40);
 
@@ -460,7 +462,9 @@ service cloud.firestore {
         && soloCambia(['medicosIds'])
         && request.resource.data.medicosIds == medicosDePaciente(resource.data.pacienteId);
 
-      allow delete: if esAdmin();
+      // Recepción borra estudios pedidos o realizados (p. ej. cargados por error). Los ya informados
+      // forman parte de la historia clínica: solo administración.
+      allow delete: if esAdmin() || (esRecepcion() && resource.data.estado != 'INFORMADO');
 
       // Archivo del informe (PDF o imagen), guardado en pedazos de hasta ~900 KB (no hay Storage en el plan gratis).
       // Lo ven y lo suben los mismos que pueden ver y editar el estudio. No se modifica: una versión nueva usa otros ids.
@@ -472,7 +476,8 @@ service cloud.firestore {
           && request.resource.data.datos is string
           && request.resource.data.datos.size() <= 950000;
         allow update: if false;
-        allow delete: if esAdmin();
+        allow delete: if esAdmin()
+          || (esRecepcion() && get(/databases/$(database)/documents/estudios/$(estudioId)).data.estado != 'INFORMADO');
       }
     }
 

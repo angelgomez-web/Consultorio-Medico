@@ -679,3 +679,10 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
   cursor: pointer; font-size: 0.95rem; line-height: 1; vertical-align: middle; margin-left: 0.25rem;
 }
 .btn-icono-borrar:hover { background: #fee2e2; border-color: #f87171; }
+.lista-pacientes__fila { display: flex; align-items: center; gap: 0.5rem; }
+.lista-pacientes__fila > .lista-pacientes__item { flex: 1; min-width: 0; }
+
+.celda-persona { display: inline-flex; align-items: center; gap: 0.55rem; }
+.celda-persona .avatar { flex: none; object-fit: cover; }
+.foto-profesional { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.75rem; }
+.foto-profesional .avatar { object-fit: cover; }

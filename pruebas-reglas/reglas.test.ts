@@ -379,6 +379,18 @@ describe('borrar turnos', () => {
   });
 });
 
+describe('borrar estudios', () => {
+  it('recepción borra estudios no informados; los informados solo administración; el médico no', async () => {
+    await assertFails(deleteDoc(doc(medico().firestore(), 'estudios/s1')));
+    await assertSucceeds(deleteDoc(doc(recepcion().firestore(), 'estudios/s1')));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'estudios/s9'), { pacienteId: '11111111', pacienteUid: 'uid-pac', estado: 'INFORMADO', medicosIds: ['sosa'], fecha: '2026-12-01' });
+    });
+    await assertFails(deleteDoc(doc(recepcion().firestore(), 'estudios/s9')));
+    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'estudios/s9')));
+  });
+});
+
 describe('borrar pacientes', () => {
   it('administración borra ficha, historia y perfil de paciente; recepción no; al equipo nunca', async () => {
     await assertFails(deleteDoc(doc(recepcion().firestore(), 'pacientes/11111111')));

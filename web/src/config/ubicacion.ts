@@ -24,8 +24,10 @@ export interface Ubicacion {
   provincia: string;
   ciudad: string;
   barrio: string;
+  /** Calle y número. */
+  direccion?: string;
 }
 
-export const UBICACION_INICIAL: Ubicacion = { provincia: PROVINCIA_LOCAL, ciudad: '', barrio: '' };
+export const UBICACION_INICIAL: Ubicacion = { provincia: PROVINCIA_LOCAL, ciudad: '', barrio: '', direccion: '' };
 
 export const esCapital = (ciudad: string) => /^\s*(formosa( \(?capital\)?)?|capital|fsa\.?( capital)?)\s*$/i.test(ciudad);

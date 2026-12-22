@@ -24,6 +24,10 @@ export interface Paciente {
   obraSocial: string;
   nroAfiliado?: string;
   medicoCabeceraId?: string;
+  /** Médico de cabecera escrito a mano (puede ser de otro consultorio). */
+  medicoCabecera?: string;
+  /** Calle y número. */
+  direccion?: string;
   /** Profesionales que atienden al paciente: solo ellos ven su ficha, historia, estudios y documentos. */
   medicosIds?: string[];
   peso?: string;
@@ -45,6 +49,8 @@ export interface Medico {
   activo?: boolean;
   /** Si aparece en la página pública, en "Nuestros profesionales". */
   mostrarEnWeb?: boolean;
+  /** Foto de perfil (imagen chica, guardada como data URL). */
+  foto?: string;
 }
 
 

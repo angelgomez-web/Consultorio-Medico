@@ -135,6 +135,7 @@ export function Inicio() {
   const [slide, setSlide] = useState(0);
   const [progOffset, setProgOffset] = useState(0);
   const claseNav = useNavbarInteligente();
+  const [menuAbierto, setMenuAbierto] = useState(false);
   const paciente = s.rol === 'PACIENTE' ? s.usuario : null;
 
   const { data: misTurnos = [] } = useQuery({
@@ -190,9 +191,20 @@ export function Inicio() {
         </div>
       </div>
 
-      <nav className={claseNav} aria-label="Principal">
+      <nav className={`${claseNav}${menuAbierto ? ' menu-abierto' : ''}`} aria-label="Principal">
         <div className="main-nav-inner">
-          <div className="nav-links">
+          {/* Celular: barra compacta con menú hamburguesa y el botón de turnos siempre a mano */}
+          <div className="nav-movil">
+            <button type="button" className="nav-hamburguesa" aria-expanded={menuAbierto} aria-controls="menu-principal"
+              onClick={() => setMenuAbierto((v) => !v)}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                {menuAbierto ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+              </svg>
+              <span>{menuAbierto ? 'Cerrar' : 'Menú'}</span>
+            </button>
+            <button type="button" className="btn-nav-pill btn-nav-solid" onClick={sacarTurno}>Sacar turno</button>
+          </div>
+          <div className="nav-links" id="menu-principal" onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setMenuAbierto(false); }}>
             <div className="nav-item"><a href="#inicio" className="nav-link active">Inicio</a></div>
             <div className="nav-item"><a href="#la-doctora" className="nav-link">La doctora</a></div>
             <div className="nav-item">

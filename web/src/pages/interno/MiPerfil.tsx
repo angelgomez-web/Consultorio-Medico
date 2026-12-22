@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { actualizarMiPerfil } from '../../api/datos';
 import { useUsuario } from '../../auth/AuthContext';
 import { FirmaCanvas } from '../../components/FirmaCanvas';
+import { AjustesSonido } from '../../components/AjustesSonido';
 import { Aviso, Avatar, Campo } from '../../components/ui';
 import { NOMBRE_ROL } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
@@ -73,7 +74,7 @@ export function Ajustes() {
   const { tema, elegir } = useTema();
   return (
     <div className="pagina">
-      <h2>⚙️ Apariencia</h2>
+      <h2>⚙️ Apariencia y sonidos</h2>
       <div className="card tarjeta-formulario">
         <p className="texto-suave">Elegí el fondo del sistema. Se guarda en esta computadora.</p>
         <div className="chips">
@@ -82,6 +83,7 @@ export function Ajustes() {
           ))}
         </div>
       </div>
+      <AjustesSonido />
     </div>
   );
 }

@@ -55,7 +55,7 @@ export function IntranetLayout() {
               {menuAbierto && (
                 <div className="menu-usuario__lista" role="menu">
                   <button type="button" role="menuitem" onClick={() => { setMenuAbierto(false); navigate('/intranet/perfil'); }}>👤 Mi perfil</button>
-                  <button type="button" role="menuitem" onClick={() => { setMenuAbierto(false); navigate('/intranet/ajustes'); }}>⚙️ Apariencia</button>
+                  <button type="button" role="menuitem" onClick={() => { setMenuAbierto(false); navigate('/intranet/ajustes'); }}>⚙️ Apariencia y sonidos</button>
                   <button type="button" role="menuitem" className="texto-peligro" onClick={() => void cerrarSesion().then(() => navigate('/'))}>🚪 Cerrar sesión</button>
                 </div>
               )}
@@ -73,7 +73,7 @@ export function IntranetLayout() {
             ))}
             <div className="intranet__lateral-pie">
               <NavLink to="/intranet/perfil" className={claseLink}>👤 Mi perfil</NavLink>
-              <NavLink to="/intranet/ajustes" className={claseLink}>⚙️ Apariencia</NavLink>
+              <NavLink to="/intranet/ajustes" className={claseLink}>⚙️ Apariencia y sonidos</NavLink>
             </div>
           </nav>
         </aside>

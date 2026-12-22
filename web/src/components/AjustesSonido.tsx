@@ -8,7 +8,7 @@ import { Aviso } from './ui';
 
 const TEMAS_SONIDO: { id: TemaSonido; nombre: string; detalle: string }[] = [
   { id: 'suave', nombre: '🎵 Suave', detalle: 'Toques suaves y musicales.' },
-  { id: 'futurista', nombre: '🤖 Futurista', detalle: 'Blips y clics de consola retro, estilo ciencia ficción.' },
+  { id: 'clinica', nombre: '✨ Clínica', detalle: 'Campanas de cristal suaves con eco de sala. Moderno y sofisticado.' },
 ];
 
 /** Elegir el tema de sonidos y, si se quiere, cargar archivos propios para cada acción (solo en esta computadora). */

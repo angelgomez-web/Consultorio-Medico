@@ -49,10 +49,12 @@ function barrido(c: AudioContext, desde: number, hasta: number, inicio: number, 
 }
 
 // ---------------- Tema y sonidos propios ----------------
-export type TemaSonido = 'suave' | 'futurista';
+export type TemaSonido = 'suave' | 'clinica';
 const CLAVE_TEMA = 'clinica_tema_sonido';
 export function temaSonido(): TemaSonido {
-  return localStorage.getItem(CLAVE_TEMA) === 'futurista' ? 'futurista' : 'suave';
+  // 'futurista' era el tema anterior (se reemplazó por 'clinica').
+  const t = localStorage.getItem(CLAVE_TEMA);
+  return t === 'clinica' || t === 'futurista' ? 'clinica' : 'suave';
 }
 export function guardarTemaSonido(t: TemaSonido): void {
   localStorage.setItem(CLAVE_TEMA, t);
@@ -145,86 +147,110 @@ function tocarPropio(c: AudioContext, id: string): boolean {
   return true;
 }
 
-// ---------------- Sonidos del tema "Futurista" (originales, estilo consola retro) ----------------
-function bip(c: AudioContext, freq: number, inicio: number, dur: number, vol: number, tipo: OscillatorType = 'square', hasta?: number) {
-  const osc = c.createOscillator();
-  const filtro = c.createBiquadFilter();
-  const gain = c.createGain();
-  osc.type = tipo;
-  osc.frequency.setValueAtTime(freq, inicio);
-  if (hasta) osc.frequency.exponentialRampToValueAtTime(hasta, inicio + dur);
-  filtro.type = 'lowpass';
-  filtro.frequency.value = 3200;
-  gain.gain.setValueAtTime(vol, inicio);
-  gain.gain.setValueAtTime(vol, inicio + dur * 0.6);
-  gain.gain.exponentialRampToValueAtTime(0.0008, inicio + dur);
-  osc.connect(filtro);
-  filtro.connect(gain);
-  gain.connect(c.destination);
-  osc.start(inicio);
-  osc.stop(inicio + dur);
+// ---------------- Tema "Clínica": campanas de cristal suaves con un poco de sala ----------------
+// Sonidos originales, sinusoidales con ataque suave y una cola de reverberación corta:
+// presentes pero discretos, como los de un equipo médico moderno.
+let sala: { entrada: GainNode } | null = null;
+
+/** Reverberación corta generada (sin archivos): da "aire" y sensación de calidad. */
+function reverb(c: AudioContext): GainNode {
+  if (sala) return sala.entrada;
+  const largo = Math.floor(c.sampleRate * 1.1);
+  const impulso = c.createBuffer(2, largo, c.sampleRate);
+  for (let canal = 0; canal < 2; canal++) {
+    const d = impulso.getChannelData(canal);
+    for (let i = 0; i < largo; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / largo, 3.2);
+  }
+  const conv = c.createConvolver();
+  conv.buffer = impulso;
+  const entrada = c.createGain();
+  entrada.gain.value = 0.22;
+  const brillo = c.createBiquadFilter();
+  brillo.type = 'lowpass';
+  brillo.frequency.value = 5200;
+  entrada.connect(conv);
+  conv.connect(brillo);
+  brillo.connect(c.destination);
+  sala = { entrada };
+  return entrada;
 }
 
-/** Chasquido de ruido filtrado: el "chk" metálico de las consolas. */
-function ruido(c: AudioContext, inicio: number, dur: number, vol: number, frecuencia = 2500, q = 1.2) {
-  const largo = Math.max(1, Math.floor(c.sampleRate * dur));
-  const buffer = c.createBuffer(1, largo, c.sampleRate);
-  const datos = buffer.getChannelData(0);
-  for (let i = 0; i < largo; i++) datos[i] = (Math.random() * 2 - 1) * (1 - i / largo);
+/** Nota tipo campana: fundamental + armónico tenue, ataque suave y caída natural. */
+function campana(c: AudioContext, freq: number, inicio: number, dur: number, vol: number, brillo = 0.18) {
+  const salida = c.createGain();
+  salida.gain.setValueAtTime(0.0001, inicio);
+  salida.gain.exponentialRampToValueAtTime(vol, inicio + 0.008);
+  salida.gain.exponentialRampToValueAtTime(0.0001, inicio + dur);
+  salida.connect(c.destination);
+  salida.connect(reverb(c));
+  [[1, 1], [2.01, brillo], [3.98, brillo * 0.35]].forEach(([mult, nivel]) => {
+    const osc = c.createOscillator();
+    const g = c.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * mult, inicio);
+    g.gain.value = nivel;
+    osc.connect(g);
+    g.connect(salida);
+    osc.start(inicio);
+    osc.stop(inicio + dur + 0.05);
+  });
+}
+
+/** Toque seco y redondo (madera suave), para clics. */
+function toque(c: AudioContext, freq: number, inicio: number, vol: number) {
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq, inicio);
+  osc.frequency.exponentialRampToValueAtTime(freq * 0.62, inicio + 0.05);
+  g.gain.setValueAtTime(0.0001, inicio);
+  g.gain.exponentialRampToValueAtTime(vol, inicio + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, inicio + 0.07);
+  osc.connect(g);
+  g.connect(c.destination);
+  osc.start(inicio);
+  osc.stop(inicio + 0.08);
+}
+
+/** Soplo de aire filtrado (para borrar, abrir paneles). */
+function soplo(c: AudioContext, inicio: number, dur: number, vol: number, desde: number, hasta: number) {
+  const largo = Math.floor(c.sampleRate * dur);
+  const b = c.createBuffer(1, largo, c.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < largo; i++) d[i] = Math.random() * 2 - 1;
   const src = c.createBufferSource();
   const filtro = c.createBiquadFilter();
-  const gain = c.createGain();
-  src.buffer = buffer;
-  filtro.type = 'bandpass';
-  filtro.frequency.value = frecuencia;
-  filtro.Q.value = q;
-  gain.gain.value = vol;
+  const g = c.createGain();
+  src.buffer = b;
+  filtro.type = 'lowpass';
+  filtro.frequency.setValueAtTime(desde, inicio);
+  filtro.frequency.exponentialRampToValueAtTime(hasta, inicio + dur);
+  g.gain.setValueAtTime(0.0001, inicio);
+  g.gain.exponentialRampToValueAtTime(vol, inicio + dur * 0.3);
+  g.gain.exponentialRampToValueAtTime(0.0001, inicio + dur);
   src.connect(filtro);
-  filtro.connect(gain);
-  gain.connect(c.destination);
+  filtro.connect(g);
+  g.connect(c.destination);
+  g.connect(reverb(c));
   src.start(inicio);
 }
 
-/** Tono "de computadora": onda cuadrada con un leve temblor (vibrato rápido). */
-function zumbido(c: AudioContext, freq: number, inicio: number, dur: number, vol: number, tipo: OscillatorType = 'square') {
-  const osc = c.createOscillator();
-  const lfo = c.createOscillator();
-  const lfoGain = c.createGain();
-  const gain = c.createGain();
-  osc.type = tipo;
-  osc.frequency.setValueAtTime(freq, inicio);
-  lfo.frequency.value = 38;
-  lfoGain.gain.value = freq * 0.03;
-  lfo.connect(lfoGain);
-  lfoGain.connect(osc.frequency);
-  gain.gain.setValueAtTime(vol, inicio);
-  gain.gain.setValueAtTime(vol, inicio + dur * 0.7);
-  gain.gain.exponentialRampToValueAtTime(0.0008, inicio + dur);
-  osc.connect(gain);
-  gain.connect(c.destination);
-  osc.start(inicio); lfo.start(inicio);
-  osc.stop(inicio + dur); lfo.stop(inicio + dur);
-}
-
 type Fx = (c: AudioContext, t: number) => void;
-const FUTURISTA: Record<string, Fx> = {
-  // Pasar el mouse: "tsk" de ruido muy corto + blip grave
-  pasar: (c, t) => { ruido(c, t, 0.025, 0.25, 4200, 2); bip(c, 520, t, 0.03, 0.025); },
-  // Clic: "chk-chk" metálico
-  clic: (c, t) => { ruido(c, t, 0.03, 0.5, 2600, 1.5); ruido(c, t + 0.045, 0.035, 0.35, 1600, 1.5); bip(c, 140, t, 0.05, 0.05); },
-  // Guardado: "bip-biiip" electrónico con temblor
-  exito: (c, t) => { zumbido(c, 660, t, 0.09, 0.035); zumbido(c, 990, t + 0.11, 0.2, 0.035); },
-  // Error: "acceso denegado" grave y áspero
-  error: (c, t) => { zumbido(c, 110, t, 0.18, 0.06, 'sawtooth'); zumbido(c, 98, t + 0.2, 0.3, 0.06, 'sawtooth'); ruido(c, t, 0.15, 0.2, 400, 0.8); },
-  estado: (c, t) => { ruido(c, t, 0.02, 0.3, 3000, 2); zumbido(c, 880, t + 0.02, 0.07, 0.03); zumbido(c, 1320, t + 0.1, 0.08, 0.03); },
-  cancelado: (c, t) => { zumbido(c, 392, t, 0.12, 0.04); zumbido(c, 262, t + 0.14, 0.26, 0.04); },
-  borrado: (c, t) => { bip(c, 900, t, 0.35, 0.05, 'sawtooth', 60); ruido(c, t + 0.05, 0.3, 0.25, 900, 0.7); },
-  cobrado: (c, t) => { ruido(c, t, 0.03, 0.4, 3500, 2); zumbido(c, 1568, t + 0.03, 0.08, 0.035); zumbido(c, 2093, t + 0.12, 0.25, 0.035); zumbido(c, 2093, t + 0.4, 0.2, 0.012); },
-  abrirInforme: (c, t) => { ruido(c, t, 0.12, 0.25, 1800, 0.9); bip(c, 300, t, 0.14, 0.03, 'square', 900); },
-  archivoCargado: (c, t) => [523, 784, 1046].forEach((f, i) => zumbido(c, f, t + i * 0.06, 0.06, 0.03)),
-  avisar: (c, t) => { bip(c, 200, t, 0.3, 0.035, 'sawtooth', 1800); ruido(c, t + 0.28, 0.04, 0.4, 3000, 2); },
-  realizado: (c, t) => { zumbido(c, 587, t, 0.08, 0.04); zumbido(c, 880, t + 0.1, 0.16, 0.04); },
-  informado: (c, t) => [392, 587, 784, 1175].forEach((f, i) => zumbido(c, f, t + i * 0.07, 0.1, 0.03)),
+// Notas (Hz): A4 440 · C5 523 · D5 587 · E5 659 · G5 784 · A5 880 · B5 988 · C6 1047 · D6 1175 · E6 1319 · G6 1568
+const CLINICA: Record<string, Fx> = {
+  pasar: (c, t) => campana(c, 1568, t, 0.12, 0.018, 0.08),
+  clic: (c, t) => { toque(c, 1100, t, 0.09); campana(c, 2093, t + 0.005, 0.09, 0.012, 0.05); },
+  exito: (c, t) => { campana(c, 784, t, 0.55, 0.07); campana(c, 1175, t + 0.09, 0.8, 0.065); },
+  error: (c, t) => { campana(c, 440, t, 0.35, 0.08, 0.1); campana(c, 349, t + 0.16, 0.55, 0.08, 0.1); },
+  estado: (c, t) => { campana(c, 988, t, 0.35, 0.05); campana(c, 1319, t + 0.07, 0.45, 0.045); },
+  cancelado: (c, t) => { campana(c, 659, t, 0.4, 0.06); campana(c, 523, t + 0.12, 0.7, 0.055); },
+  borrado: (c, t) => { soplo(c, t, 0.35, 0.09, 3500, 300); campana(c, 392, t + 0.05, 0.5, 0.04, 0.06); },
+  cobrado: (c, t) => [1047, 1319, 1568, 2093].forEach((f, i) => campana(c, f, t + i * 0.075, 0.9 - i * 0.1, 0.055)),
+  abrirInforme: (c, t) => { soplo(c, t, 0.22, 0.05, 600, 4000); campana(c, 1175, t + 0.12, 0.4, 0.04); },
+  archivoCargado: (c, t) => { campana(c, 880, t, 0.35, 0.05); campana(c, 1319, t + 0.08, 0.5, 0.05); },
+  avisar: (c, t) => [784, 988, 1175, 1568].forEach((f, i) => campana(c, f, t + i * 0.06, 0.5, 0.045)),
+  realizado: (c, t) => { campana(c, 659, t, 0.45, 0.065); campana(c, 988, t + 0.09, 0.6, 0.06); },
+  informado: (c, t) => [523, 659, 784, 1047].forEach((f, i) => campana(c, f, t + i * 0.08, 1.1, 0.055)),
 };
 
 /** Cada sonido suena solo si el usuario no los apagó: primero el propio, si no el del tema elegido. */
@@ -234,7 +260,7 @@ function siActivo(id: string, suave: (c: AudioContext) => void) {
     const c = contexto();
     if (!c) return;
     if (tocarPropio(c, id)) return;
-    const fx = temaSonido() === 'futurista' ? FUTURISTA[id] : undefined;
+    const fx = temaSonido() === 'clinica' ? CLINICA[id] : undefined;
     if (fx) fx(c, c.currentTime); else suave(c);
   };
 }

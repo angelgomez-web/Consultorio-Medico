@@ -63,7 +63,28 @@ export async function listarMedicos(incluirInactivos = false): Promise<Medico[]>
     .sort((a, b) => a.nombre.localeCompare(b.nombre));
 }
 
+/** Turnos de hoy en adelante que todavía no se atendieron ni se cancelaron. */
+export async function turnosProximosDe(medicoId: string): Promise<number> {
+  const hoy = hoyLocal();
+  const snap = await getDocs(query(collection(db, 'turnos'), where('medicoId', '==', medicoId), limit(2000)));
+  return snap.docs.filter((d) => {
+    const t = d.data();
+    return t.fecha >= hoy && ['PENDIENTE', 'CONFIRMADO', 'EN_ESPERA'].includes(t.estado);
+  }).length;
+}
+
+function avisoTurnosProximos(n: number, accion: string): string {
+  return `Tiene ${n} turno${n === 1 ? '' : 's'} de hoy en adelante. Antes de ${accion}, reprogramalos a otro profesional o cancelalos desde el Turnero avisando a cada paciente.`;
+}
+
 export async function guardarMedico(m: Medico): Promise<void> {
+  if (m.activo === false) {
+    const antes = await getDoc(doc(db, 'medicos', m.id));
+    if (antes.data()?.activo !== false) {
+      const n = await turnosProximosDe(m.id);
+      if (n > 0) throw new Error(avisoTurnosProximos(n, 'desactivarlo'));
+    }
+  }
   const { id, ...datos } = m;
   await setDoc(doc(db, 'medicos', id), datos, { merge: true });
 }
@@ -489,6 +510,8 @@ export async function guardarAtencionTurno(id: string, datos: DatosAtencion, uid
 export async function borrarMedico(id: string): Promise<void> {
   const m = await getDoc(doc(db, 'medicos', id));
   if (!m.exists()) return;
+  const proximos = await turnosProximosDe(id);
+  if (proximos > 0) throw new Error(avisoTurnosProximos(proximos, 'borrarlo'));
   if (m.data().uid) throw new Error('Tiene un usuario vinculado. Desactivá el usuario y el profesional en lugar de borrarlo.');
   const [turnos, pacientes] = await Promise.all([
     getDocs(query(collection(db, 'turnos'), where('medicoId', '==', id), limit(1))),

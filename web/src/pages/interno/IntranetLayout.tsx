@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useUsuario } from '../../auth/AuthContext';
 import { Avatar } from '../../components/ui';
 import { NOMBRE_ROL } from '../../config/constants';
-import { AlertaInformes } from './AlertaInformes';
+import { AlertasFlotantes } from './AlertaInformes';
 import { AvisoRespaldo } from '../../components/Respaldo';
 import { seccionesPara } from './secciones';
 import { useTema } from './temas';
@@ -83,7 +83,7 @@ export function IntranetLayout() {
         </main>
       </div>
 
-      {(rol === 'MEDICO' || rol === 'ADMIN') && <AlertaInformes />}
+      <AlertasFlotantes />
     </div>
   );
 }

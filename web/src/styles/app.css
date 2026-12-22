@@ -706,3 +706,10 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .atender__bloque:first-of-type { border-top: none; padding-top: 0; }
 .btn-icono-editar { border-color: #c7d2fe; }
 .btn-icono-editar:hover { background: #e0e7ff; border-color: #818cf8; }
+
+/* Avisos flotantes apilados abajo a la derecha (informes, estudios para dar turno) */
+.alertas-flotantes { position: fixed; right: 20px; bottom: 20px; z-index: 900; display: flex; flex-direction: column; align-items: flex-end; gap: 0.6rem; pointer-events: none; }
+.alertas-flotantes > * { pointer-events: auto; }
+.alertas-flotantes .alerta-informes { position: static; }
+.alerta-informes--azul { background: linear-gradient(135deg, #2563eb, #1e40af); }
+@media print { .alertas-flotantes { display: none !important; } }

@@ -89,6 +89,7 @@ export function EstudiosParaDarTurno() {
                     {dias > 0 ? ` (hace ${dias} día${dias === 1 ? '' : 's'})` : ' (hoy)'}
                   </span>
                   {e.motivo && <span className="texto-suave">Motivo: {e.motivo}</span>}
+                  {e.medicacion && <span className="texto-suave">Medicación: {e.medicacion}</span>}
                 </div>
                 <div className="fila-botones">
                   {wa && <a className="btn btn-outline" href={wa} target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>}

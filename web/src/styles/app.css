@@ -750,3 +750,8 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
   .main-nav.menu-abierto.nav-hidden { transform: none; }
 }
 @media (max-width: 900px) { html, body { overflow-x: hidden; } }
+
+/* Nuevo estudio: los anteriores del mismo tipo (Holter y MAPA se repiten) */
+.estudios-previos { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 10px; padding: 0.6rem 0.85rem; margin: 0.25rem 0 0.75rem; font-size: 0.9rem; }
+.estudios-previos ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+.mapa-estudio__ultimo { display: block; font-size: 0.72rem; opacity: 0.8; margin-top: 2px; }

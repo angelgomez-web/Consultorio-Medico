@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { avanzarEstudio, borrarEstudio, crearEstudio, estudiosDePaciente, puedeBorrarEstudio } from '../../api/datos';
-import { claves } from '../../api/hooks';
+import { claves, useMedicos } from '../../api/hooks';
+import { CampoMedicoCabecera, textoMedicoCabecera } from '../../components/CampoMedicoCabecera';
 import { useUsuario } from '../../auth/AuthContext';
 import { AccionesEstudio } from '../../components/AccionesEstudio';
 import { IlustracionEstudio } from '../../components/IlustracionEstudio';
@@ -88,6 +89,9 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
                     <div className="seg-fila__titulo">{e.tipo}{e.archivoNombre ? ' 📎' : ''}</div>
                     <div className="texto-suave">{fechaConDia(e.fecha)} · {e.profesional}{e.solicitante ? ` · Solicitó: ${e.solicitante}` : ''}</div>
                     {e.motivo && <div className="texto-suave">Motivo: {e.motivo}</div>}
+                    {e.medicoCabecera && <div className="texto-suave">Médico de cabecera: {e.medicoCabecera}</div>}
+                    {e.medicacion && <div className="texto-suave">Medicación: {e.medicacion}</div>}
+                    {e.estado !== 'INDICADO' && <div className="texto-suave">Realizado el {fechaConDia(fechaRealizado(e))}</div>}
                   </div>
                   <div className="seg-fila__acciones">
                     <span className="insignia" style={{ background: est.color, color: '#fff', borderColor: est.color }}>{est.label}</span>
@@ -122,6 +126,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
         abierto={indicarAbierto}
         tipoInicial={tipoElegido}
         paciente={paciente}
+        anteriores={lista}
         alCerrar={() => setIndicarAbierto(false)}
         alGuardar={async () => { setIndicarAbierto(false); await refrescar(); }}
         profesional={usuario.nombre}
@@ -134,6 +139,18 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
       />
     </div>
   );
+}
+
+/** Día en que se hizo: el que se cargó, o el día en que se marcó realizado. */
+export function fechaRealizado(e: Estudio): string {
+  if (e.estado === 'INDICADO') return '';
+  // Si se le dio turno, se hizo ese día; si no, vale la fecha cargada.
+  return e.turnoFecha || e.fecha;
+}
+
+/** El último realizado de un tipo (para ver cuándo se hizo el anterior). */
+function ultimoRealizado(estudios: Estudio[], tipo: string): string {
+  return estudios.filter((e) => e.tipo === tipo && e.estado !== 'INDICADO').map(fechaRealizado).sort().pop() ?? '';
 }
 
 /** Orden de avance: el estado "más adelantado" de cada tipo de estudio del paciente. */
@@ -151,6 +168,7 @@ function MapaEstudios({ estudios, alElegir }: { estudios: Estudio[]; alElegir: (
       {tipos.map((t) => {
         const deEste = estudios.filter((e) => e.tipo === t.nombre);
         const mejor = deEste.reduce<EstadoEstudio | null>((m, e) => (!m || AVANCE[e.estado] > AVANCE[m] ? e.estado : m), null);
+        const ultimo = ultimoRealizado(estudios, t.nombre);
         const clase = mejor ? `mapa-estudio mapa-estudio--${mejor.toLowerCase()}` : 'mapa-estudio mapa-estudio--apagado';
         return (
           <li key={t.nombre}>
@@ -162,6 +180,7 @@ function MapaEstudios({ estudios, alElegir }: { estudios: Estudio[]; alElegir: (
               <span className="mapa-estudio__estado">
                 {mejor ? TEXTO_ESTADO[mejor] : 'Sin pedir'}{deEste.length > 1 ? ` · ${deEste.length}` : ''}
               </span>
+              {ultimo && <span className="mapa-estudio__ultimo">Último: {fechaCorta(ultimo)}</span>}
             </button>
           </li>
         );
@@ -191,10 +210,14 @@ function CampoArchivo({ archivo, alCambiar, alError }: { archivo: File | null; a
   );
 }
 
-const ESTUDIO_VACIO = { tipo: TIPOS_ESTUDIO[2].nombre as string, motivo: '', solicitante: '', fecha: hoyLocal(), estado: 'INDICADO' as EstadoEstudio, informe: '' };
+function fechaCorta(f: string) { const [a, m, d] = f.split('-'); return `${d}/${m}/${a}`; }
 
-export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesional, uid, tipoInicial }: {
+const ESTUDIO_VACIO = { tipo: TIPOS_ESTUDIO[2].nombre as string, motivo: '', solicitante: '', medicacion: '', medicoCabecera: '', fecha: hoyLocal(), estado: 'INDICADO' as EstadoEstudio, informe: '' };
+
+export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesional, uid, tipoInicial, anteriores }: {
   abierto: boolean;
+  /** Estudios que ya tiene el paciente (para mostrar cuándo se hizo el último del mismo tipo). */
+  anteriores?: Estudio[];
   tipoInicial?: string;
   paciente: Paciente | null;
   alCerrar: () => void;
@@ -203,10 +226,17 @@ export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesion
   uid: string;
 }) {
   const [f, setF] = useState(ESTUDIO_VACIO);
-  // Si se abrió tocando un estudio del mapa, ya viene elegido.
+  const { data: medicos = [] } = useMedicos();
+  // Si se abrió tocando un estudio del mapa, ya viene elegido. El médico de cabecera sale de la ficha.
   useEffect(() => {
-    if (abierto && tipoInicial) setF((x) => ({ ...x, tipo: tipoInicial }));
-  }, [abierto, tipoInicial]);
+    if (!abierto) return;
+    setF((x) => ({
+      ...x,
+      ...(tipoInicial ? { tipo: tipoInicial } : {}),
+      medicoCabecera: x.medicoCabecera || (paciente ? textoMedicoCabecera(paciente, medicos) : ''),
+    }));
+  }, [abierto, tipoInicial, paciente, medicos]);
+  const previos = (anteriores ?? []).filter((e) => e.tipo === f.tipo).sort((a, b) => (fechaRealizado(b) || b.fecha).localeCompare(fechaRealizado(a) || a.fecha));
   const [archivo, setArchivo] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState('');
@@ -219,6 +249,7 @@ export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesion
     try {
       const id = await crearEstudio({
         paciente, tipo: f.tipo, titulo: f.tipo, motivo: f.motivo, solicitante: f.solicitante,
+        medicacion: f.medicacion, medicoCabecera: f.medicoCabecera,
         fecha: f.fecha, estado: f.estado, informe: f.estado === 'INDICADO' ? '' : f.informe.trim(), profesional, creadoPorUid: uid,
         // Indicado = todavía no se hizo: le aparece a secretaría para darle turno.
         pendienteDeTurno: f.estado === 'INDICADO',
@@ -249,9 +280,10 @@ export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesion
         <Campo etiqueta="Motivo (opcional)" ayuda="¿Por qué se hace el estudio?">
           <input value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })} maxLength={300} placeholder="Ej: control de hipertensión, dolor de pecho" />
         </Campo>
-        <Campo etiqueta="Médico que lo solicitó (opcional)">
-          <input value={f.solicitante} onChange={(e) => setF({ ...f, solicitante: e.target.value })} maxLength={120} placeholder="Ej: Dr. Pérez (clínico)" />
-        </Campo>
+        <CampoMedicoCabecera etiqueta="Médico solicitante" valor={f.solicitante} medicos={medicos}
+          alCambiar={(solicitante) => setF({ ...f, solicitante })} />
+        <CampoMedicoCabecera valor={f.medicoCabecera} medicos={medicos}
+          alCambiar={(medicoCabecera) => setF({ ...f, medicoCabecera })} />
         <Campo etiqueta="Estado">
           <select value={f.estado} onChange={(e) => setF({ ...f, estado: e.target.value as EstadoEstudio })}>
             <option value="INDICADO">Indicado (todavía no se hizo)</option>
@@ -260,6 +292,18 @@ export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesion
           </select>
         </Campo>
       </div>
+      <Campo etiqueta="Medicación que toma" ayuda="Nombre y dosis. Importante en Holter y MAPA (antihipertensivos, antiarrítmicos).">
+        <textarea rows={3} value={f.medicacion} onChange={(e) => setF({ ...f, medicacion: e.target.value })} maxLength={1000}
+          placeholder="Ej: Enalapril 10 mg cada 12 h, Atenolol 50 mg a la mañana" />
+      </Campo>
+      {previos.length > 0 && (
+        <div className="estudios-previos">
+          <strong>{f.tipo}: ya tiene {previos.length === 1 ? 'uno' : previos.length}</strong>
+          <ul>{previos.map((e) => (
+            <li key={e.id}>{e.estado === 'INDICADO' ? `Pedido el ${fechaCorta(e.fecha)} (todavía no se hizo)` : `Realizado el ${fechaCorta(fechaRealizado(e))}${e.estado === 'INFORMADO' ? ' · informado' : ' · falta informe'}`}</li>
+          ))}</ul>
+        </div>
+      )}
       {f.estado !== 'INDICADO' && (
         <>
           <Campo etiqueta="Informe / resultados (escrito)">
@@ -312,7 +356,9 @@ export function CargarInforme({ estudio, alCerrar, alGuardar }: { estudio: Estud
         {estudio?.pacienteNombre} · {estudio && fechaConDia(estudio.fecha)}
         {estudio?.motivo && <> · Motivo: {estudio.motivo}</>}
         {estudio?.solicitante && <> · Solicitó: {estudio.solicitante}</>}
+        {estudio?.medicoCabecera && <> · Cabecera: {estudio.medicoCabecera}</>}
       </p>
+      {estudio?.medicacion && <p className="texto-suave">Medicación: {estudio.medicacion}</p>}
       <Campo etiqueta="Informe / resultados (escrito)">
         <textarea rows={7} value={informe} onChange={(e) => setInforme(e.target.value)} autoFocus />
       </Campo>

@@ -527,7 +527,8 @@ service cloud.firestore {
         && request.resource.data.get('medicosIds', []) == medicosDePaciente(request.resource.data.pacienteId)
         && request.resource.data.creadoPorUid == miUid()
         && textoCorto('titulo', 200) && textoCorto('informe', 20000)
-        && textoCorto('motivo', 300) && textoCorto('solicitante', 120);
+        && textoCorto('motivo', 300) && textoCorto('solicitante', 120)
+        && textoCorto('medicacion', 1000) && textoCorto('medicoCabecera', 120);
 
       // Avance de estado e informe. El paciente al que pertenece no se puede cambiar.
       allow update: if (gestiona() || atiendeA(resource.data.pacienteId))

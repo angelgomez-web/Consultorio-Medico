@@ -537,6 +537,8 @@ export async function crearEstudio(params: {
   titulo: string;
   motivo?: string;
   solicitante?: string;
+  medicacion?: string;
+  medicoCabecera?: string;
   fecha: string;
   estado: EstadoEstudio;
   informe: string;
@@ -560,6 +562,8 @@ export async function crearEstudio(params: {
     titulo: params.titulo,
     motivo: params.motivo?.trim() ?? '',
     solicitante: params.solicitante?.trim() ?? '',
+    ...(params.medicacion?.trim() ? { medicacion: params.medicacion.trim() } : {}),
+    ...(params.medicoCabecera?.trim() ? { medicoCabecera: params.medicoCabecera.trim() } : {}),
     fecha: params.fecha,
     estado: params.estado,
     informe: params.informe,

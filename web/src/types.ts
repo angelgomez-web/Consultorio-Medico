@@ -154,6 +154,10 @@ export interface Estudio {
   motivo?: string;
   /** Médico que lo solicitó (opcional) */
   solicitante?: string;
+  /** Medicación que toma el paciente al pedirlo (útil en Holter y MAPA) */
+  medicacion?: string;
+  /** Médico de cabecera del paciente al pedirlo */
+  medicoCabecera?: string;
   archivoNombre?: string;
   archivoTipo?: string;
   archivoTamano?: number;

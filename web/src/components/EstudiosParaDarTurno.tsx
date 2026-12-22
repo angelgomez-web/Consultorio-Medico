@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { descartarPedidoDeTurno, estudiosParaDarTurno } from '../api/datos';
+import { borrarEstudio, descartarPedidoDeTurno, estudiosParaDarTurno } from '../api/datos';
+import { useUsuario } from '../auth/AuthContext';
 import { CLINICA } from '../config/constants';
 import { AsignarTurno } from '../pages/interno/AsignarTurno';
 import { mensajeError } from '../lib/errores';
@@ -28,10 +29,24 @@ export function useEstudiosParaDarTurno(habilitado: boolean) {
  */
 export function EstudiosParaDarTurno() {
   const qc = useQueryClient();
+  const { rol } = useUsuario();
   const { data = [], error } = useEstudiosParaDarTurno(true);
   const [pedido, setPedido] = useState<Estudio | null>(null);
   const [errorAccion, setErrorAccion] = useState('');
   const hoy = hoyLocal();
+
+  async function borrar(e: Estudio) {
+    if (!confirm(`¿BORRAR el pedido de ${e.tipo} de ${e.pacienteNombre}? Desaparece también de su ficha. No se puede deshacer.`)) return;
+    setErrorAccion('');
+    try {
+      await borrarEstudio(e.id);
+      Sonidos.borrado();
+      await qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
+      void qc.invalidateQueries({ queryKey: ['estudios'] });
+    } catch (err) {
+      setErrorAccion(mensajeError(err));
+    }
+  }
 
   async function quitar(e: Estudio) {
     if (!confirm(`¿Sacar el ${e.tipo} de ${e.pacienteNombre} de esta lista sin darle turno? (El estudio sigue en su ficha como pedido.)`)) return;
@@ -79,6 +94,9 @@ export function EstudiosParaDarTurno() {
                   {wa && <a className="btn btn-outline" href={wa} target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>}
                   <button type="button" className="btn btn-primary" onClick={() => setPedido(e)}>📅 Dar turno</button>
                   <button type="button" className="btn btn-outline" onClick={() => void quitar(e)} title="Sacar de la lista sin turno">✖</button>
+                  {rol === 'ADMIN' && (
+                    <button type="button" className="btn-icono-borrar" data-sonido onClick={() => void borrar(e)} title="Borrar el pedido" aria-label={`Borrar el pedido de ${e.tipo}`}>🗑️</button>
+                  )}
                 </div>
               </li>
             );

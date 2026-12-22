@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { avanzarEstudio, crearEstudio, estudiosDePaciente } from '../../api/datos';
+import { avanzarEstudio, borrarEstudio, crearEstudio, estudiosDePaciente } from '../../api/datos';
 import { claves } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { AccionesEstudio } from '../../components/AccionesEstudio';
@@ -15,7 +15,7 @@ import type { Estudio, Paciente } from '../../types';
 
 /** Seguimiento Indicado → Realizado → Informado de los estudios de un paciente. */
 export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
-  const { usuario } = useUsuario();
+  const { usuario, rol } = useUsuario();
   const qc = useQueryClient();
   const { data: estudios, isLoading } = useQuery({ queryKey: ['estudios', paciente.dni], queryFn: () => estudiosDePaciente(paciente.dni) });
   const [sonido, setSonido] = useState(sonidoActivo);
@@ -32,6 +32,19 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
   async function refrescar() {
     await qc.invalidateQueries({ queryKey: ['estudios'] });
     await qc.invalidateQueries({ queryKey: claves.estudiosPendientes });
+  }
+
+  async function borrar(e: Estudio) {
+    const aviso = e.estado === 'INFORMADO' ? ' Ya tiene informe: se borra también el informe y su archivo.' : '';
+    if (!confirm(`¿Borrar el estudio ${e.tipo} del ${fechaConDia(e.fecha)}?${aviso} No se puede deshacer.`)) return;
+    try {
+      await borrarEstudio(e.id);
+      Sonidos.borrado();
+      await refrescar();
+      void qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
+    } catch (err) {
+      setError(mensajeError(err));
+    }
   }
 
   async function marcarRealizado(e: Estudio) {
@@ -81,6 +94,9 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
                     {e.estado === 'INDICADO' && <button type="button" className="btn btn-outline" onClick={() => void marcarRealizado(e)}>Marcar realizado</button>}
                     {e.estado === 'REALIZADO' && <button type="button" className="btn btn-outline" data-sonido onClick={() => { Sonidos.abrirInforme(); setInformando(e); }}>Cargar informe</button>}
                     {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
+                    {rol === 'ADMIN' && (
+                      <button type="button" className="btn-icono-borrar" data-sonido onClick={() => void borrar(e)} title="Borrar estudio" aria-label={`Borrar el estudio ${e.tipo}`}>🗑️</button>
+                    )}
                   </div>
                 </div>
               );

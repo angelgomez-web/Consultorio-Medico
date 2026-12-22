@@ -163,7 +163,8 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/medicos/$(request.resource.data.medicoId))))
         && (request.resource.data.rol != 'PACIENTE' || dniValido(resource.data.get('pacienteId', '')));
 
-      allow delete: if false;
+      // Administración borra el perfil de una cuenta de paciente (al borrar su ficha). Al equipo, nunca.
+      allow delete: if esAdmin() && resource.data.rol == 'PACIENTE';
     }
 
     // Datos que solo se cargan a mano desde la consola (p. ej. el correo del primer administrador)
@@ -412,7 +413,9 @@ service cloud.firestore {
       allow create, update: if atiendeA(dni)
         && request.resource.data.pacienteId == dni
         && textoCorto('antecedentes', 20000) && textoCorto('alergias', 2000) && textoCorto('medicacionActual', 5000);
-      allow delete: if false;
+      // Administración, al borrar un paciente cargado por error (la app solo lo permite si no tiene evoluciones).
+      // Las evoluciones nunca se borran: son el registro médico que la ley obliga a conservar.
+      allow delete: if esAdmin();
 
       // Evoluciones: se agregan, nunca se editan ni se borran (registro médico inalterable).
       match /evoluciones/{evolucionId} {

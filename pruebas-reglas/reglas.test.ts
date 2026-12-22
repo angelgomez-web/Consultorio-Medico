@@ -379,6 +379,18 @@ describe('borrar turnos', () => {
   });
 });
 
+describe('borrar pacientes', () => {
+  it('administración borra ficha, historia y perfil de paciente; recepción no; al equipo nunca', async () => {
+    await assertFails(deleteDoc(doc(recepcion().firestore(), 'pacientes/11111111')));
+    await assertFails(deleteDoc(doc(recepcion().firestore(), 'usuarios/uid-pac')));
+    await assertFails(deleteDoc(doc(admin().firestore(), 'usuarios/uid-rec')));
+    await assertFails(deleteDoc(doc(medico().firestore(), 'historias/11111111')));
+    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'historias/11111111')));
+    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'usuarios/uid-pac')));
+    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'pacientes/11111111')));
+  });
+});
+
 describe('cambiar el rol de una cuenta', () => {
   it('administración pasa una cuenta de paciente a recepcionista; nadie más puede', async () => {
     await assertFails(updateDoc(doc(recepcion().firestore(), 'usuarios/uid-pac'), { rol: 'RECEPCIONISTA' }));

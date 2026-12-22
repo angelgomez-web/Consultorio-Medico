@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { actualizarPaciente, documentosDePaciente, obtenerPaciente, turnosDePaciente } from '../../api/datos';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { actualizarPaciente, borrarPaciente, documentosDePaciente, obtenerPaciente, turnosDePaciente } from '../../api/datos';
 import { claves, useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { SiRol } from '../../auth/RutaProtegida';
@@ -12,6 +12,7 @@ import { mensajeError } from '../../lib/errores';
 import { calcularEdad, fechaConDia, hoyLocal } from '../../lib/fechas';
 import { imprimirDocumento } from '../../lib/imprimir';
 import { linkWhatsApp } from '../../lib/whatsapp';
+import { Sonidos } from '../../lib/sonidos';
 import type { Paciente, Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
 import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
@@ -51,6 +52,7 @@ export function PacienteDetalle() {
           <SiRol roles={['MEDICO']}>
             <Link to={`/intranet/documentos?paciente=${paciente.dni}`} className="btn-nav-pill btn-nav-outline">💊 Hacer receta</Link>
           </SiRol>
+          <SiRol roles={['ADMIN']}><BotonBorrarPaciente paciente={paciente} /></SiRol>
         </div>
       </div>
 
@@ -234,5 +236,39 @@ function DocumentosDelPaciente({ dni }: { dni: string }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Solo administración: borra un paciente cargado por error (con sus turnos y estudios). */
+function BotonBorrarPaciente({ paciente }: { paciente: Paciente }) {
+  const qc = useQueryClient();
+  const navegar = useNavigate();
+  const [estado, setEstado] = useState('');
+  const [error, setError] = useState('');
+
+  async function borrar() {
+    const escrito = prompt(`Vas a BORRAR a ${paciente.nombre} con todos sus turnos y estudios. No se puede deshacer.\n\nPara confirmar, escribí su DNI (${paciente.dni}):`);
+    if (escrito === null) return;
+    if (escrito.replace(/\D/g, '') !== paciente.dni) { setError('El DNI no coincide: no se borró nada.'); return; }
+    setError('');
+    try {
+      await borrarPaciente(paciente.dni, setEstado);
+      Sonidos.borrado();
+      await qc.invalidateQueries();
+      navegar('/intranet/pacientes');
+    } catch (e) {
+      setError(mensajeError(e));
+    } finally {
+      setEstado('');
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="btn btn-outline texto-peligro" data-sonido onClick={() => void borrar()} disabled={!!estado}>
+        {estado || '🗑️ Borrar paciente'}
+      </button>
+      {error && <div style={{ flexBasis: '100%' }}><Aviso tipo="error">{error}</Aviso></div>}
+    </>
   );
 }

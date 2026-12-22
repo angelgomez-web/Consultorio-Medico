@@ -336,6 +336,53 @@ export async function borrarTurno(id: string): Promise<void> {
   await b.commit();
 }
 
+/** Solo administración: borra un estudio y su archivo (los pedazos guardados en la base). */
+export async function borrarEstudio(id: string): Promise<void> {
+  const partes = await getDocs(collection(db, 'estudios', id, 'partes'));
+  for (let i = 0; i < partes.docs.length; i += 400) {
+    const b = writeBatch(db);
+    partes.docs.slice(i, i + 400).forEach((p) => b.delete(p.ref));
+    await b.commit();
+  }
+  await deleteDoc(doc(db, 'estudios', id));
+}
+
+/**
+ * Solo administración: borra un paciente cargado por error con sus turnos y estudios.
+ * Si ya tiene evoluciones en la historia clínica o documentos emitidos (recetas, certificados),
+ * NO se borra: la Ley 26.529 obliga a conservar la historia clínica (mínimo 10 años).
+ */
+export async function borrarPaciente(dni: string, alAvanzar?: (texto: string) => void): Promise<void> {
+  const [evol, docs] = await Promise.all([
+    getDocs(query(collection(db, 'historias', dni, 'evoluciones'), limit(1))),
+    getDocs(query(collection(db, 'documentos'), where('pacienteId', '==', dni), limit(1))),
+  ]);
+  if (!evol.empty || !docs.empty) {
+    throw new Error('Este paciente ya tiene historia clínica (evoluciones) o documentos emitidos. Por ley (26.529) la historia clínica se conserva al menos 10 años: no se puede borrar. Si ya no se atiende, dejalo como está.');
+  }
+  const [turnos, estudios, cuentas] = await Promise.all([
+    getDocs(query(collection(db, 'turnos'), where('pacienteId', '==', dni))),
+    getDocs(query(collection(db, 'estudios'), where('pacienteId', '==', dni))),
+    getDocs(query(collection(db, 'usuarios'), where('pacienteId', '==', dni))),
+  ]);
+  let n = 0;
+  for (const t of turnos.docs) {
+    alAvanzar?.(`Borrando turnos (${++n} de ${turnos.size})…`);
+    await borrarTurno(t.id);
+  }
+  n = 0;
+  for (const e of estudios.docs) {
+    alAvanzar?.(`Borrando estudios (${++n} de ${estudios.size})…`);
+    await borrarEstudio(e.id);
+  }
+  alAvanzar?.('Borrando la ficha…');
+  const b = writeBatch(db);
+  b.delete(doc(db, 'historias', dni));
+  cuentas.docs.filter((c) => c.data().rol === 'PACIENTE').forEach((c) => b.delete(c.ref));
+  b.delete(doc(db, 'pacientes', dni));
+  await b.commit();
+}
+
 export interface DatosAtencion {
   estado: EstadoTurno;
   notas: string;

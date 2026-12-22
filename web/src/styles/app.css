@@ -673,3 +673,9 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .footer-contacto a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .footer-contacto__ig { display: flex; align-items: center; gap: 0.35rem; }
 .footer-contacto__ig svg { color: #f472b6; flex: none; }
+
+.btn-icono-borrar {
+  border: 1px solid #fecaca; background: #fff; border-radius: 999px; width: 2.1rem; height: 2.1rem;
+  cursor: pointer; font-size: 0.95rem; line-height: 1; vertical-align: middle; margin-left: 0.25rem;
+}
+.btn-icono-borrar:hover { background: #fee2e2; border-color: #f87171; }

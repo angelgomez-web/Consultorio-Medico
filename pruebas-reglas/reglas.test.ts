@@ -362,6 +362,23 @@ describe('reserva de turnos (sin servidor)', () => {
   });
 });
 
+describe('borrar turnos', () => {
+  it('solo administración borra un turno, junto con su candado', async () => {
+    await comoRecepcion({ hora: '11:00' });
+    const t = await getDocs(query(collection(admin().firestore(), 'turnos'), where('hora', '==', '11:00')));
+    const id = t.docs[0].id;
+    const candado = `ocupacion/sosa_${LUNES}_1100`;
+    await assertFails(deleteDoc(doc(recepcion().firestore(), `turnos/${id}`)));
+    // El candado solo se borra si el turno se borra en la misma escritura
+    await assertFails(deleteDoc(doc(admin().firestore(), candado)));
+    const dbAdm = admin().firestore();
+    const b = writeBatch(dbAdm);
+    b.delete(doc(dbAdm, `turnos/${id}`));
+    b.delete(doc(dbAdm, candado));
+    await assertSucceeds(b.commit());
+  });
+});
+
 describe('cambiar el rol de una cuenta', () => {
   it('administración pasa una cuenta de paciente a recepcionista; nadie más puede', async () => {
     await assertFails(updateDoc(doc(recepcion().firestore(), 'usuarios/uid-pac'), { rol: 'RECEPCIONISTA' }));

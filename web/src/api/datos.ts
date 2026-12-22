@@ -313,6 +313,29 @@ export async function cambiarEstadoTurno(id: string, estado: EstadoTurno, uid: s
   await b.commit();
 }
 
+/**
+ * Solo administración: borra un turno (p. ej. cargado por error) y libera su horario y su aparato.
+ * Si venía de un estudio pedido y no se atendió, el pedido vuelve a la lista de secretaría.
+ */
+export async function borrarTurno(id: string): Promise<void> {
+  const ref = doc(db, 'turnos', id);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return;
+  const t = snap.data() as Turno;
+  const b = writeBatch(db);
+  b.delete(ref);
+  const candados = [doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora))];
+  const tipo = aparatoDelMotivo(t.motivo);
+  if (tipo && typeof t.aparato === 'number') candados.push(doc(db, 'aparatos', `${tipo}_${t.fecha}_${t.aparato}`));
+  const snaps = await Promise.all(candados.map((r) => getDoc(r).catch(() => null)));
+  snaps.forEach((c, i) => { if (c?.exists() && c.data().turnoId === id) b.delete(candados[i]); });
+  if (t.estudioId && t.estado !== 'ATENDIDO') {
+    const est = await getDoc(doc(db, 'estudios', t.estudioId)).catch(() => null);
+    if (est?.exists() && est.data().turnoId === id && est.data().estado === 'INDICADO') b.update(est.ref, { pendienteDeTurno: true });
+  }
+  await b.commit();
+}
+
 export interface DatosAtencion {
   estado: EstadoTurno;
   notas: string;

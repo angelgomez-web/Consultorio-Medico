@@ -288,9 +288,9 @@ service cloud.firestore {
         && !exists(rutaTurno(request.resource.data.turnoId))
         && getAfter(rutaTurno(request.resource.data.turnoId)).data.fecha == request.resource.data.fecha
         && getAfter(rutaTurno(request.resource.data.turnoId)).data.aparato == request.resource.data.numero;
-      // Se libera cuando su turno se cancela.
-      allow delete: if tieneRol()
-        && getAfter(rutaTurno(resource.data.turnoId)).data.estado == 'CANCELADO';
+      // Se libera cuando su turno se cancela o administración lo borra.
+      allow delete: if (esAdmin() && !existsAfter(rutaTurno(resource.data.turnoId)))
+        || (tieneRol() && getAfter(rutaTurno(resource.data.turnoId)).data.estado == 'CANCELADO');
       allow update: if false;
     }
 
@@ -365,7 +365,8 @@ service cloud.firestore {
       // Paciente: solo para sí mismo.
       allow create: if puedeCrearTurno(turnoId, rol());
 
-      allow delete: if false;
+      // Solo administración borra un turno (p. ej. cargado por error). Sus candados se borran en la misma escritura.
+      allow delete: if esAdmin();
 
       // Cambio de estado por el personal. Un turno cancelado no se reactiva (se saca uno nuevo).
       allow update: if (gestiona() || (esMedico() && resource.data.medicoId == miMedicoId()))
@@ -398,9 +399,9 @@ service cloud.firestore {
         && getAfter(rutaTurno(request.resource.data.turnoId)).data.medicoId == request.resource.data.medicoId
         && getAfter(rutaTurno(request.resource.data.turnoId)).data.fecha == request.resource.data.fecha
         && getAfter(rutaTurno(request.resource.data.turnoId)).data.hora == request.resource.data.hora;
-      // Se libera solo cuando su turno queda cancelado.
-      allow delete: if tieneRol()
-        && getAfter(rutaTurno(resource.data.turnoId)).data.estado == 'CANCELADO';
+      // Se libera cuando su turno queda cancelado, o cuando administración borra el turno.
+      allow delete: if (esAdmin() && !existsAfter(rutaTurno(resource.data.turnoId)))
+        || (tieneRol() && getAfter(rutaTurno(resource.data.turnoId)).data.estado == 'CANCELADO');
       allow update: if false;
     }
 

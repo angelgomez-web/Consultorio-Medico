@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { cambiarEstadoTurno, suscribirTurnos, turnosDelDia } from '../../api/datos';
+import { cambiarEstadoTurno, suscribirTurnos, turnosDelDia, borrarTurno } from '../../api/datos';
 import { useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { Aviso, Cargando, EstudioBadge, Paginacion, Vacio } from '../../components/ui';
@@ -135,6 +135,17 @@ export function Turnero() {
     try {
       const lista = await turnosDelDia(hoy, esMedico ? miMedicoId : null);
       imprimirCierreCaja(hoy, lista, usuario.nombre);
+    } catch (e) {
+      setError(mensajeError(e));
+    }
+  }
+
+  async function borrar(t: Turno) {
+    const extra = t.cobrado ? ' Tiene un cobro registrado: también desaparece de la caja.' : '';
+    if (!confirm(`¿BORRAR el turno de ${t.pacienteNombre} (${fechaConDia(t.fecha)} ${t.hora} hs)?${extra} No queda registro y no se puede deshacer. Si el paciente no viene, mejor usá "Cancelado".`)) return;
+    try {
+      await borrarTurno(t.id);
+      Sonidos.borrado();
     } catch (e) {
       setError(mensajeError(e));
     }
@@ -309,6 +320,10 @@ export function Turnero() {
                         </select>
                         <BotonAtender turno={t} esHoy={esHoy} alAbrir={() => setAtendiendo(t)} />
                         <EtiquetaCobro turno={t} />
+                        {rol === 'ADMIN' && (
+                          <button type="button" className="btn-icono-borrar" data-sonido onClick={() => void borrar(t)}
+                            title="Borrar turno" aria-label={`Borrar el turno de ${t.pacienteNombre}`}>🗑️</button>
+                        )}
                       </td>
                     </tr>
                   );

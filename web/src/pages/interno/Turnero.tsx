@@ -19,6 +19,7 @@ import { ESTADOS_ABIERTOS } from '../../logic/dominio';
 import { Sonidos } from '../../lib/sonidos';
 import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
 import { confirmar } from '../../lib/dialogos';
+import { linkEnviarVideollamada, linkSalaVideo } from '../../lib/telemedicina';
 
 type Periodo = 'hoy' | 'manana' | 'semana' | 'proximos30' | 'mes' | 'pasados30' | 'personalizado';
 
@@ -318,7 +319,18 @@ export function Turnero() {
                           </span>
                         </td>
                       )}
-                      <td><EstudioBadge nombre={t.motivo} /></td>
+                      <td>
+                        <EstudioBadge nombre={t.motivo} />
+                        {t.online && <span className="etiqueta-online" title="Consulta online por videollamada">💻 Online</span>}
+                        {t.online && t.salaVideo && t.estado !== 'CANCELADO' && (
+                          <span className="acciones-online">
+                            {t.cobrado && linkEnviarVideollamada(t) && (
+                              <a href={linkEnviarVideollamada(t)} target="_blank" rel="noopener noreferrer" title="Mandarle al paciente el link de la videollamada">📲 Mandar link</a>
+                            )}
+                            <a href={linkSalaVideo(t.salaVideo)} target="_blank" rel="noopener noreferrer" title="Abrir la videollamada (Jitsi)">🎥 Videollamada</a>
+                          </span>
+                        )}
+                      </td>
                       <td>{t.modalidadPago === 'Particular' ? 'Particular' : t.obraSocialNombre}</td>
                       <td>
                         {wa ? <a href={wa} target="_blank" rel="noopener noreferrer" className="boton-wa">📲 WhatsApp</a> : <span className="texto-suave">Sin teléfono</span>}

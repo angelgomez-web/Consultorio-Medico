@@ -892,3 +892,24 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 /* Turnero: pedido por la página y particular sin cobrar */
 .etiqueta-web { display: inline-block; margin-left: 0.35rem; font-size: 0.72rem; font-weight: 700; color: #1e40af; background: #dbeafe; border-radius: 999px; padding: 0.05rem 0.45rem; }
 .etiqueta-debe { display: inline-block; margin-top: 0.3rem; font-size: 0.78rem; font-weight: 700; color: #92400e; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 999px; padding: 0.1rem 0.55rem; white-space: nowrap; }
+
+/* Consulta online */
+.turno-web__opcion--online { border-color: #2e3192; color: #2e3192; }
+.turno-web .turno-web__opcion--online.is-activa { background: #2e3192; border-color: #2e3192; color: #fff; }
+.turno-web__check--pago { background: #2e3192; font-size: 2rem; }
+.turno-web__alias { background: #f8fafc; border-radius: 10px; padding: 0.7rem 0.9rem; }
+.etiqueta-online { display: inline-block; margin-left: 0.35rem; font-size: 0.72rem; font-weight: 700; color: #3730a3; background: #e0e7ff; border-radius: 999px; padding: 0.05rem 0.45rem; }
+.acciones-online { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
+.acciones-online a { font-size: 0.78rem; font-weight: 700; text-decoration: none; border-radius: 8px; padding: 0.2rem 0.5rem; border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3; white-space: nowrap; }
+
+/* Footer: promoción del desarrollador */
+.footer-promo { max-width: 1200px; margin: 2rem auto 0; padding: 1.25rem 1.5rem; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 14px; background: rgba(255, 255, 255, 0.05); display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; flex-wrap: wrap; }
+.footer-promo__texto { flex: 1 1 420px; min-width: 0; }
+.footer-promo p { margin: 0 0 0.35rem; color: #cbd5e1; font-size: 0.92rem; line-height: 1.5; }
+.footer-promo .footer-promo__titulo { color: #fff; font-size: 1.15rem; font-weight: 800; margin-bottom: 0.4rem; }
+.footer-promo__autor { font-size: 0.85rem !important; color: #94a3b8 !important; }
+.footer-promo__autor strong { color: #e2e8f0; }
+.footer-promo__wa { display: inline-flex; align-items: center; gap: 0.5rem; background: #25d366; color: #fff !important; font-weight: 700; text-decoration: none; border-radius: 10px; padding: 0.75rem 1.1rem; white-space: nowrap; box-shadow: 0 6px 16px rgba(37, 211, 102, 0.25); transition: transform 0.2s ease; }
+.footer-promo__wa:hover { transform: translateY(-2px); }
+.footer-promo__wa:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+@media (max-width: 600px) { .footer-promo { margin-left: 1rem; margin-right: 1rem; } .footer-promo__wa { width: 100%; justify-content: center; white-space: normal; } }

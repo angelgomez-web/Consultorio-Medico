@@ -22,6 +22,7 @@ import { calcularEstadisticas, periodoAnterior, type ResultadoEstadisticas as Re
 import { ahoraLocal, aMinutos, deMinutos, diaSemana, diasEntre, esFechaValida, esHoraValida, sumarDias } from '../logic/fechas';
 import { calcularGeografia, type UbicacionPaciente } from '../logic/ubicacion';
 import type { Disponibilidad, Turno, Usuario } from '../types';
+import { leerTelemedicina, nuevaSalaVideo, telemedicinaDisponible } from '../lib/telemedicina';
 
 export interface DatosRegistroPaciente {
   nombre: string;
@@ -67,6 +68,8 @@ export interface DatosReservaWeb {
   nombre: string;
   dni: string;
   telefono: string;
+  /** Consulta online: particular, con el profesional y el precio de los ajustes de telemedicina. */
+  online?: boolean;
 }
 
 /** Horarios para la página: si es PAMI, solo los de las franjas que todavía tienen cupo. */
@@ -649,7 +652,12 @@ async function proximosDiasDeAtencion(medicoId: string, cantidad = 12): Promise<
   return dias;
 }
 
-async function reservarTurnoWeb(d: DatosReservaWeb): Promise<{ ok: boolean; id: string }> {
+async function reservarTurnoWeb(d: DatosReservaWeb): Promise<{ ok: boolean; id: string; salaVideo?: string }> {
+  // Consulta online: siempre particular, con quien la atiende y al precio de los ajustes.
+  const tele = d.online ? await leerTelemedicina() : null;
+  if (d.online && !telemedicinaDisponible(tele)) falla('Las consultas online no están disponibles en este momento.');
+  if (tele) d = { ...d, medicoId: tele.medicoId, motivo: 'Consulta', obraSocial: 'Particular' };
+  const salaVideo = tele ? nuevaSalaVideo() : '';
   const medicoId = texto(d.medicoId, 'profesional', { max: 60 });
   if (!esFechaValida(d.fecha)) falla('La fecha no es válida.');
   if (!esHoraValida(d.hora)) falla('Elegí un horario.');
@@ -700,7 +708,7 @@ async function reservarTurnoWeb(d: DatosReservaWeb): Promise<{ ok: boolean; id: 
         motivo: d.motivo,
         modalidadPago: particular ? 'Particular' : 'Obra Social',
         obraSocialNombre,
-        arancel: particular ? (typeof medico.valorConsulta === 'number' ? medico.valorConsulta : 0) : 0,
+        arancel: tele ? tele.precio : particular ? (typeof medico.valorConsulta === 'number' ? medico.valorConsulta : 0) : 0,
         estado: 'PENDIENTE',
         creadoPorNombre: 'Página web',
         creadoPorRol: 'WEB',
@@ -709,6 +717,7 @@ async function reservarTurnoWeb(d: DatosReservaWeb): Promise<{ ok: boolean; id: 
         recordatorio24hEnviado: fecha <= sumarDias(ahoraLocal().fecha, 1),
         creadoEn: serverTimestamp(),
         ...(cupoPami ? { cupoPami } : {}),
+        ...(tele ? { online: true, salaVideo } : {}),
       });
       tx.set(candadoRef, { turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp() });
       tx.set(doc(db, 'reservasWeb', dni), { turnoId: turnoRef.id, hasta, creadoEn: serverTimestamp() });
@@ -720,7 +729,7 @@ async function reservarTurnoWeb(d: DatosReservaWeb): Promise<{ ok: boolean; id: 
     }
     throw e;
   }
-  return { ok: true, id: turnoRef.id };
+  return { ok: true, id: turnoRef.id, ...(salaVideo ? { salaVideo } : {}) };
 }
 
 /**

@@ -171,6 +171,21 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Ajustes que lee la página pública (p. ej. telemedicina: precio, link de pago, alias). Solo administración los cambia.
+    function rutaTelemedicina() { return /databases/$(database)/documents/ajustesPublicos/telemedicina; }
+    match /ajustesPublicos/{id} {
+      allow read: if true;
+      allow write: if esAdmin() && id == 'telemedicina'
+        && request.resource.data.keys().hasOnly(['activa', 'precio', 'linkPago', 'alias', 'medicoId', 'actualizadoEn', 'actualizadoPor'])
+        && request.resource.data.activa is bool
+        && request.resource.data.precio is number && request.resource.data.precio >= 0 && request.resource.data.precio <= 10000000
+        && request.resource.data.linkPago is string && request.resource.data.linkPago.size() <= 300
+        && (request.resource.data.linkPago == '' || request.resource.data.linkPago.matches('^https://.+'))
+        && request.resource.data.alias is string && request.resource.data.alias.size() <= 60
+        && request.resource.data.medicoId is string && request.resource.data.medicoId.size() <= 60
+        && request.resource.data.actualizadoPor == miUid();
+    }
+
     // ---------- Pacientes (ficha administrativa; id del documento = DNI) ----------
     // Recepción y administración ven a todos. Cada médico ve SOLO a los pacientes que atiende
     // (medicosIds). El paciente ve solo su ficha.
@@ -443,6 +458,18 @@ service cloud.firestore {
     }
     // Turno pedido desde la página: sin cuenta ni confirmación. Nada de Holter ni MAPA (los coordina recepción),
     // un turno por DNI a la vez (reservasWeb) y, si es PAMI, tiene que tomar uno de sus cupos.
+    // Consulta online (telemedicina): solo particular, con el profesional y el precio de los ajustes,
+    // y una sala de videollamada al azar (difícil de adivinar).
+    function onlineValido(d) {
+      let cfg = get(rutaTelemedicina()).data;
+      return d.online == true
+        && cfg.activa == true && cfg.linkPago != ''
+        && d.medicoId == cfg.medicoId
+        && d.modalidadPago == 'Particular'
+        && d.motivo == 'Consulta'
+        && d.arancel == cfg.precio
+        && d.salaVideo is string && d.salaVideo.matches('^CEMECARD-[A-Za-z0-9]{16}$');
+    }
     function turnoWebValido(turnoId) {
       let d = request.resource.data;
       let med = get(/databases/$(database)/documents/medicos/$(d.medicoId)).data;
@@ -450,7 +477,8 @@ service cloud.firestore {
           'pacienteId', 'pacienteUid', 'pacienteNombre', 'pacienteDni', 'pacienteTelefono', 'pacienteEmail',
           'medicoId', 'medicoNombre', 'especialidad', 'fecha', 'hora', 'motivo', 'modalidadPago',
           'obraSocialNombre', 'arancel', 'estado', 'creadoPorNombre', 'creadoPorRol', 'origen',
-          'busqueda', 'recordatorio24hEnviado', 'creadoEn', 'cupoPami'])
+          'busqueda', 'recordatorio24hEnviado', 'creadoEn', 'cupoPami', 'online', 'salaVideo'])
+        && (('online' in d) ? onlineValido(d) : !('salaVideo' in d))
         && d.origen == 'WEB' && d.creadoPorRol == 'WEB' && d.creadoPorNombre == 'Página web'
         && d.estado == 'PENDIENTE'
         && d.creadoEn == request.time
@@ -464,7 +492,7 @@ service cloud.firestore {
         && med.get('activo', true) != false
         && d.medicoNombre == med.nombre
         && d.especialidad == med.get('especialidad', '')
-        && d.arancel == (d.modalidadPago == 'Particular' ? med.get('valorConsulta', 0) : 0)
+        && (('online' in d) || d.arancel == (d.modalidadPago == 'Particular' ? med.get('valorConsulta', 0) : 0))
         && dniValido(d.pacienteId) && d.pacienteDni == d.pacienteId
         && d.pacienteUid == null
         && d.pacienteNombre is string && d.pacienteNombre.size() >= 3 && d.pacienteNombre.size() <= 120

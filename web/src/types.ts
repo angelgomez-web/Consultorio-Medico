@@ -121,6 +121,9 @@ export interface Turno {
   origen?: 'WEB';
   /** Cupo PAMI que ocupa ('M_1'..'T_3'). */
   cupoPami?: string;
+  /** Consulta online (telemedicina) y su sala de videollamada de Jitsi. */
+  online?: boolean;
+  salaVideo?: string;
 }
 
 /** Pedido de recepción a administración (p. ej. pasar un turno de particular a obra social). */

@@ -846,3 +846,38 @@ describe('turnos desde la página (sin cuenta)', () => {
     await assertSucceeds(b.commit());
   });
 });
+
+describe('telemedicina (consulta online desde la página)', () => {
+  const tele = (datos: Record<string, unknown>) => env.withSecurityRulesDisabled((ctx) =>
+    setDoc(doc(ctx.firestore(), 'ajustesPublicos/telemedicina'), { activa: true, precio: 30000, linkPago: 'https://mpago.la/x', alias: 'cemecard', medicoId: 'sosa', ...datos }));
+  const online = (extra: Record<string, unknown> = {}, r: ReservaWeb = {}) => reservarWeb({
+    obraSocial: 'Particular', arancel: 30000, ...r,
+    extra: { online: true, salaVideo: 'CEMECARD-AbCdEfGh23456789', ...extra },
+  });
+  it('activa y con link de pago: se reserva particular al precio de los ajustes', async () => {
+    await tele({});
+    await assertSucceeds(online());
+  });
+  it('desactivada o sin link de pago, no', async () => {
+    await tele({ activa: false });
+    await assertFails(online());
+    await tele({ linkPago: '' });
+    await assertFails(online());
+  });
+  it('no se cambia el precio, la obra social, la sala ni el estudio', async () => {
+    await tele({});
+    await assertFails(online({}, { arancel: 18000 }));
+    await assertFails(online({}, { obraSocial: 'OSDE', arancel: 0 }));
+    await assertFails(online({ salaVideo: 'sala-facil' }));
+    await assertFails(online({}, { motivo: 'ECG' }));
+    await assertFails(reservarWeb({ extra: { salaVideo: 'CEMECARD-AbCdEfGh23456789' } }));
+  });
+  it('solo administración cambia los ajustes; cualquiera los lee', async () => {
+    await assertSucceeds(getDoc(doc(anonimo().firestore(), 'ajustesPublicos/telemedicina')));
+    const datos = { activa: true, precio: 30000, linkPago: 'https://mpago.la/x', alias: 'cemecard', medicoId: 'sosa', actualizadoEn: serverTimestamp() };
+    await assertFails(setDoc(doc(anonimo().firestore(), 'ajustesPublicos/telemedicina'), { ...datos, actualizadoPor: 'x' }));
+    await assertFails(setDoc(doc(recepcion().firestore(), 'ajustesPublicos/telemedicina'), { ...datos, actualizadoPor: 'uid-rec' }));
+    await assertFails(setDoc(doc(admin().firestore(), 'ajustesPublicos/telemedicina'), { ...datos, linkPago: 'javascript:alert(1)', actualizadoPor: 'uid-adm' }));
+    await assertSucceeds(setDoc(doc(admin().firestore(), 'ajustesPublicos/telemedicina'), { ...datos, actualizadoPor: 'uid-adm' }));
+  });
+});

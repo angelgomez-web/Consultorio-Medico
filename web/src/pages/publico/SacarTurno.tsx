@@ -9,6 +9,7 @@ import { mensajeError } from '../../lib/errores';
 import { diaSemana, fechaConDia, hoyLocal, sumarDias } from '../../lib/fechas';
 import { pesos } from '../../lib/texto';
 import { aparatoDelMotivo, TIPOS_ESTUDIO } from '../../logic/dominio';
+import { leerTelemedicina, telemedicinaDisponible } from '../../lib/telemedicina';
 
 /** Lo que se puede pedir desde la página (Holter y MAPA los coordina recepción por WhatsApp). */
 const MOTIVOS_WEB = TIPOS_ESTUDIO.filter((t) => !aparatoDelMotivo(t));
@@ -35,6 +36,10 @@ export function SacarTurno() {
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [listo, setListo] = useState(false);
+  const [online, setOnline] = useState(false);
+  const [aliasCopiado, setAliasCopiado] = useState(false);
+  const { data: tele } = useQuery({ queryKey: ['telemedicina'], queryFn: leerTelemedicina, staleTime: 60_000 });
+  const hayOnline = telemedicinaDisponible(tele);
   const refDias = useRef<HTMLDivElement>(null);
 
   // Profesional: el pedido desde la página (?medico=), o el único que hay.
@@ -44,6 +49,22 @@ export function SacarTurno() {
     setMedicoId(pedido?.id ?? (profesionales.length === 1 ? profesionales[0].id : idSosa ?? ''));
   }, [profesionales, medicoId, params, idSosa]);
   const medico = medicos.find((m) => m.id === medicoId);
+
+  function elegirMotivo(m: string) {
+    if (online) setObraSocial('');
+    setOnline(false);
+    setMotivo(m);
+  }
+  // Consulta online: siempre particular y con quien la atiende (ajustes de telemedicina).
+  function elegirOnline() {
+    if (!tele) return;
+    setOnline(true);
+    setMotivo('Consulta');
+    setObraSocial('Particular');
+    if (medicoId !== tele.medicoId) { setMedicoId(tele.medicoId); setFecha(''); }
+    setHora('');
+  }
+  const precioOnline = tele ? pesos(tele.precio) : '';
 
   const { data: dias = [], isLoading: cargandoDias } = useQuery({
     queryKey: ['dias-web', medicoId],
@@ -83,7 +104,7 @@ export function SacarTurno() {
     if (!hora) return setError('Elegí un horario.');
     setEnviando(true);
     try {
-      await Funciones.reservarTurnoWeb({ medicoId, fecha, hora, motivo, obraSocial, nombre, dni, telefono });
+      await Funciones.reservarTurnoWeb({ medicoId, fecha, hora, motivo, obraSocial, nombre, dni, telefono, online });
       setListo(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -96,6 +117,35 @@ export function SacarTurno() {
   }
 
   const whatsappClinica = `https://wa.me/${CLINICA.whatsapp}`;
+
+  if (listo && medico && online && tele) {
+    const comprobante = `Hola, saqué una consulta online para el ${fechaConDia(fecha)} a las ${hora} hs a nombre de ${nombre.trim()} (DNI ${dni}). Les mando el comprobante de pago.`;
+    return (
+      <main className="turno-web">
+        <div className="turno-web__tarjeta turno-web__listo">
+          <div className="turno-web__check turno-web__check--pago" aria-hidden="true">💳</div>
+          <h1>Pagá para confirmar tu consulta</h1>
+          <p className="turno-web__grande">Consulta online el <strong>{fechaConDia(fecha)}</strong> a las <strong>{hora} hs</strong></p>
+          <p>Por videollamada con {medico.nombre} · <strong>{precioOnline}</strong></p>
+          <div className="turno-web__botones">
+            <a className="turno-web__btn turno-web__btn--enviar" href={tele.linkPago} target="_blank" rel="noopener noreferrer">💳 Pagar con tarjeta o Mercado Pago</a>
+          </div>
+          {tele.alias && (
+            <p className="turno-web__alias">
+              O transferí al alias <strong>{tele.alias}</strong>{' '}
+              <button type="button" className="btn-chico" onClick={() => { void navigator.clipboard?.writeText(tele.alias); setAliasCopiado(true); }}>{aliasCopiado ? '✓ Copiado' : 'Copiar'}</button>
+            </p>
+          )}
+          <p>Después de pagar, <strong>mandanos el comprobante por WhatsApp</strong>. Cuando lo confirmemos te enviamos el link de la videollamada: lo tocás a la hora del turno y entrás, sin instalar nada.</p>
+          <div className="turno-web__botones">
+            <a className="turno-web__btn turno-web__btn--claro" href={`${whatsappClinica}?text=${encodeURIComponent(comprobante)}`} target="_blank" rel="noopener noreferrer">📲 Mandar el comprobante</a>
+            <Link className="turno-web__btn turno-web__btn--claro" to="/">Volver a la página</Link>
+          </div>
+          <p className="texto-suave">Si el pago no se recibe antes del turno, el horario puede liberarse para otra persona.</p>
+        </div>
+      </main>
+    );
+  }
 
   if (listo && medico) {
     const resumen = `Turno en ${CLINICA.nombre}: ${fechaConDia(fecha)} a las ${hora} hs, ${motivo} con ${medico.nombre}. ${CLINICA.direccion}.`;
@@ -127,7 +177,7 @@ export function SacarTurno() {
         <p className="texto-suave">Sin registrarte: elegí, completá tus datos y listo.</p>
 
         <form onSubmit={reservar}>
-          {profesionales.length > 1 && (
+          {profesionales.length > 1 && !online && (
             <section className="turno-web__paso">
               <h2>Profesional</h2>
               <select className="turno-web__select" value={medicoId} onChange={(e) => { setMedicoId(e.target.value); elegirFecha(''); }}>
@@ -140,13 +190,24 @@ export function SacarTurno() {
             <h2><span>1</span> ¿Qué necesitás?</h2>
             <div className="turno-web__opciones">
               {MOTIVOS_WEB.map((m) => (
-                <button type="button" key={m} className={`turno-web__opcion${motivo === m ? ' is-activa' : ''}`} aria-pressed={motivo === m} onClick={() => setMotivo(m)}>{m}</button>
+                <button type="button" key={m} className={`turno-web__opcion${!online && motivo === m ? ' is-activa' : ''}`} aria-pressed={!online && motivo === m} onClick={() => elegirMotivo(m)}>{m}</button>
               ))}
+              {hayOnline && (
+                <button type="button" className={`turno-web__opcion turno-web__opcion--online${online ? ' is-activa' : ''}`} aria-pressed={online} onClick={elegirOnline}>💻 Consulta online</button>
+              )}
             </div>
             <p className="texto-suave">¿Holter o MAPA? <a href={whatsappClinica} target="_blank" rel="noopener noreferrer">Pedilo por WhatsApp</a>.</p>
           </section>
 
-          {motivo && (
+          {online && (
+            <section className="turno-web__paso">
+              <h2><span>2</span> Cómo es la consulta online</h2>
+              <p className="turno-web__abona">💻 Por videollamada con {medico?.nombre ?? 'la doctora'} · {precioOnline}. Se paga antes, con tarjeta, Mercado Pago o transferencia.</p>
+              <p className="texto-suave">Es particular (no se atiende por obra social). Te mandamos el link por WhatsApp cuando se confirme el pago.</p>
+            </section>
+          )}
+
+          {motivo && !online && (
             <section className="turno-web__paso">
               <h2><span>2</span> ¿Tenés obra social?</h2>
               <select className="turno-web__select" value={obraSocial} onChange={(e) => { setObraSocial(e.target.value); setHora(''); }}>
@@ -216,7 +277,7 @@ export function SacarTurno() {
                 <input value={telefono} onChange={(e) => setTelefono(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="3704 123456" required />
               </label>
               <p className="turno-web__resumen">
-                {fechaConDia(fecha)} · {hora} hs · {motivo} · {particular ? `Particular${medico?.valorConsulta ? ` (${pesos(medico.valorConsulta)}, se abona en el consultorio)` : ''}` : obraSocial}
+                {fechaConDia(fecha)} · {hora} hs · {online ? `Consulta online · ${precioOnline} (se paga antes)` : motivo} · {online ? 'Particular' : particular ? `Particular${medico?.valorConsulta ? ` (${pesos(medico.valorConsulta)}, se abona en el consultorio)` : ''}` : obraSocial}
               </p>
               {error && <p className="turno-web__error" role="alert">{error}</p>}
               <button type="submit" className="turno-web__btn turno-web__btn--enviar" disabled={enviando}>{enviando ? 'Reservando...' : 'Reservar turno'}</button>

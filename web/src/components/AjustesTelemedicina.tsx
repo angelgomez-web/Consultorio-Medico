@@ -6,6 +6,11 @@ import { mensajeError } from '../lib/errores';
 import { guardarTelemedicina, leerTelemedicina, TELEMEDICINA_POR_DEFECTO, type Telemedicina } from '../lib/telemedicina';
 import { Aviso, Campo } from './ui';
 
+/** Página de la intranet: Telemedicina (solo administración). */
+export function PaginaTelemedicina() {
+  return <div className="pagina"><AjustesTelemedicina /></div>;
+}
+
 /** Consulta online: precio, link de pago, alias y quién atiende. Solo administración. */
 export function AjustesTelemedicina() {
   const { usuario, rol } = useUsuario();
@@ -46,6 +51,11 @@ export function AjustesTelemedicina() {
         <p className="texto-suave">
           El paciente la saca desde la página, paga antes con el link y, cuando recepción marca "Cobrado",
           desde el Turnero se le manda por WhatsApp el link de la videollamada (Jitsi).
+        </p>
+        <p className={data && data.activa && data.linkPago ? 'tele-estado tele-estado--si' : 'tele-estado'}>
+          {!data ? 'Cargando...' : data.activa && data.linkPago
+            ? '✅ Se muestra en la página: en "Sacar turno" aparece el botón "💻 Consulta online".'
+            : data.linkPago ? '⏸️ No se muestra en la página (está desactivada).' : '⏸️ Todavía no se muestra en la página: falta cargar el link de pago.'}
         </p>
         <label className="casilla-linea">
           <input type="checkbox" checked={t.activa} onChange={(e) => setT({ ...t, activa: e.target.checked })} />

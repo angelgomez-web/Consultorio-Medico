@@ -10,7 +10,6 @@ import { mensajeError } from '../../lib/errores';
 import { auth } from '../../lib/firebase';
 import { reducirFoto } from '../../lib/imagen';
 import { TEMAS, useTema } from './temas';
-import { AjustesTelemedicina } from '../../components/AjustesTelemedicina';
 
 export function MiPerfil() {
   const { usuario, rol, recargar } = useUsuario();
@@ -85,7 +84,6 @@ export function Ajustes() {
         </div>
       </div>
       <AjustesSonido />
-      <AjustesTelemedicina />
     </div>
   );
 }

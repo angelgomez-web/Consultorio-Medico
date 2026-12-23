@@ -913,3 +913,5 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .footer-promo__wa:hover { transform: translateY(-2px); }
 .footer-promo__wa:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
 @media (max-width: 600px) { .footer-promo { margin-left: 1rem; margin-right: 1rem; } .footer-promo__wa { width: 100%; justify-content: center; white-space: normal; } }
+.tele-estado { background: #f1f5f9; border-radius: 10px; padding: 0.6rem 0.8rem; font-weight: 600; color: #334155; }
+.tele-estado--si { background: #dcfce7; color: #166534; }

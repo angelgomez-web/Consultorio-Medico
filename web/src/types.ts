@@ -117,6 +117,10 @@ export interface Turno {
   reprogramadoDe?: string;
   /** Holter / MAPA: número de aparato asignado ese día (0, 1, ...). */
   aparato?: number;
+  /** 'WEB': lo pidió el paciente desde la página, sin cuenta. */
+  origen?: 'WEB';
+  /** Cupo PAMI que ocupa ('M_1'..'T_3'). */
+  cupoPami?: string;
 }
 
 /** Pedido de recepción a administración (p. ej. pasar un turno de particular a obra social). */

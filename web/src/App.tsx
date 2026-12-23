@@ -8,6 +8,7 @@ import { Privacidad } from './pages/publico/Privacidad';
 import { Inicio } from './pages/publico/Inicio';
 
 // La intranet y el portal se cargan solo cuando se usan (la página pública queda liviana).
+const SacarTurno = lazy(() => import('./pages/publico/SacarTurno').then((m) => ({ default: m.SacarTurno })));
 const Portal = lazy(() => import('./pages/paciente/Portal').then((m) => ({ default: m.Portal })));
 const NuevoTurno = lazy(() => import('./pages/paciente/NuevoTurno').then((m) => ({ default: m.NuevoTurno })));
 const MisTurnos = lazy(() => import('./pages/paciente/MisTurnos').then((m) => ({ default: m.MisTurnos })));
@@ -45,6 +46,7 @@ const router = createBrowserRouter([{
   { path: '/', element: <Inicio /> },
   { path: '/completar-registro', element: <CompletarRegistro /> },
   { path: '/privacidad', element: <Privacidad /> },
+  { path: '/turnos', element: conCarga(<SacarTurno />) },
   {
     path: '/portal',
     element: <RutaProtegida roles={['PACIENTE']}>{conCarga(<Portal />)}</RutaProtegida>,

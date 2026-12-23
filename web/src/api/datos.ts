@@ -1,5 +1,5 @@
 import {
-  addDoc, collection, deleteDoc, deleteField, doc, documentId, getDoc, getDocs, limit, onSnapshot, orderBy, query,
+  addDoc, arrayUnion, collection, deleteDoc, deleteField, doc, documentId, getDoc, getDocs, limit, onSnapshot, orderBy, query,
   serverTimestamp, setDoc, startAfter, updateDoc, where, writeBatch,
   type DocumentData, type QueryConstraint, type QueryDocumentSnapshot,
 } from 'firebase/firestore';
@@ -317,8 +317,41 @@ async function liberarCandados(b: ReturnType<typeof writeBatch>, id: string, t: 
   const refs = [doc(db, 'ocupacion', idOcupacion(t.medicoId, t.fecha, t.hora)), doc(db, 'colocaciones', idColocacion(t.fecha, t.hora))];
   const tipo = aparatoDelMotivo(t.motivo);
   if (tipo && typeof t.aparato === 'number') refs.push(doc(db, 'aparatos', `${tipo}_${t.fecha}_${t.aparato}`));
+  // Cupo PAMI y, si lo pidió por la página, que pueda volver a pedir otro.
+  if (t.cupoPami) refs.push(doc(db, 'cuposPami', `${t.medicoId}_${t.fecha}_${t.cupoPami}`));
+  if (t.origen === 'WEB') refs.push(doc(db, 'reservasWeb', t.pacienteId));
   const snaps = await Promise.all(refs.map((r) => getDoc(r).catch(() => null)));
   snaps.forEach((c, i) => { if (c?.exists() && c.data().turnoId === id) b.delete(refs[i]); });
+}
+
+/**
+ * Turnos pedidos desde la página: el paciente no tiene ficha todavía (o no está asignado al profesional).
+ * Cuando recepción o administración abre el Turnero se crea la ficha o se suma el profesional, así
+ * la doctora ve su ficha e historia al atenderlo.
+ */
+const turnosWebVinculados = new Set<string>();
+export async function vincularPacientesWeb(turnos: Turno[], rol: string): Promise<void> {
+  if (rol !== 'ADMIN' && rol !== 'RECEPCIONISTA') return;
+  const pendientes = turnos.filter((t) => t.origen === 'WEB' && t.estado !== 'CANCELADO' && !turnosWebVinculados.has(t.id));
+  for (const t of pendientes) {
+    turnosWebVinculados.add(t.id);
+    const ref = doc(db, 'pacientes', t.pacienteId);
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          dni: t.pacienteId, nombre: t.pacienteNombre, nombreNormalizado: normalizar(t.pacienteNombre),
+          tokens: tokensBusqueda(t.pacienteNombre, t.pacienteId), telefono: t.pacienteTelefono, email: '',
+          obraSocial: t.obraSocialNombre, nroAfiliado: '', fechaNacimiento: '', medicoCabeceraId: '',
+          provincia: '', ciudad: '', barrio: '', direccion: '', medicosIds: [t.medicoId], creadoEn: serverTimestamp(),
+        });
+      } else if (!((snap.data().medicosIds as string[] | undefined) ?? []).includes(t.medicoId)) {
+        await updateDoc(ref, { medicosIds: arrayUnion(t.medicoId) });
+      }
+    } catch {
+      turnosWebVinculados.delete(t.id);
+    }
+  }
 }
 
 export async function cambiarEstadoTurno(id: string, estado: EstadoTurno, uid: string): Promise<void> {

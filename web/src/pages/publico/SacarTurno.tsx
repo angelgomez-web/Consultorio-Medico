@@ -1,0 +1,230 @@
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Funciones } from '../../api/funciones';
+import { useMedicos } from '../../api/hooks';
+import { OpcionesObraSocial } from '../../components/ui';
+import { CLINICA, DRA_SOSA } from '../../config/constants';
+import { mensajeError } from '../../lib/errores';
+import { diaSemana, fechaConDia, hoyLocal, sumarDias } from '../../lib/fechas';
+import { pesos } from '../../lib/texto';
+import { aparatoDelMotivo, TIPOS_ESTUDIO } from '../../logic/dominio';
+
+/** Lo que se puede pedir desde la página (Holter y MAPA los coordina recepción por WhatsApp). */
+const MOTIVOS_WEB = TIPOS_ESTUDIO.filter((t) => !aparatoDelMotivo(t));
+const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+
+/**
+ * Sacar turno desde la página: sin cuenta, sin contraseña y sin confirmación.
+ * Qué necesita → obra social → día → horario → nombre, DNI y WhatsApp → listo.
+ */
+export function SacarTurno() {
+  const [params] = useSearchParams();
+  const { data: medicos = [], isLoading: cargandoMedicos } = useMedicos();
+  const idSosa = medicos.find((m) => m.id === DRA_SOSA.medicoId)?.id ?? medicos.find((m) => /sosa|gladys/i.test(m.nombre))?.id;
+  const profesionales = medicos.filter((m) => m.activo !== false && (m.id === idSosa || m.mostrarEnWeb));
+
+  const [medicoId, setMedicoId] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [obraSocial, setObraSocial] = useState('');
+  const [fecha, setFecha] = useState('');
+  const [hora, setHora] = useState('');
+  const [nombre, setNombre] = useState('');
+  const [dni, setDni] = useState('');
+  const [telefono, setTelefono] = useState('');
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [listo, setListo] = useState(false);
+  const refDias = useRef<HTMLDivElement>(null);
+
+  // Profesional: el pedido desde la página (?medico=), o el único que hay.
+  useEffect(() => {
+    if (medicoId || !profesionales.length) return;
+    const pedido = profesionales.find((m) => m.id === params.get('medico'));
+    setMedicoId(pedido?.id ?? (profesionales.length === 1 ? profesionales[0].id : idSosa ?? ''));
+  }, [profesionales, medicoId, params, idSosa]);
+  const medico = medicos.find((m) => m.id === medicoId);
+
+  const { data: dias = [], isLoading: cargandoDias } = useQuery({
+    queryKey: ['dias-web', medicoId],
+    queryFn: () => Funciones.proximosDiasDeAtencion(medicoId),
+    enabled: !!medicoId,
+    staleTime: 60_000,
+  });
+
+  const { data: disp, isFetching: buscando, refetch } = useQuery({
+    queryKey: ['horarios-web', medicoId, fecha, obraSocial],
+    queryFn: () => Funciones.disponibilidadWeb({ medicoId, fecha, obraSocial }),
+    enabled: !!medicoId && !!fecha && !!obraSocial,
+    staleTime: 15_000,
+  });
+  const libres = disp?.slots.filter((s) => s.disponible) ?? [];
+  const particular = obraSocial === 'Particular';
+
+  function elegirFecha(f: string) {
+    setFecha(f);
+    setHora('');
+  }
+
+  function verOtroDia() {
+    setFecha('');
+    setHora('');
+    refDias.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function atenderseParticular() {
+    setObraSocial('Particular');
+    setHora('');
+  }
+
+  async function reservar(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    if (!hora) return setError('Elegí un horario.');
+    setEnviando(true);
+    try {
+      await Funciones.reservarTurnoWeb({ medicoId, fecha, hora, motivo, obraSocial, nombre, dni, telefono });
+      setListo(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      setError(mensajeError(err));
+      setHora('');
+      void refetch();
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  const whatsappClinica = `https://wa.me/${CLINICA.whatsapp}`;
+
+  if (listo && medico) {
+    const resumen = `Turno en ${CLINICA.nombre}: ${fechaConDia(fecha)} a las ${hora} hs, ${motivo} con ${medico.nombre}. ${CLINICA.direccion}.`;
+    return (
+      <main className="turno-web">
+        <div className="turno-web__tarjeta turno-web__listo">
+          <div className="turno-web__check" aria-hidden="true">✓</div>
+          <h1>¡Listo, {nombre.trim().split(/\s+/)[0]}!</h1>
+          <p className="turno-web__grande">Tu turno es el <strong>{fechaConDia(fecha)}</strong> a las <strong>{hora} hs</strong></p>
+          <p>{motivo} con {medico.nombre}<br />{CLINICA.direccion}</p>
+          {particular && (
+            <p className="turno-web__abona">💲 Consulta particular: abonás {medico.valorConsulta ? pesos(medico.valorConsulta) : 'la consulta'} en el consultorio el día del turno.</p>
+          )}
+          <p className="texto-suave">Traé tu DNI{particular ? '' : ` y el carnet de ${obraSocial}`}. Si no podés venir, avisanos por WhatsApp así le damos el horario a otra persona.</p>
+          <div className="turno-web__botones">
+            <a className="turno-web__btn" href={`https://wa.me/?text=${encodeURIComponent(resumen)}`} target="_blank" rel="noopener noreferrer">📲 Guardarlo en mi WhatsApp</a>
+            <Link className="turno-web__btn turno-web__btn--claro" to="/">Volver a la página</Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="turno-web">
+      <Link to="/" className="link-boton">← Volver a la página</Link>
+      <div className="turno-web__tarjeta">
+        <h1>Sacar turno</h1>
+        <p className="texto-suave">Sin registrarte: elegí, completá tus datos y listo.</p>
+
+        <form onSubmit={reservar}>
+          {profesionales.length > 1 && (
+            <section className="turno-web__paso">
+              <h2>Profesional</h2>
+              <select className="turno-web__select" value={medicoId} onChange={(e) => { setMedicoId(e.target.value); elegirFecha(''); }}>
+                {profesionales.map((m) => <option key={m.id} value={m.id}>{m.nombre} · {m.especialidad}</option>)}
+              </select>
+            </section>
+          )}
+
+          <section className="turno-web__paso">
+            <h2><span>1</span> ¿Qué necesitás?</h2>
+            <div className="turno-web__opciones">
+              {MOTIVOS_WEB.map((m) => (
+                <button type="button" key={m} className={`turno-web__opcion${motivo === m ? ' is-activa' : ''}`} aria-pressed={motivo === m} onClick={() => setMotivo(m)}>{m}</button>
+              ))}
+            </div>
+            <p className="texto-suave">¿Holter o MAPA? <a href={whatsappClinica} target="_blank" rel="noopener noreferrer">Pedilo por WhatsApp</a>.</p>
+          </section>
+
+          {motivo && (
+            <section className="turno-web__paso">
+              <h2><span>2</span> ¿Tenés obra social?</h2>
+              <select className="turno-web__select" value={obraSocial} onChange={(e) => { setObraSocial(e.target.value); setHora(''); }}>
+                <option value="">Elegí...</option>
+                <OpcionesObraSocial />
+              </select>
+              {particular && medico?.valorConsulta ? <p className="turno-web__abona">Consulta particular: {pesos(medico.valorConsulta)}, se abona en el consultorio.</p> : null}
+            </section>
+          )}
+
+          {motivo && obraSocial && (
+            <section className="turno-web__paso" ref={refDias}>
+              <h2><span>3</span> Elegí el día</h2>
+              {cargandoMedicos || cargandoDias ? <p className="texto-suave">Buscando días...</p> : !dias.length ? (
+                <p>Por ahora no hay días para sacar turno por la página. <a href={whatsappClinica} target="_blank" rel="noopener noreferrer">Escribinos por WhatsApp</a>.</p>
+              ) : (
+                <div className="turno-web__dias">
+                  {dias.map((d) => (
+                    <button type="button" key={d} className={`turno-web__dia${fecha === d ? ' is-activa' : ''}`} aria-pressed={fecha === d} onClick={() => elegirFecha(d)}>
+                      <span>{d === hoyLocal() ? 'Hoy' : d === sumarDias(hoyLocal(), 1) ? 'Mañana' : DIAS_CORTOS[diaSemana(d)]}</span>
+                      <strong>{d.slice(8, 10)}/{d.slice(5, 7)}</strong>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {motivo && obraSocial && fecha && (
+            <section className="turno-web__paso">
+              <h2><span>4</span> Elegí el horario</h2>
+              {buscando ? <p className="texto-suave">Buscando horarios...</p> : disp?.sinCupoPami ? (
+                <div className="turno-web__sin-lugar">
+                  <p><strong>No hay disponibilidad ese día.</strong></p>
+                  <div className="turno-web__botones">
+                    <button type="button" className="turno-web__btn turno-web__btn--claro" onClick={verOtroDia}>Ver otro día</button>
+                    <button type="button" className="turno-web__btn" onClick={atenderseParticular}>
+                      Atenderme como particular{medico?.valorConsulta ? `: ${pesos(medico.valorConsulta)}` : ''}
+                    </button>
+                  </div>
+                </div>
+              ) : !libres.length ? (
+                <div className="turno-web__sin-lugar">
+                  <p><strong>{disp?.motivo || 'No quedan horarios ese día.'}</strong></p>
+                  <button type="button" className="turno-web__btn turno-web__btn--claro" onClick={verOtroDia}>Ver otro día</button>
+                </div>
+              ) : (
+                <div className="turno-web__horas">
+                  {libres.map((s) => (
+                    <button type="button" key={s.hora} className={`turno-web__hora${hora === s.hora ? ' is-activa' : ''}`} aria-pressed={hora === s.hora} onClick={() => setHora(s.hora)}>{s.hora}</button>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {hora && (
+            <section className="turno-web__paso">
+              <h2><span>5</span> Tus datos</h2>
+              <label className="turno-web__campo">Nombre y apellido
+                <input value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="name" required minLength={3} maxLength={120} />
+              </label>
+              <label className="turno-web__campo">DNI (sin puntos)
+                <input value={dni} onChange={(e) => setDni(e.target.value.replace(/\D/g, ''))} inputMode="numeric" required minLength={6} maxLength={9} />
+              </label>
+              <label className="turno-web__campo">WhatsApp
+                <input value={telefono} onChange={(e) => setTelefono(e.target.value)} type="tel" inputMode="tel" autoComplete="tel" placeholder="3704 123456" required />
+              </label>
+              <p className="turno-web__resumen">
+                {fechaConDia(fecha)} · {hora} hs · {motivo} · {particular ? `Particular${medico?.valorConsulta ? ` (${pesos(medico.valorConsulta)}, se abona en el consultorio)` : ''}` : obraSocial}
+              </p>
+              {error && <p className="turno-web__error" role="alert">{error}</p>}
+              <button type="submit" className="turno-web__btn turno-web__btn--enviar" disabled={enviando}>{enviando ? 'Reservando...' : 'Reservar turno'}</button>
+              <p className="texto-suave turno-web__legal">Usamos tus datos solo para tu turno y tu atención. <Link to="/privacidad">Política de privacidad</Link>.</p>
+            </section>
+          )}
+        </form>
+      </div>
+    </main>
+  );
+}

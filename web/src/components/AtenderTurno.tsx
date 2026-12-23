@@ -35,9 +35,16 @@ export function BotonAtender({ turno, esHoy, alAbrir }: { turno: Turno; esHoy: b
   );
 }
 
-/** Etiqueta corta del cobro para tablas e historial. */
+/** Etiqueta corta del cobro para tablas e historial. Particular sin cobrar: "Debe abonar". */
 export function EtiquetaCobro({ turno }: { turno: Turno }) {
-  if (!turno.cobrado) return null;
+  if (!turno.cobrado) {
+    if (turno.modalidadPago !== 'Particular' || turno.estado === 'CANCELADO' || turno.estado === 'AUSENTE') return null;
+    return (
+      <span className="etiqueta-debe" title="Consulta particular: abona en el consultorio el día del turno">
+        💲 Debe abonar{turno.arancel ? ` ${pesos(turno.arancel)}` : ''}
+      </span>
+    );
+  }
   return (
     <span className="etiqueta-cobro" title={turno.medioPago ? `Cobrado en ${turno.medioPago}` : 'Cobrado'}>
       💵 {pesos(turno.montoCobrado ?? 0)}{turno.medioPago ? ` · ${turno.medioPago}` : ''}

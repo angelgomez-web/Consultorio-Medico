@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { cambiarEstadoTurno, suscribirTurnos, turnosDelDia } from '../../api/datos';
+import { cambiarEstadoTurno, suscribirTurnos, turnosDelDia, vincularPacientesWeb } from '../../api/datos';
 import { useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { Avatar, Aviso, Cargando, EstudioBadge, Paginacion, Vacio } from '../../components/ui';
@@ -103,6 +103,11 @@ export function Turnero() {
       (e) => setError(mensajeError(e)),
     );
   }, [desde, hasta, medicoFiltro]);
+
+  // Turnos pedidos desde la página: crear la ficha del paciente o sumarle el profesional.
+  useEffect(() => {
+    if (turnos?.some((t) => t.origen === 'WEB')) void vincularPacientesWeb(turnos, rol ?? '');
+  }, [turnos, rol]);
 
   // ---- Filtros en memoria (búsqueda, estado, estudio, cobertura) ----
   const filtradosSinEstado = useMemo(() => {
@@ -303,6 +308,7 @@ export function Turnero() {
                       <td>
                         <Link to={`/intranet/pacientes/${t.pacienteDni}`} className="link-paciente">{t.pacienteNombre}</Link><br />
                         <span className="texto-suave">DNI {t.pacienteDni}</span>
+                        {t.origen === 'WEB' && <span className="etiqueta-web" title="Lo pidió el paciente desde la página">🌐 Web</span>}
                       </td>
                       {!esMedico && (
                         <td>

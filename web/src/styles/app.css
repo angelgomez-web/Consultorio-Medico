@@ -849,3 +849,46 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
   .nav-action-blocks { gap: 0.5rem; }
   .nav-action-blocks .btn-nav-pill { padding-left: 0.8rem; padding-right: 0.8rem; }
 }
+
+/* ---------- Sacar turno desde la página (sin cuenta) ---------- */
+.turno-web { max-width: 760px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+.turno-web__tarjeta { background: #fff; border: 1px solid #eef0f4; border-top: 5px solid #c8102e; border-radius: 16px; padding: 1.5rem; box-shadow: 0 8px 24px rgba(27, 37, 54, 0.07); margin-top: 0.75rem; }
+.turno-web h1 { margin: 0 0 0.25rem; font-size: 1.8rem; color: #1b2536; }
+.turno-web__paso { border-top: 1px solid #f1f5f9; padding-top: 1.1rem; margin-top: 1.1rem; }
+.turno-web__paso h2 { font-size: 1.2rem; margin: 0 0 0.75rem; color: #1b2536; display: flex; align-items: center; gap: 0.5rem; }
+.turno-web__paso h2 span { width: 28px; height: 28px; border-radius: 50%; background: #c8102e; color: #fff; font-size: 0.95rem; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.turno-web__opciones, .turno-web__dias, .turno-web__horas { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.turno-web__opcion, .turno-web__dia, .turno-web__hora { border: 2px solid #d7dce5; background: #fff; color: #1b2536; border-radius: 12px; font-size: 1.05rem; font-weight: 600; cursor: pointer; min-height: 52px; padding: 0.6rem 1rem; transition: border-color 0.15s ease, background 0.15s ease; }
+.turno-web__dia { display: flex; flex-direction: column; align-items: center; min-width: 78px; line-height: 1.2; }
+.turno-web__dia span { font-size: 0.85rem; font-weight: 600; color: #5b6576; }
+.turno-web__hora { min-width: 88px; font-size: 1.15rem; }
+.turno-web__opcion:hover, .turno-web__dia:hover, .turno-web__hora:hover { border-color: #c8102e; }
+.turno-web .is-activa { border-color: #c8102e; background: #c8102e; color: #fff; }
+.turno-web .is-activa span { color: #fff; }
+.turno-web__opcion:focus-visible, .turno-web__dia:focus-visible, .turno-web__hora:focus-visible, .turno-web__btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+.turno-web__select, .turno-web__campo input { width: 100%; font-size: 1.1rem; padding: 0.75rem 0.9rem; border: 2px solid #d7dce5; border-radius: 12px; background: #fff; }
+.turno-web__campo { display: block; font-weight: 600; color: #1b2536; margin-bottom: 0.9rem; }
+.turno-web__campo input { margin-top: 0.35rem; }
+.turno-web__btn { display: inline-flex; align-items: center; justify-content: center; text-align: center; border: 2px solid #c8102e; background: #c8102e; color: #fff; border-radius: 12px; font-size: 1.05rem; font-weight: 700; padding: 0.8rem 1.2rem; cursor: pointer; text-decoration: none; min-height: 52px; }
+.turno-web__btn--claro { background: #fff; color: #c8102e; }
+.turno-web__btn--enviar { width: 100%; font-size: 1.2rem; min-height: 58px; }
+.turno-web__btn:disabled { opacity: 0.6; cursor: wait; }
+.turno-web__botones { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.75rem; }
+.turno-web__sin-lugar { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; padding: 1rem; }
+.turno-web__sin-lugar p { margin: 0; }
+.turno-web__abona { background: #fef9c3; border: 1px solid #fde68a; border-radius: 10px; padding: 0.6rem 0.8rem; color: #713f12; font-weight: 600; }
+.turno-web__resumen { background: #f8fafc; border-radius: 10px; padding: 0.7rem 0.9rem; font-weight: 600; color: #1b2536; }
+.turno-web__error { color: #b91c1c; font-weight: 600; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 0.6rem 0.8rem; }
+.turno-web__legal { font-size: 0.85rem; margin-top: 0.75rem; }
+.turno-web__listo { text-align: center; }
+.turno-web__check { width: 72px; height: 72px; border-radius: 50%; background: #16a34a; color: #fff; font-size: 2.4rem; font-weight: 800; display: flex; align-items: center; justify-content: center; margin: 0.25rem auto 0.75rem; }
+.turno-web__grande { font-size: 1.3rem; color: #1b2536; }
+.turno-web__listo .turno-web__botones { justify-content: center; }
+@media (max-width: 520px) {
+  .turno-web__tarjeta { padding: 1.1rem; }
+  .turno-web__opcion { flex: 1 1 45%; }
+  .turno-web__botones .turno-web__btn { flex: 1 1 100%; }
+}
+/* Turnero: pedido por la página y particular sin cobrar */
+.etiqueta-web { display: inline-block; margin-left: 0.35rem; font-size: 0.72rem; font-weight: 700; color: #1e40af; background: #dbeafe; border-radius: 999px; padding: 0.05rem 0.45rem; }
+.etiqueta-debe { display: inline-block; margin-top: 0.3rem; font-size: 0.78rem; font-weight: 700; color: #92400e; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 999px; padding: 0.1rem 0.55rem; white-space: nowrap; }

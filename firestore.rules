@@ -262,7 +262,8 @@ service cloud.firestore {
     // Los lee cualquiera con sesión (hacen falta para ver horarios libres; no tienen datos de pacientes).
     // Solo recepción y administración los modifican.
     match /agendas/{medicoId} {
-      allow read: if tieneRol();
+      // Públicos: la página muestra los horarios libres a quien saca turno sin cuenta.
+      allow read: if true;
       allow write: if gestiona()
         && request.resource.data.medicoId == medicoId
         && request.resource.data.diasSemana is list
@@ -370,7 +371,9 @@ service cloud.firestore {
           'pacienteId', 'pacienteUid', 'pacienteNombre', 'pacienteDni', 'pacienteTelefono', 'pacienteEmail',
           'medicoId', 'medicoNombre', 'especialidad', 'fecha', 'hora', 'motivo', 'modalidadPago',
           'obraSocialNombre', 'arancel', 'estado', 'creadoPorUid', 'creadoPorNombre', 'creadoPorRol',
-          'busqueda', 'recordatorio24hEnviado', 'creadoEn', 'estudioId', 'reprogramadoDe', 'aparato'])
+          'busqueda', 'recordatorio24hEnviado', 'creadoEn', 'estudioId', 'reprogramadoDe', 'aparato', 'cupoPami'])
+        // Recepción también usa los cupos PAMI cuando quedan (si no quedan, igual puede dar el turno).
+        && (!('cupoPami' in d) || (d.obraSocialNombre == 'PAMI' && cupoValido(turnoId, d)))
         && (!('estudioId' in d) || (d.estudioId is string && d.estudioId.size() <= 40))
         && (!('reprogramadoDe' in d) || (d.reprogramadoDe is string && d.reprogramadoDe.size() <= 40))
         && (!('aparato' in d) || (d.aparato is int && d.aparato >= 0 && d.aparato < 20))
@@ -419,6 +422,63 @@ service cloud.firestore {
         && turnoNuevoValido(turnoId, r, p);
     }
 
+    // ---------- Turnos desde la página, sin cuenta ----------
+    // Franja del horario según la agenda del profesional: 'M' (mañana) o 'T' (tarde).
+    function franjaDe(medicoId, fecha, hora) {
+      let ag = get(/databases/$(database)/documents/agendas/$(medicoId)).data;
+      let f = fecha.split('-');
+      let ds = timestamp.date(int(f[0]), int(f[1]), int(f[2])).dayOfWeek() % 7;
+      let fr = ag.get('franjasPorDia', {}).get(string(ds), ag);
+      return enFranja(aMinutos(hora), ag.duracionTurno, fr.get('manana', false), fr.get('mananaInicio', '00:00'), fr.get('mananaFin', '00:00')) ? 'M' : 'T';
+    }
+    function rutaCupo(medicoId, fecha, cupo) {
+      return /databases/$(database)/documents/cuposPami/$(medicoId + '_' + fecha + '_' + cupo);
+    }
+    // PAMI: 3 turnos a la mañana y 3 a la tarde por profesional y día (cupos M_1..M_3 y T_1..T_3).
+    function cupoValido(turnoId, d) {
+      return d.cupoPami in ['M_1', 'M_2', 'M_3', 'T_1', 'T_2', 'T_3']
+        && d.cupoPami.split('_')[0] == franjaDe(d.medicoId, d.fecha, d.hora)
+        && !exists(rutaCupo(d.medicoId, d.fecha, d.cupoPami))
+        && getAfter(rutaCupo(d.medicoId, d.fecha, d.cupoPami)).data.turnoId == turnoId;
+    }
+    // Turno pedido desde la página: sin cuenta ni confirmación. Nada de Holter ni MAPA (los coordina recepción),
+    // un turno por DNI a la vez (reservasWeb) y, si es PAMI, tiene que tomar uno de sus cupos.
+    function turnoWebValido(turnoId) {
+      let d = request.resource.data;
+      let med = get(/databases/$(database)/documents/medicos/$(d.medicoId)).data;
+      return d.keys().hasOnly([
+          'pacienteId', 'pacienteUid', 'pacienteNombre', 'pacienteDni', 'pacienteTelefono', 'pacienteEmail',
+          'medicoId', 'medicoNombre', 'especialidad', 'fecha', 'hora', 'motivo', 'modalidadPago',
+          'obraSocialNombre', 'arancel', 'estado', 'creadoPorNombre', 'creadoPorRol', 'origen',
+          'busqueda', 'recordatorio24hEnviado', 'creadoEn', 'cupoPami'])
+        && d.origen == 'WEB' && d.creadoPorRol == 'WEB' && d.creadoPorNombre == 'Página web'
+        && d.estado == 'PENDIENTE'
+        && d.creadoEn == request.time
+        && d.fecha is string && d.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.hora is string && d.hora.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && d.motivo in ['Consulta', 'Riesgo Quirúrgico', 'ECG', 'EcoDoppler', 'Vasos del Cuello',
+          'Eco de Miembros Inferiores', 'Ergometría']
+        && d.modalidadPago in ['Obra Social', 'Particular']
+        && d.obraSocialNombre is string && d.obraSocialNombre.size() > 0 && d.obraSocialNombre.size() <= 80
+        && (d.modalidadPago == 'Particular') == (d.obraSocialNombre == 'Particular')
+        && med.get('activo', true) != false
+        && d.medicoNombre == med.nombre
+        && d.especialidad == med.get('especialidad', '')
+        && d.arancel == (d.modalidadPago == 'Particular' ? med.get('valorConsulta', 0) : 0)
+        && dniValido(d.pacienteId) && d.pacienteDni == d.pacienteId
+        && d.pacienteUid == null
+        && d.pacienteNombre is string && d.pacienteNombre.size() >= 3 && d.pacienteNombre.size() <= 120
+        && d.pacienteTelefono is string && d.pacienteTelefono.size() >= 8 && d.pacienteTelefono.size() <= 30
+        && d.pacienteEmail == ''
+        && d.busqueda is string && d.busqueda.size() <= 200
+        && d.recordatorio24hEnviado is bool
+        && getAfter(/databases/$(database)/documents/reservasWeb/$(d.pacienteId)).data.turnoId == turnoId
+        && (d.obraSocialNombre == 'PAMI' ? cupoValido(turnoId, d) : !('cupoPami' in d))
+        && !exists(rutaOcupacion(d.medicoId, d.fecha, d.hora))
+        && getAfter(rutaOcupacion(d.medicoId, d.fecha, d.hora)).data.turnoId == turnoId
+        && horarioEnAgenda(d.medicoId, d.fecha, d.hora);
+    }
+
     match /turnos/{turnoId} {
       allow read: if gestiona()
         || (esMedico() && resource.data.medicoId == miMedicoId())
@@ -427,6 +487,8 @@ service cloud.firestore {
       // Recepción/administración: cualquier profesional. Médico: solo en su agenda.
       // Paciente: solo para sí mismo.
       allow create: if puedeCrearTurno(turnoId, rol());
+      // Desde la página, sin cuenta.
+      allow create: if request.resource.data.get('origen', '') == 'WEB' && turnoWebValido(turnoId);
 
       // Los turnos no se borran: se cancelan y queda el registro.
       allow delete: if false;
@@ -483,9 +545,10 @@ service cloud.firestore {
 
     // Candados de horario (id = medico_fecha_HHMM). Solo dicen qué horario está tomado, sin datos del paciente.
     match /ocupacion/{id} {
-      allow read: if tieneRol();
-      // Se toma junto con el turno nuevo, en la misma escritura.
-      allow create: if tieneRol()
+      // Públicos: solo dicen qué horario está tomado (la página muestra los libres).
+      allow read: if true;
+      // Se toma junto con el turno nuevo, en la misma escritura (también el pedido desde la página).
+      allow create: if (tieneRol() || getAfter(rutaTurno(request.resource.data.turnoId)).data.get('origen', '') == 'WEB')
         && request.resource.data.keys().hasOnly(['turnoId', 'medicoId', 'fecha', 'hora', 'creadoEn'])
         && request.resource.data.turnoId is string
         && request.resource.data.hora is string
@@ -498,6 +561,42 @@ service cloud.firestore {
       allow delete: if (esAdmin() && !existsAfter(rutaTurno(resource.data.turnoId)))
         || (tieneRol() && getAfter(rutaTurno(resource.data.turnoId)).data.estado == 'CANCELADO');
       allow update: if false;
+    }
+
+    // Cupos PAMI tomados (id = medico_fecha_franja_n). No tienen datos del paciente: la página los usa
+    // para mostrar "no hay disponibilidad", sin decir que es por el cupo.
+    match /cuposPami/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['turnoId', 'medicoId', 'fecha', 'cupo', 'creadoEn'])
+        && request.resource.data.turnoId is string
+        && id == request.resource.data.medicoId + '_' + request.resource.data.fecha + '_' + request.resource.data.cupo
+        && !exists(rutaTurno(request.resource.data.turnoId))
+        && getAfter(rutaTurno(request.resource.data.turnoId)).data.cupoPami == request.resource.data.cupo
+        && getAfter(rutaTurno(request.resource.data.turnoId)).data.medicoId == request.resource.data.medicoId
+        && getAfter(rutaTurno(request.resource.data.turnoId)).data.fecha == request.resource.data.fecha;
+      // Se libera cuando su turno se cancela.
+      allow delete: if tieneRol() && getAfter(rutaTurno(resource.data.turnoId)).data.estado == 'CANCELADO';
+      allow update: if false;
+    }
+
+    // Un turno desde la página por DNI a la vez (id = DNI). Nadie de afuera lo lee (diría que esa persona
+    // se atiende acá). Vence al terminar el día del turno; recepción lo libera si cancela el turno.
+    function reservaWebValida(dni) {
+      let d = request.resource.data;
+      let t = getAfter(rutaTurno(d.turnoId)).data;
+      let f = t.fecha.split('-');
+      return d.keys().hasOnly(['turnoId', 'hasta', 'creadoEn'])
+        && d.turnoId is string
+        && !exists(rutaTurno(d.turnoId))
+        && t.get('origen', '') == 'WEB'
+        && t.pacienteId == dni
+        && d.hasta == timestamp.date(int(f[0]), int(f[1]), int(f[2])) + duration.value(27, 'h');
+    }
+    match /reservasWeb/{dni} {
+      allow read: if gestiona();
+      allow create: if reservaWebValida(dni);
+      allow update: if resource.data.hasta < request.time && reservaWebValida(dni);
+      allow delete: if gestiona();
     }
 
     // ---------- Historias clínicas (id = DNI del paciente) ----------

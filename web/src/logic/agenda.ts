@@ -147,6 +147,15 @@ export function evaluarDisponibilidad(params: {
   return { ok: hayLibres, motivo: hayLibres ? '' : 'No quedan horarios disponibles para esta fecha.', slots };
 }
 
+/** Franja del horario según la agenda del profesional: 'M' (mañana) o 'T' (tarde). Igual que en las reglas. */
+export function franjaDeHora(agenda: Agenda, fecha: string, hora: string): 'M' | 'T' {
+  const fr = franjasDelDia(agenda, diaSemana(fecha));
+  return fr.manana && generarRangoHoras(fr.mananaInicio, fr.mananaFin, agenda.duracionTurno).includes(hora) ? 'M' : 'T';
+}
+
+/** Cupos PAMI por profesional, día y franja (los cuentan las reglas: M_1..M_3 y T_1..T_3). */
+export const CUPOS_PAMI_POR_FRANJA = 3;
+
 export function idOcupacion(medicoId: string, fecha: string, hora: string): string {
   return `${medicoId}_${fecha}_${hora.replace(':', '')}`;
 }

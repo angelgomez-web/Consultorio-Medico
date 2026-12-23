@@ -196,7 +196,7 @@ describe('cuentas y roles', () => {
     await assertFails(getDoc(doc(db, 'pacientes/11111111')));
     await assertFails(getDoc(doc(db, 'historias/11111111')));
     await assertFails(getDocs(collection(db, 'turnos')));
-    await assertFails(getDoc(doc(db, 'agendas/sosa')));
+    await assertFails(setDoc(doc(db, 'agendas/sosa'), { medicoId: 'sosa' }));
   });
   it('un usuario desactivado no ve nada', async () => {
     const db = desactivado().firestore();
@@ -557,11 +557,12 @@ describe('turnos', () => {
 });
 
 describe('horarios (agendas)', () => {
-  it('cualquiera con sesión ve los horarios, pero un médico no los modifica', async () => {
+  it('cualquiera ve los horarios (también sin cuenta, para sacar turno), pero un médico no los modifica', async () => {
     const db = medico().firestore();
     await assertSucceeds(getDoc(doc(db, 'agendas/sosa')));
     await assertSucceeds(getDoc(doc(paciente().firestore(), 'agendas/sosa')));
-    await assertFails(getDoc(doc(anonimo().firestore(), 'agendas/sosa')));
+    await assertSucceeds(getDoc(doc(anonimo().firestore(), 'agendas/sosa')));
+    await assertFails(updateDoc(doc(anonimo().firestore(), 'agendas/sosa'), { duracionTurno: 10 }));
     await assertFails(updateDoc(doc(db, 'agendas/sosa'), { duracionTurno: 10 }));
   });
   it('recepción modifica todos los horarios', async () => {
@@ -722,5 +723,126 @@ describe('archivos de estudios (guardados en Firestore)', () => {
     await assertFails(setDoc(doc(medico().firestore(), 'estudios/s1/partes/1_0'), { datos: 'otro' }));
     await assertFails(setDoc(doc(medico().firestore(), 'estudios/s1/partes/2_0'), { datos: 'x', virus: true }));
     await assertFails(setDoc(doc(medico().firestore(), 'estudios/s1/partes/cualquiera'), parte));
+  });
+});
+
+// ---------- Turnos desde la página, sin cuenta ----------
+interface ReservaWeb {
+  db?: Firestore;
+  dni?: string;
+  hora?: string;
+  obraSocial?: string;
+  motivo?: string;
+  arancel?: number;
+  cupo?: string | null;
+  sinReserva?: boolean;
+  hasta?: Date;
+  extra?: Record<string, unknown>;
+}
+function reservarWeb(r: ReservaWeb = {}) {
+  const db = r.db ?? anonimo().firestore();
+  const dni = r.dni ?? '44444444';
+  const hora = r.hora ?? '09:30';
+  const fecha = LUNES;
+  const obraSocial = r.obraSocial ?? 'OSDE';
+  const particular = obraSocial === 'Particular';
+  const turnoRef = doc(collection(db, 'turnos'));
+  const b = writeBatch(db);
+  const cupo = r.cupo === undefined ? (obraSocial === 'PAMI' ? 'M_1' : null) : r.cupo;
+  b.set(turnoRef, {
+    pacienteId: dni, pacienteDni: dni, pacienteUid: null, pacienteNombre: 'Dora Web', pacienteTelefono: '3704123456', pacienteEmail: '',
+    medicoId: 'sosa', medicoNombre: 'Dra. Sosa', especialidad: 'Cardiología', fecha, hora, motivo: r.motivo ?? 'Consulta',
+    modalidadPago: particular ? 'Particular' : 'Obra Social', obraSocialNombre: obraSocial,
+    arancel: r.arancel ?? (particular ? 18000 : 0), estado: 'PENDIENTE',
+    creadoPorNombre: 'Página web', creadoPorRol: 'WEB', origen: 'WEB',
+    busqueda: `dora web ${dni}`, recordatorio24hEnviado: false, creadoEn: serverTimestamp(),
+    ...(cupo ? { cupoPami: cupo } : {}),
+    ...r.extra,
+  });
+  b.set(doc(db, `ocupacion/sosa_${fecha}_${hora.replace(':', '')}`), { turnoId: turnoRef.id, medicoId: 'sosa', fecha, hora, creadoEn: serverTimestamp() });
+  if (!r.sinReserva) {
+    const [y, m, d] = fecha.split('-').map(Number);
+    b.set(doc(db, `reservasWeb/${dni}`), { turnoId: turnoRef.id, hasta: r.hasta ?? new Date(Date.UTC(y, m - 1, d) + 27 * 3600_000), creadoEn: serverTimestamp() });
+  }
+  if (cupo) b.set(doc(db, `cuposPami/sosa_${fecha}_${cupo}`), { turnoId: turnoRef.id, medicoId: 'sosa', fecha, cupo, creadoEn: serverTimestamp() });
+  return b.commit();
+}
+
+describe('turnos desde la página (sin cuenta)', () => {
+  it('sin cuenta se ven los horarios libres pero no los datos', async () => {
+    const db = anonimo().firestore();
+    await assertSucceeds(getDoc(doc(db, 'agendas/sosa')));
+    await assertSucceeds(getDocs(query(collection(db, 'ocupacion'), where('medicoId', '==', 'sosa'))));
+    await assertFails(getDoc(doc(db, 'reservasWeb/11111111')));
+  });
+  it('reserva un horario libre sin cuenta', async () => {
+    await assertSucceeds(reservarWeb());
+  });
+  it('el mismo horario no dos veces, y un solo turno por DNI a la vez', async () => {
+    await assertSucceeds(reservarWeb());
+    await assertFails(reservarWeb({ dni: '55555555' }));
+    await assertFails(reservarWeb({ hora: '10:00' }));
+    await assertSucceeds(reservarWeb({ dni: '55555555', hora: '10:00' }));
+  });
+  it('sin la reserva por DNI, no; y la reserva vence con el día del turno (no antes)', async () => {
+    await assertFails(reservarWeb({ sinReserva: true }));
+    await assertFails(reservarWeb({ hasta: new Date(Date.now() + 365 * 86_400_000) }));
+  });
+  it('no inventa datos: personal, arancel, Holter, cuenta de otro', async () => {
+    await assertFails(reservarWeb({ extra: { creadoPorRol: 'RECEPCIONISTA' } }));
+    await assertFails(reservarWeb({ obraSocial: 'Particular', arancel: 1 }));
+    await assertFails(reservarWeb({ motivo: 'Holter' }));
+    await assertFails(reservarWeb({ extra: { pacienteUid: 'uid-pac' } }));
+    await assertFails(reservarWeb({ extra: { estado: 'ATENDIDO' } }));
+    await assertFails(reservarWeb({ hora: '09:15' }));
+  });
+  it('particular queda con el valor de la consulta', async () => {
+    await assertSucceeds(reservarWeb({ obraSocial: 'Particular' }));
+  });
+  it('PAMI: 3 cupos a la mañana y 3 a la tarde', async () => {
+    await assertSucceeds(reservarWeb({ obraSocial: 'PAMI', dni: '60000001', hora: '08:00', cupo: 'M_1' }));
+    await assertSucceeds(reservarWeb({ obraSocial: 'PAMI', dni: '60000002', hora: '08:30', cupo: 'M_2' }));
+    await assertSucceeds(reservarWeb({ obraSocial: 'PAMI', dni: '60000003', hora: '10:00', cupo: 'M_3' }));
+    // El cuarto de la mañana no entra: ni repitiendo un cupo, ni con un cupo de la tarde, ni sin cupo
+    await assertFails(reservarWeb({ obraSocial: 'PAMI', dni: '60000004', hora: '10:30', cupo: 'M_1' }));
+    await assertFails(reservarWeb({ obraSocial: 'PAMI', dni: '60000004', hora: '10:30', cupo: 'T_1' }));
+    await assertFails(reservarWeb({ obraSocial: 'PAMI', dni: '60000004', hora: '10:30', cupo: null }));
+    await assertFails(reservarWeb({ obraSocial: 'PAMI', dni: '60000004', hora: '10:30', cupo: 'M_4' }));
+    // A la tarde sí; y como particular a la mañana también
+    await assertSucceeds(reservarWeb({ obraSocial: 'PAMI', dni: '60000004', hora: '17:00', cupo: 'T_1' }));
+    await assertSucceeds(reservarWeb({ obraSocial: 'Particular', dni: '60000005', hora: '10:30' }));
+  });
+  it('recepción cancela: se liberan el horario, el cupo y la reserva por DNI', async () => {
+    await assertSucceeds(reservarWeb({ obraSocial: 'PAMI' }));
+    const db = recepcion().firestore();
+    const t = (await getDocs(query(collection(db, 'turnos'), where('pacienteId', '==', '44444444')))).docs[0];
+    const b = writeBatch(db);
+    b.update(t.ref, { estado: 'CANCELADO', actualizadoPor: 'uid-rec', actualizadoEn: serverTimestamp() });
+    b.delete(doc(db, `ocupacion/sosa_${LUNES}_0930`));
+    b.delete(doc(db, `cuposPami/sosa_${LUNES}_M_1`));
+    b.delete(doc(db, 'reservasWeb/44444444'));
+    await assertSucceeds(b.commit());
+    await assertSucceeds(reservarWeb({ obraSocial: 'PAMI' }));
+  });
+  it('sin cuenta no se borra ni se cambia un cupo', async () => {
+    await assertSucceeds(reservarWeb({ obraSocial: 'PAMI' }));
+    await assertFails(deleteDoc(doc(anonimo().firestore(), `cuposPami/sosa_${LUNES}_M_1`)));
+    await assertFails(deleteDoc(doc(anonimo().firestore(), 'reservasWeb/44444444')));
+  });
+  it('recepción da un turno PAMI tomando un cupo', async () => {
+    await assertSucceeds(reservarWeb({ obraSocial: 'PAMI', dni: '60000001', hora: '08:00', cupo: 'M_1' }));
+    const db = recepcion().firestore();
+    const turnoRef = doc(collection(db, 'turnos'));
+    const b = writeBatch(db);
+    b.set(turnoRef, {
+      pacienteId: '11111111', pacienteDni: '11111111', pacienteUid: 'uid-pac', pacienteNombre: 'Ana', pacienteTelefono: '', pacienteEmail: '',
+      medicoId: 'sosa', medicoNombre: 'Dra. Sosa', especialidad: 'Cardiología', fecha: LUNES, hora: '11:00', motivo: 'Consulta',
+      modalidadPago: 'Obra Social', obraSocialNombre: 'PAMI', arancel: 0, estado: 'PENDIENTE',
+      creadoPorUid: 'uid-rec', creadoPorNombre: 'Recepción', creadoPorRol: 'RECEPCIONISTA',
+      busqueda: 'ana 11111111', recordatorio24hEnviado: false, creadoEn: serverTimestamp(), cupoPami: 'M_2',
+    });
+    b.set(doc(db, `ocupacion/sosa_${LUNES}_1100`), { turnoId: turnoRef.id, medicoId: 'sosa', fecha: LUNES, hora: '11:00', creadoEn: serverTimestamp() });
+    b.set(doc(db, `cuposPami/sosa_${LUNES}_M_2`), { turnoId: turnoRef.id, medicoId: 'sosa', fecha: LUNES, cupo: 'M_2', creadoEn: serverTimestamp() });
+    await assertSucceeds(b.commit());
   });
 });

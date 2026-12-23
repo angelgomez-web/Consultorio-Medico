@@ -171,13 +171,13 @@ export function Inicio() {
     if (!s.rol) return navigate('/completar-registro');
     navigate(s.rol === 'PACIENTE' ? '/portal' : '/intranet');
   }
+  // Sin cuenta: la página de turnos simple (no hace falta registrarse). Con cuenta de paciente: su portal.
   function sacarTurno() {
-    if (paciente) navigate('/portal/turnos/nuevo');
-    else irAlPortal();
+    navigate(paciente ? '/portal/turnos/nuevo' : '/turnos');
   }
   function sacarTurnoCon(medicoId: string) {
-    if (paciente) navigate(`/portal/turnos/nuevo?medico=${encodeURIComponent(medicoId)}`);
-    else irAlPortal();
+    const m = encodeURIComponent(medicoId);
+    navigate(paciente ? `/portal/turnos/nuevo?medico=${m}` : `/turnos?medico=${m}`);
   }
 
   // Profesionales que la administración habilitó para mostrarse en la página (la Dra. Sosa tiene su propia sección)

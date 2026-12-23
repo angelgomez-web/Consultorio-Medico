@@ -10,12 +10,12 @@ import {
 } from 'firebase/auth';
 import {
   arrayUnion, collection, doc, getCountFromServer, getDoc, getDocs, limit, query, runTransaction,
-  serverTimestamp, setDoc, updateDoc, where, writeBatch, type QueryConstraint,
+  serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type QueryConstraint,
 } from 'firebase/firestore';
 import { aparatosUsados, cambiarEstadoTurno, obtenerUsuario, perfilActual, vincularEstudioConTurno } from './datos';
 import { auth, configFirebase, db, usarEmuladores } from '../lib/firebase';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
-import { agendaPorDefecto, evaluarDisponibilidad, idOcupacion, type Agenda } from '../logic/agenda';
+import { agendaPorDefecto, CUPOS_PAMI_POR_FRANJA, evaluarDisponibilidad, franjaDeHora, horariosOfrecidos, idOcupacion, type Agenda } from '../logic/agenda';
 import { AGENDA_APARATOS_POR_DEFECTO, aparatoDelMotivo, APARATOS_POR_DEFECTO, idColocacion, type AgendaAparatos, ESTADOS_ABIERTOS, MODALIDADES, NOMBRE_APARATO, type TipoAparato, ROLES_PERSONAL, TIPOS_ESTUDIO, type EstadoTurno, type Modalidad } from '../logic/dominio';
 import { aparatosDelDia, elegirAparato, primerHorarioAparato, type AparatoDelDia } from '../logic/aparatos';
 import { calcularEstadisticas, periodoAnterior, type ResultadoEstadisticas as ResultadoCalculo, type TurnoParaEstadistica } from '../logic/estadisticas';
@@ -54,6 +54,25 @@ export interface DatosReserva {
   estudioId?: string;
   /** Turno que se reprograma. */
   reprogramadoDe?: string;
+}
+
+/** Turno pedido desde la página, sin cuenta. */
+export interface DatosReservaWeb {
+  medicoId: string;
+  fecha: string;
+  hora: string;
+  motivo: string;
+  /** 'Particular' o el nombre de la obra social. */
+  obraSocial: string;
+  nombre: string;
+  dni: string;
+  telefono: string;
+}
+
+/** Horarios para la página: si es PAMI, solo los de las franjas que todavía tienen cupo. */
+export interface DisponibilidadWeb extends Disponibilidad {
+  /** Hay horarios libres, pero no para PAMI (se ofrece atenderse como particular). */
+  sinCupoPami: boolean;
 }
 
 export interface AparatosDelDia {
@@ -415,6 +434,25 @@ async function aparatosLibres({ motivo, fecha }: { motivo: string; fecha: string
   return { tipo, nombre: NOMBRE_APARATO[tipo], cantidad, aparatos, libres: aparatos.length, desde: primerHorarioAparato(aparatos) };
 }
 
+// ---------------- Cupos PAMI ----------------
+async function leerAgenda(medicoId: string): Promise<Agenda> {
+  const snap = await getDoc(doc(db, 'agendas', medicoId));
+  return { ...agendaPorDefecto(medicoId), ...(snap.data() as Partial<Agenda> | undefined) };
+}
+
+/** Cupos PAMI ya tomados ese día con ese profesional ('M_1', 'T_2', ...). */
+async function cuposPamiTomados(medicoId: string, fecha: string): Promise<Set<string>> {
+  const snap = await getDocs(query(collection(db, 'cuposPami'), where('medicoId', '==', medicoId), where('fecha', '==', fecha)));
+  return new Set(snap.docs.map((c) => String(c.data().cupo)));
+}
+
+/** El primer cupo libre de la franja de ese horario, o null si ya se usaron los 3. */
+function cupoLibre(agenda: Agenda, fecha: string, hora: string, tomados: Set<string>): string | null {
+  const franja = franjaDeHora(agenda, fecha, hora);
+  for (let n = 1; n <= CUPOS_PAMI_POR_FRANJA; n++) if (!tomados.has(`${franja}_${n}`)) return `${franja}_${n}`;
+  return null;
+}
+
 async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string }> {
   const { uid, perfil } = await sesion();
   const rol = perfil.rol;
@@ -515,6 +553,14 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
     falla('Ese paciente todavía no está asignado a vos. Pedile a recepción que le dé el turno.');
   }
 
+  // PAMI: el turno ocupa uno de los cupos de su franja si queda alguno (recepción puede pasarse del cupo).
+  let cupoPami: string | null = null;
+  if (obraSocialNombre === 'PAMI' && !tipoAparato) {
+    const [agenda, tomados] = await Promise.all([leerAgenda(medicoId), cuposPamiTomados(medicoId, fecha)]);
+    cupoPami = cupoLibre(agenda, fecha, hora, tomados);
+  }
+  const cupoRef = cupoPami ? doc(db, 'cuposPami', `${medicoId}_${fecha}_${cupoPami}`) : null;
+
   const turnoRef = doc(collection(db, 'turnos'));
   // Holter/MAPA: candado del horario de colocación; el resto, de la agenda del médico.
   const candadoRef = tipoAparato ? doc(db, 'colocaciones', idColocacion(fecha, hora)) : doc(db, 'ocupacion', idOcupacion(medicoId, fecha, hora));
@@ -524,6 +570,7 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
     await runTransaction(db, async (tx) => {
       if ((await tx.get(candadoRef)).exists()) falla('Ese horario se acaba de ocupar. Elegí otro.');
       if (aparatoRef && (await tx.get(aparatoRef)).exists()) falla('Ese aparato se acaba de asignar a otro paciente. Probá de nuevo.');
+      if (cupoRef && (await tx.get(cupoRef)).exists()) falla('Justo se tomó otro turno PAMI. Probá de nuevo.');
       if (nuevo) tx.set(pacRef, nuevo);
       // El profesional del turno pasa a ver la ficha y la historia de este paciente.
       else if (!asignados.includes(medicoId)) tx.update(pacRef, { medicosIds: arrayUnion(medicoId) });
@@ -553,7 +600,9 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
         ...(aparato !== null ? { aparato } : {}),
         ...(estudioId ? { estudioId } : {}),
         ...(reprogramadoDe ? { reprogramadoDe } : {}),
+        ...(cupoPami ? { cupoPami } : {}),
       });
+      if (cupoRef) tx.set(cupoRef, { turnoId: turnoRef.id, medicoId, fecha, cupo: cupoPami, creadoEn: serverTimestamp() });
       if (aparatoRef) tx.set(aparatoRef, { tipo: tipoAparato, fecha, hora, numero: aparato, turnoId: turnoRef.id, creadoEn: serverTimestamp() });
       tx.set(candadoRef, tipoAparato
         ? { turnoId: turnoRef.id, fecha, hora, creadoEn: serverTimestamp() }
@@ -568,6 +617,109 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
   }
   // El estudio pedido ya tiene turno: sale de las tareas de secretaría.
   if (estudioId) await vincularEstudioConTurno(estudioId, turnoRef.id, fecha).catch(() => undefined);
+  return { ok: true, id: turnoRef.id };
+}
+
+// ---------------- Turnos desde la página (sin cuenta) ----------------
+async function disponibilidadWeb({ medicoId, fecha, obraSocial }: { medicoId: string; fecha: string; obraSocial: string }): Promise<DisponibilidadWeb> {
+  const disp = await horariosDisponibles({ medicoId, fecha });
+  if (obraSocial !== 'PAMI' || !disp.ok) return { ...disp, sinCupoPami: false };
+  const [agenda, tomados] = await Promise.all([leerAgenda(medicoId), cuposPamiTomados(medicoId, fecha)]);
+  const slots = disp.slots.filter((s) => cupoLibre(agenda, fecha, s.hora, tomados) !== null);
+  const hay = slots.some((s) => s.disponible);
+  // No se dice que es por el cupo: solo que no hay disponibilidad ese día.
+  return { ok: hay, motivo: hay ? '' : 'No hay disponibilidad ese día.', slots, sinCupoPami: !hay };
+}
+
+/** Los próximos días en que atiende el profesional (según su agenda, sin feriados ni bloqueos). */
+async function proximosDiasDeAtencion(medicoId: string, cantidad = 12): Promise<string[]> {
+  const hoy = ahoraLocal().fecha;
+  const [agSnap, feriados] = await Promise.all([
+    getDoc(doc(db, 'agendas', medicoId)),
+    getDocs(query(collection(db, 'feriados'), where('fecha', '>=', hoy), where('fecha', '<=', sumarDias(hoy, 90)))),
+  ]);
+  if (!agSnap.exists()) return [];
+  const agenda = { ...agendaPorDefecto(medicoId), ...(agSnap.data() as Partial<Agenda>) };
+  const cerrados = new Set(feriados.docs.map((f) => f.id));
+  const dias: string[] = [];
+  for (let i = 0; i <= 90 && dias.length < cantidad; i++) {
+    const f = sumarDias(hoy, i);
+    if (horariosOfrecidos(agenda, f, cerrados.has(f)).length) dias.push(f);
+  }
+  return dias;
+}
+
+async function reservarTurnoWeb(d: DatosReservaWeb): Promise<{ ok: boolean; id: string }> {
+  const medicoId = texto(d.medicoId, 'profesional', { max: 60 });
+  if (!esFechaValida(d.fecha)) falla('La fecha no es válida.');
+  if (!esHoraValida(d.hora)) falla('Elegí un horario.');
+  const { fecha, hora } = d;
+  if (!(TIPOS_ESTUDIO as readonly string[]).includes(d.motivo) || aparatoDelMotivo(d.motivo)) falla('Elegí qué necesitás.');
+  const nombre = texto(d.nombre, 'nombre y apellido', { min: 3, max: 120 });
+  const dni = dniValido(d.dni);
+  const telefono = telefonoValido(d.telefono);
+  const obraSocialNombre = texto(d.obraSocial, 'obra social', { max: 80 });
+  const particular = obraSocialNombre === 'Particular';
+
+  const [medicoSnap, disp] = await Promise.all([
+    getDoc(doc(db, 'medicos', medicoId)),
+    disponibilidadWeb({ medicoId, fecha, obraSocial: obraSocialNombre }),
+  ]);
+  if (!medicoSnap.exists() || medicoSnap.data().activo === false) falla('El profesional no está disponible.');
+  const medico = medicoSnap.data();
+  if (!disp.slots.find((s) => s.hora === hora && s.disponible)) falla(disp.motivo || 'Ese horario ya no está disponible. Elegí otro.');
+
+  let cupoPami: string | null = null;
+  if (obraSocialNombre === 'PAMI') {
+    const [agenda, tomados] = await Promise.all([leerAgenda(medicoId), cuposPamiTomados(medicoId, fecha)]);
+    cupoPami = cupoLibre(agenda, fecha, hora, tomados) ?? falla('No hay disponibilidad ese día.');
+  }
+
+  const turnoRef = doc(collection(db, 'turnos'));
+  const candadoRef = doc(db, 'ocupacion', idOcupacion(medicoId, fecha, hora));
+  const cupoRef = cupoPami ? doc(db, 'cuposPami', `${medicoId}_${fecha}_${cupoPami}`) : null;
+  const [y, m, dd] = fecha.split('-').map(Number);
+  // Vence al terminar el día del turno (medianoche de Argentina = 03:00 UTC del día siguiente).
+  const hasta = Timestamp.fromMillis(Date.UTC(y, m - 1, dd) + 27 * 3600_000);
+  try {
+    await runTransaction(db, async (tx) => {
+      if ((await tx.get(candadoRef)).exists()) falla('Ese horario se acaba de ocupar. Elegí otro.');
+      if (cupoRef && (await tx.get(cupoRef)).exists()) falla('Ese horario se acaba de ocupar. Elegí otro.');
+      tx.set(turnoRef, {
+        pacienteId: dni,
+        pacienteUid: null,
+        pacienteNombre: nombre,
+        pacienteDni: dni,
+        pacienteTelefono: telefono,
+        pacienteEmail: '',
+        medicoId,
+        medicoNombre: String(medico.nombre),
+        especialidad: String(medico.especialidad ?? ''),
+        fecha,
+        hora,
+        motivo: d.motivo,
+        modalidadPago: particular ? 'Particular' : 'Obra Social',
+        obraSocialNombre,
+        arancel: particular ? (typeof medico.valorConsulta === 'number' ? medico.valorConsulta : 0) : 0,
+        estado: 'PENDIENTE',
+        creadoPorNombre: 'Página web',
+        creadoPorRol: 'WEB',
+        origen: 'WEB',
+        busqueda: `${normalizar(nombre)} ${dni}`.slice(0, 200),
+        recordatorio24hEnviado: fecha <= sumarDias(ahoraLocal().fecha, 1),
+        creadoEn: serverTimestamp(),
+        ...(cupoPami ? { cupoPami } : {}),
+      });
+      tx.set(candadoRef, { turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp() });
+      tx.set(doc(db, 'reservasWeb', dni), { turnoId: turnoRef.id, hasta, creadoEn: serverTimestamp() });
+      if (cupoRef) tx.set(cupoRef, { turnoId: turnoRef.id, medicoId, fecha, cupo: cupoPami, creadoEn: serverTimestamp() });
+    });
+  } catch (e) {
+    if (esDenegado(e)) {
+      falla('No pudimos reservar el turno. Si ya pediste uno con este DNI, para cambiarlo o pedir otro escribinos por WhatsApp.');
+    }
+    throw e;
+  }
   return { ok: true, id: turnoRef.id };
 }
 
@@ -765,6 +917,9 @@ export const Funciones = {
   cambiarRolUsuario,
   horariosDisponibles,
   reservarTurno,
+  disponibilidadWeb,
+  proximosDiasDeAtencion,
+  reservarTurnoWeb,
   reprogramarTurno,
   aparatosLibres,
   estadisticas,

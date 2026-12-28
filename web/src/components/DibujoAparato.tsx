@@ -35,7 +35,7 @@ export function DibujoAparato({ tipo }: { tipo: string }) {
       <path d="M44 84 l5 -5 l5 5 l-5 5z" fill="#dc2626" />
     </svg>
   );
-  if (tipo === 'EcoDoppler') return (
+  if (esEco(tipo)) return (
     <svg className="dibujo-aparato" viewBox="0 0 120 110" role="img" aria-label="Ecodoppler">
       <rect x="20" y="6" width="66" height="48" rx="6" fill="#fff" stroke="#1e293b" strokeWidth="3" />
       <rect x="26" y="12" width="54" height="36" rx="3" fill="#0f172a" />
@@ -58,4 +58,5 @@ export function DibujoAparato({ tipo }: { tipo: string }) {
   return null;
 }
 
-export const tieneDibujo = (tipo: string) => ['Holter', 'Presurometría', 'EcoDoppler'].includes(tipo);
+export const tieneDibujo = (tipo: string) => tipo === 'Holter' || tipo === 'Presurometría' || esEco(tipo);
+function esEco(tipo: string) { return /eco|doppler|vasos del cuello/i.test(tipo); }

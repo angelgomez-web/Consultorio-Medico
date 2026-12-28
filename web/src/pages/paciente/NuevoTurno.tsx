@@ -11,6 +11,7 @@ import { ESPECIALIDADES, TIPOS_ESTUDIO } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { hoyLocal, sumarDias } from '../../lib/fechas';
 import { pesos } from '../../lib/texto';
+import { SelectorEstudio } from '../../components/SelectorEstudio';
 import { useMiFicha } from './Portal';
 
 export function NuevoTurno() {
@@ -86,9 +87,7 @@ export function NuevoTurno() {
           </select>
         </Campo>
         <Campo etiqueta="Estudio / motivo de consulta" obligatorio>
-          <select value={motivo} onChange={(e) => setMotivo(e.target.value)}>
-            {TIPOS_ESTUDIO.map((t) => <option key={t.nombre} value={t.nombre}>{t.nombre}</option>)}
-          </select>
+          <SelectorEstudio valor={motivo} alCambiar={setMotivo} obligatorio />
         </Campo>
         <div className="grilla-2">
           <Campo etiqueta="Modalidad">

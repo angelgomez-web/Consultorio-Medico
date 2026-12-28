@@ -17,6 +17,7 @@ import type { Estudio, Paciente } from '../../types';
 import { EntregaEstudio } from '../../components/Entrega';
 import { DibujoAparato, tieneDibujo } from '../../components/DibujoAparato';
 import { ImcPaciente, TIPOS_CON_IMC } from '../../components/ImcPaciente';
+import { SelectorEstudio } from '../../components/SelectorEstudio';
 import { BotonesEstudio } from '../../components/VerEstudio';
 
 /** Seguimiento Indicado → Realizado → Informado → Entregado de los estudios de un paciente. */
@@ -301,9 +302,7 @@ export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesion
       )}
       <div className="grilla-2">
         <Campo etiqueta="Tipo de estudio" obligatorio>
-          <select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}>
-            {TIPOS_ESTUDIO.map((t) => <option key={t.nombre} value={t.nombre}>{t.nombre}</option>)}
-          </select>
+          <SelectorEstudio valor={f.tipo} alCambiar={(v) => setF({ ...f, tipo: v })} obligatorio />
         </Campo>
         <Campo etiqueta="Fecha" obligatorio><input type="date" value={f.fecha} onChange={(e) => setF({ ...f, fecha: e.target.value })} /></Campo>
         <Campo etiqueta="Motivo (opcional)" ayuda="¿Por qué se hace el estudio?">

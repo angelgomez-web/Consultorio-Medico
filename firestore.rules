@@ -440,7 +440,7 @@ service cloud.firestore {
         && d.fecha is string && d.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && d.hora is string && d.hora.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
         && d.motivo in ['Consulta', 'Riesgo Quirúrgico', 'ECG', 'EcoDoppler', 'Vasos del Cuello',
-          'Eco de Miembros Inferiores', 'Holter', 'Presurometría', 'Ergometría']
+          'Eco de Miembros Inferiores', 'Ecodoppler de Arteria Subclavia', 'Doppler de Miembros Inferiores', 'Doppler de Miembros Superiores', 'Holter', 'Presurometría', 'Ergometría']
         && d.modalidadPago in ['Obra Social', 'Particular']
         && d.obraSocialNombre is string && d.obraSocialNombre.size() > 0 && d.obraSocialNombre.size() <= 80
         && (d.modalidadPago != 'Particular' || d.obraSocialNombre == 'Particular')
@@ -525,7 +525,7 @@ service cloud.firestore {
         && d.fecha is string && d.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && d.hora is string && d.hora.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
         && d.motivo in ['Consulta', 'Riesgo Quirúrgico', 'ECG', 'EcoDoppler', 'Vasos del Cuello',
-          'Eco de Miembros Inferiores', 'Ergometría', 'Holter', 'Presurometría']
+          'Eco de Miembros Inferiores', 'Ecodoppler de Arteria Subclavia', 'Doppler de Miembros Inferiores', 'Doppler de Miembros Superiores', 'Ergometría', 'Holter', 'Presurometría']
         && d.modalidadPago in ['Obra Social', 'Particular']
         && d.obraSocialNombre is string && d.obraSocialNombre.size() > 0 && d.obraSocialNombre.size() <= 80
         && (d.modalidadPago == 'Particular') == (d.obraSocialNombre == 'Particular')

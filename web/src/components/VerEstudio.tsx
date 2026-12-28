@@ -9,6 +9,7 @@ import { fechaConDia } from '../lib/fechas';
 import type { Estudio } from '../types';
 import { DibujoAparato } from './DibujoAparato';
 import { ImcPaciente, TIPOS_CON_IMC } from './ImcPaciente';
+import { SelectorEstudio } from './SelectorEstudio';
 import { Aviso, Campo, EstadoEstudioBadge, Modal } from './ui';
 
 /** Botones de cada estudio en las listas: ver/modificar y borrar. */
@@ -117,7 +118,7 @@ export function VerEstudio({ estudio, alCerrar, alGuardar }: { estudio: Estudio 
         <fieldset disabled={!editable || guardando} className="ver-estudio__campos">
           <div className="grilla-2">
             <Campo etiqueta="Estudio">
-              <select value={f.tipo} onChange={set('tipo')}>{tipos.map((t) => <option key={t}>{t}</option>)}</select>
+              <SelectorEstudio valor={f.tipo} opciones={tipos} alCambiar={(v) => setF({ ...f, tipo: v })} obligatorio />
             </Campo>
             <Campo etiqueta="Fecha">
               <input type="date" value={f.fecha} onChange={set('fecha')} required />

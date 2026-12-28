@@ -13,6 +13,7 @@ import { fechaConDia, hoyLocal } from '../../lib/fechas';
 import { soloDigitos } from '../../lib/texto';
 import type { Estudio, Paciente } from '../../types';
 import { AvisoAparatos } from '../../components/Aparatos';
+import { SelectorEstudio } from '../../components/SelectorEstudio';
 import { UBICACION_INICIAL } from '../../config/ubicacion';
 
 const INICIAL = {
@@ -179,9 +180,7 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
                 </select>
               </Campo>
               <Campo etiqueta="Estudio / motivo" obligatorio>
-                <select value={f.motivo} onChange={(e) => set('motivo', e.target.value)}>
-                  {TIPOS_ESTUDIO.map((t) => <option key={t.nombre} value={t.nombre}>{t.nombre}</option>)}
-                </select>
+                <SelectorEstudio valor={f.motivo} alCambiar={(v) => set('motivo', v)} obligatorio />
               </Campo>
               <Campo etiqueta="Modalidad">
                 <select value={f.modalidad} onChange={(e) => set('modalidad', e.target.value as 'Obra Social' | 'Particular')}>

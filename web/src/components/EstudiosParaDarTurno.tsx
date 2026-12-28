@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { descartarPedidoDeTurno, estudiosParaDarTurno, puedeAnularEstudio } from '../api/datos';
+import { borrarEstudio, descartarPedidoDeTurno, estudiosParaDarTurno, puedeAnularEstudio, puedeBorrarEstudio } from '../api/datos';
 import { pedirAnulacion } from '../lib/anular';
 import { useUsuario } from '../auth/AuthContext';
 import { CLINICA } from '../config/constants';
@@ -41,6 +41,19 @@ export function EstudiosParaDarTurno() {
     setErrorAccion('');
     try {
       if (!await pedirAnulacion(e, usuario)) return;
+      await qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
+      void qc.invalidateQueries({ queryKey: ['estudios'] });
+    } catch (err) {
+      setErrorAccion(mensajeError(err));
+    }
+  }
+
+  async function borrar(e: Estudio) {
+    if (!await confirmar(`¿Borrar el ${e.tipo} de ${e.pacienteNombre}? Úsalo si se pidió por error: deja de aparecer en las listas y en el portal del paciente (queda registrado quién lo borró).`)) return;
+    setErrorAccion('');
+    try {
+      await borrarEstudio(e, { uid: usuario.uid, nombre: usuario.nombre });
+      Sonidos.borrado();
       await qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
       void qc.invalidateQueries({ queryKey: ['estudios'] });
     } catch (err) {
@@ -97,6 +110,7 @@ export function EstudiosParaDarTurno() {
                   {wa && <a className="btn btn-outline" href={wa} target="_blank" rel="noopener noreferrer">💬 WhatsApp</a>}
                   <button type="button" className="btn btn-primary" onClick={() => setPedido(e)}>📅 Dar turno</button>
                   <button type="button" className="btn btn-outline" onClick={() => void quitar(e)} title="Sacar de la lista sin turno">✖</button>
+                  {puedeBorrarEstudio(rol, e) && <button type="button" className="btn btn-outline btn-chico btn-borrar" onClick={() => void borrar(e)} title="Se pidió por error" aria-label={`Borrar el estudio ${e.tipo}`}>🗑 Borrar</button>}
                   {puedeAnularEstudio(rol, e) && <button type="button" className="btn btn-outline btn-chico" data-sonido onClick={() => void anular(e)} title="Anular (no se borra)" aria-label={`Anular el estudio ${e.tipo}`}>Anular</button>}
                 </div>
               </li>

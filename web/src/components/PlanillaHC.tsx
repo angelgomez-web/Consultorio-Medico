@@ -366,7 +366,7 @@ export function HistoriaPami({ paciente, historia, valores, alCambiar, editable 
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
       <fieldset disabled={!editable} className="grupo grupo--sin-borde planilla__campos">
         {campos.map((c) => (
-          <div key={c.k} className={c.k === 'internacion' || c.k === 'acompanante' || c.k === 'razones' || c.k === 'medico' ? '' : 'planilla__ancho'}>
+          <div key={c.k} className="planilla__ancho">
             <Campo etiqueta={c.etiqueta}>
               {c.opciones ? (
                 <select value={valor(c.k)} onChange={(e) => set(c.k, e.target.value)}>{c.opciones.map((o) => <option key={o}>{o}</option>)}</select>
@@ -379,6 +379,11 @@ export function HistoriaPami({ paciente, historia, valores, alCambiar, editable 
           </div>
         ))}
       </fieldset>
+      <div className="historia-pami__pie">
+        <p>Se ruega confirmar los datos solicitados a fin de evitar el rechazo de la presente.</p>
+        <p className="historia-pami__firma">FIRMA Y SELLO</p>
+        <p>Fecha: {fechaDMA(hoyLocal())}</p>
+      </div>
     </div>
   );
 }

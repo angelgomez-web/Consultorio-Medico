@@ -1054,3 +1054,7 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 /* Planillas guardadas */
 .planilla__estado { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; color: #2e3192; }
 .planilla__abierta { background: #eef2ff; }
+.historia-pami__pie { margin-top: 0.8rem; font-size: 0.95rem; }
+.historia-pami__pie p { margin: 0 0 1.6rem; }
+.historia-pami__pie p:last-child { margin-bottom: 0; }
+.historia-pami__firma { text-align: right; }

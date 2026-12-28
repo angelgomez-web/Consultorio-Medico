@@ -174,7 +174,7 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
   /** Un campo en [x, x+w]: etiqueta en negrita y el valor; si es largo, sigue en renglones punteados. */
   const campo = (c: CampoPlanilla, x: number, w: number, yy: number): number => {
     pdf.setFontSize(10.5);
-    pdf.setFont('helvetica', 'bold');
+    pdf.setFont('helvetica', modelo === 'pami' ? 'normal' : 'bold');
     const et = `${c.etiqueta}: `;
     const anchoEt = Math.min(pdf.getTextWidth(et) + 1, w - 15);
     pdf.text(pdf.splitTextToSize(et, w)[0], x, yy);
@@ -230,8 +230,10 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
   }
   y += 26;
   pdf.setFont('helvetica', 'normal');
-  pdf.text('..........................................', ancho - mg, y - 4, { align: 'right' });
-  pdf.setFont('helvetica', 'bold');
+  if (modelo !== 'pami') {
+    pdf.text('..........................................', ancho - mg, y - 4, { align: 'right' });
+    pdf.setFont('helvetica', 'bold');
+  }
   pdf.text('FIRMA Y SELLO', ancho - mg, y, { align: 'right' });
   if (modelo !== 'pami' && v.firmante?.trim()) {
     y += 8;

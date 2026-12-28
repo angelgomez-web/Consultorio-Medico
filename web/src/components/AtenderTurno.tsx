@@ -56,6 +56,9 @@ export function EtiquetaCobro({ turno }: { turno: Turno }) {
   );
 }
 
+/** Monto predefinido del cobro al atender. */
+const MONTO_COBRO_PREDEFINIDO = 60000;
+
 /**
  * La pantalla del turno que se está atendiendo: cambiar el estado, dejar indicaciones,
  * registrar el cobro y, si es médico, pasar las indicaciones a la historia clínica.
@@ -121,7 +124,8 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
     setNotas(turno.notas ?? '');
     setAHistoria(false);
     setCobrado(!!turno.cobrado);
-    setMonto(String(turno.cobrado ? turno.montoCobrado ?? 0 : turno.arancel || ''));
+    // Monto que viene puesto al cobrar: $60.000 (la consulta online usa su propio precio, que ya se pagó antes).
+    setMonto(String(turno.cobrado ? turno.montoCobrado ?? 0 : turno.online ? turno.arancel || '' : MONTO_COBRO_PREDEFINIDO));
     setMedio(turno.medioPago ?? 'Efectivo');
     setError('');
     setUbicacionTocada(false);

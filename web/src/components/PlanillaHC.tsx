@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { agregarEvolucion, crearEstudio, estudiosDePaciente, listarMediciones } from '../api/datos';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { agregarEvolucion, crearEstudio, estudiosDePaciente, guardarPlanilla, listarMediciones, listarPlanillas, type PlanillaGuardada } from '../api/datos';
 import { useUsuario } from '../auth/AuthContext';
 import { confirmar } from '../lib/dialogos';
 import { mensajeError } from '../lib/errores';
@@ -70,9 +70,9 @@ export async function precargar(modelo: ModeloPlanilla, p: Paciente, h: Historia
 }
 
 /** Borrador guardado en esta compu (se descarta a los 7 días). */
-function leerBorrador(clave: string): { v: Record<string, string>; cuando: string } | null {
+function leerBorrador(clave: string): { v: Record<string, string>; cuando: string; id?: string | null } | null {
   try {
-    const b = JSON.parse(localStorage.getItem(clave) ?? 'null') as { v: Record<string, string>; cuando: string } | null;
+    const b = JSON.parse(localStorage.getItem(clave) ?? 'null') as { v: Record<string, string>; cuando: string; id?: string | null } | null;
     if (!b?.v || !b.cuando) return null;
     if (Date.now() - new Date(b.cuando).getTime() > 7 * 86_400_000) { localStorage.removeItem(clave); return null; }
     return b;
@@ -81,45 +81,54 @@ function leerBorrador(clave: string): { v: Record<string, string>; cuando: strin
   }
 }
 
-/** Planilla para completar en pantalla (interconsulta y ECG), y descargarla, mandarla o imprimirla. */
+const fechaDMA = (f?: string) => (f && /^\d{4}-\d{2}-\d{2}$/.test(f) ? f.split('-').reverse().join('/') : f ?? '');
+
+/**
+ * Interconsulta y ECG / Riesgo quirúrgico: se completa, se GUARDA en la historia del paciente
+ * y queda en la lista de abajo para abrirla, corregirla, imprimirla, descargarla o mandarla cuando haga falta.
+ */
 export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucion }: {
   paciente: Paciente; historia?: HistoriaClinica; modelo: ModeloPlanilla; alGuardarEvolucion: () => void | Promise<void>;
 }) {
   const { usuario, rol } = useUsuario();
+  const qc = useQueryClient();
   const [v, setV] = useState<Record<string, string> | null>(null);
+  const [planillaId, setPlanillaId] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState('');
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
-  const [guardarEvol, setGuardarEvol] = useState(true);
+  const puedeEvolucion = rol === 'MEDICO' || rol === 'ADMIN';
+  const [guardarEvol, setGuardarEvol] = useState(puedeEvolucion);
   const [guardarEstudio, setGuardarEstudio] = useState(modelo === 'riesgo');
-  const puedeGuardar = rol === 'MEDICO' || rol === 'ADMIN';
-  const qc = useQueryClient();
+  const guardadas = useQuery({ queryKey: ['planillas', paciente.dni, modelo], queryFn: () => listarPlanillas(paciente.dni, modelo) });
 
-  // Borrador: lo que se escribe se guarda solo en esta compu hasta imprimir, descargar o mandar la planilla.
+  // Borrador: lo escrito se guarda solo en esta compu hasta tocar Guardar (por si se cierra o recarga).
   const claveBorrador = `borrador-planilla:${usuario.uid}:${modelo}:${paciente.dni}`;
   const [tocado, setTocado] = useState(false);
   const [recuperado, setRecuperado] = useState<string | null>(null);
   const cambiar = (nv: Record<string, string>) => { setV(nv); setTocado(true); };
 
-  useEffect(() => {
-    let vivo = true;
+  async function nueva(usarBorrador: boolean) {
     setV(null);
+    setPlanillaId(null);
     setTocado(false);
     setRecuperado(null);
-    void precargar(modelo, paciente, historia, rol === 'MEDICO' ? usuario.nombre : '').then((d) => {
-      if (!vivo) return;
-      const b = leerBorrador(claveBorrador);
-      if (b) { setV({ ...d, ...b.v }); setTocado(true); setRecuperado(b.cuando); }
-      else setV(d);
-    });
-    return () => { vivo = false; };
-  }, [modelo, paciente, historia, rol, usuario.nombre, claveBorrador]);
+    setGuardarEvol(puedeEvolucion);
+    setGuardarEstudio(modelo === 'riesgo');
+    const d = await precargar(modelo, paciente, historia, rol === 'MEDICO' ? usuario.nombre : '');
+    const b = usarBorrador ? leerBorrador(claveBorrador) : null;
+    if (b) { setV({ ...d, ...b.v }); setPlanillaId(b.id ?? null); setTocado(true); setRecuperado(b.cuando); }
+    else setV(d);
+  }
+
+  useEffect(() => { void nueva(true); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [modelo, paciente.dni]);
 
   useEffect(() => {
     if (!tocado || !v) return;
-    try { localStorage.setItem(claveBorrador, JSON.stringify({ v, cuando: new Date().toISOString() })); } catch { /* sin espacio: sigue sin borrador */ }
-  }, [v, tocado, claveBorrador]);
+    try { localStorage.setItem(claveBorrador, JSON.stringify({ v, id: planillaId, cuando: new Date().toISOString() })); } catch { /* sin espacio */ }
+  }, [v, tocado, claveBorrador, planillaId]);
 
-  // Si cierra o recarga la página con una planilla escrita sin imprimir, el navegador pregunta antes
   useEffect(() => {
     if (!tocado) return;
     const antes = (e: BeforeUnloadEvent) => { e.preventDefault(); };
@@ -127,47 +136,53 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
     return () => removeEventListener('beforeunload', antes);
   }, [tocado]);
 
-  async function empezarDeNuevo() {
-    if (!await confirmar('¿Borrar lo escrito en esta planilla y empezar de nuevo?')) return;
+  /** Guarda (crea o actualiza). La primera vez, si se eligió, también va a Evoluciones / Estudios. */
+  async function guardar(): Promise<boolean> {
+    if (!v) return false;
+    const quien = { uid: usuario.uid, nombre: usuario.nombre };
+    const id = await guardarPlanilla(paciente.dni, modelo, v, quien, planillaId);
+    const primera = !planillaId;
+    setPlanillaId(id);
+    if (primera && puedeEvolucion && guardarEvol) {
+      await agregarEvolucion(paciente.dni, textoPlanilla(modelo, v), usuario.nombre, usuario.uid);
+      setGuardarEvol(false);
+      await alGuardarEvolucion();
+    }
+    if (primera && modelo === 'riesgo' && guardarEstudio) {
+      await crearEstudio({
+        paciente, tipo: 'Riesgo Quirúrgico', titulo: 'Riesgo Quirúrgico', fecha: v.fecha || hoyLocal(), estado: 'INFORMADO',
+        informe: textoPlanilla(modelo, v), profesional: v.firmante || usuario.nombre, creadoPorUid: usuario.uid, solicitante: (v.solicitado ?? '').slice(0, 120),
+      });
+      setGuardarEstudio(false);
+      void qc.invalidateQueries({ queryKey: ['estudios'] });
+    }
     localStorage.removeItem(claveBorrador);
-    setRecuperado(null);
     setTocado(false);
-    setV(await precargar(modelo, paciente, historia, rol === 'MEDICO' ? usuario.nombre : ''));
+    setRecuperado(null);
+    await qc.invalidateQueries({ queryKey: ['planillas', paciente.dni, modelo] });
+    return true;
   }
 
-  async function hacer(accion: 'descargar' | 'whatsapp' | 'imprimir') {
+  async function salida(valores: Record<string, string>, accion: 'descargar' | 'whatsapp' | 'imprimir') {
+    const blob = await pdfPlanilla(modelo, valores, rol === 'MEDICO' ? usuario.firmaDigital : undefined);
+    const nombre = nombrePlanilla(modelo, valores);
+    if (accion === 'descargar') descargarPlanilla(blob, nombre);
+    else if (accion === 'imprimir') imprimirPlanilla(blob);
+    else {
+      const r = await enviarPlanilla(blob, nombre, paciente.telefono, paciente.nombre, valores.fecha || hoyLocal());
+      if (r === 'whatsapp') setMensaje({ tipo: 'ok', texto: 'Se descargó el PDF y se abrió WhatsApp: adjuntalo con el clip 📎.' });
+      if (r === 'descargado') setMensaje({ tipo: 'ok', texto: 'El paciente no tiene teléfono cargado: se descargó el PDF.' });
+    }
+  }
+
+  async function hacer(accion: 'guardar' | 'descargar' | 'whatsapp' | 'imprimir') {
     if (!v) return;
     setOcupado(accion);
     setMensaje(null);
     try {
-      const blob = await pdfPlanilla(modelo, v, rol === 'MEDICO' ? usuario.firmaDigital : undefined);
-      const nombre = nombrePlanilla(modelo, v);
-      if (accion === 'descargar') descargarPlanilla(blob, nombre);
-      else if (accion === 'imprimir') imprimirPlanilla(blob);
-      else {
-        const r = await enviarPlanilla(blob, nombre, paciente.telefono, paciente.nombre, v.fecha || hoyLocal());
-        if (r === 'whatsapp') setMensaje({ tipo: 'ok', texto: 'Se descargó el PDF y se abrió WhatsApp: adjuntalo con el clip 📎.' });
-        if (r === 'descargado') setMensaje({ tipo: 'ok', texto: 'El paciente no tiene teléfono cargado: se descargó el PDF.' });
-      }
-      if (puedeGuardar && guardarEvol) {
-        await agregarEvolucion(paciente.dni, textoPlanilla(modelo, v), usuario.nombre, usuario.uid);
-        setGuardarEvol(false); // una sola vez por planilla
-        await alGuardarEvolucion();
-        setMensaje((m) => m ?? { tipo: 'ok', texto: 'Listo. Quedó guardada en Evoluciones.' });
-      }
-      if (modelo === 'riesgo' && guardarEstudio) {
-        // Queda en Estudios como Riesgo Quirúrgico informado (con el texto de la planilla)
-        await crearEstudio({
-          paciente, tipo: 'Riesgo Quirúrgico', titulo: 'Riesgo Quirúrgico', fecha: v.fecha || hoyLocal(), estado: 'INFORMADO',
-          informe: textoPlanilla(modelo, v), profesional: v.firmante || usuario.nombre, creadoPorUid: usuario.uid, solicitante: v.solicitado,
-        });
-        setGuardarEstudio(false);
-        await qc.invalidateQueries({ queryKey: ['estudios'] });
-        setMensaje((m) => m ?? { tipo: 'ok', texto: 'Listo. Quedó en Estudios como Riesgo Quirúrgico informado.' });
-      }
-      localStorage.removeItem(claveBorrador);
-      setTocado(false);
-      setRecuperado(null);
+      await guardar(); // siempre queda guardada antes de imprimir o mandar
+      if (accion === 'guardar') setMensaje({ tipo: 'ok', texto: '💾 Guardada. Está en la lista de abajo para imprimirla o descargarla cuando quieras.' });
+      else await salida(v, accion);
     } catch (e) {
       setMensaje({ tipo: 'error', texto: mensajeError(e) });
     } finally {
@@ -175,17 +190,44 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
     }
   }
 
+  async function deLaLista(p: PlanillaGuardada, accion: 'descargar' | 'whatsapp' | 'imprimir') {
+    setOcupado(`${p.id}-${accion}`);
+    setMensaje(null);
+    try {
+      await salida(p.valores, accion);
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: mensajeError(e) });
+    } finally {
+      setOcupado('');
+    }
+  }
+
+  async function abrir(p: PlanillaGuardada) {
+    if (tocado && !await confirmar('Hay cambios sin guardar en la planilla de arriba. ¿Abrir la otra igual? (Se pierden.)')) return;
+    setV({ ...p.valores });
+    setPlanillaId(p.id);
+    setTocado(false);
+    setRecuperado(null);
+    setMensaje({ tipo: 'ok', texto: `Abriste la del ${fechaDMA(p.fecha)}: corregí lo que haga falta y tocá Guardar.` });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   const def = MODELOS[modelo];
+  const nombreModelo = modelo === 'riesgo' ? 'riesgo quirúrgico' : 'interconsulta';
   return (
+    <>
     <div className="card">
+      <div className="planilla__estado">
+        <strong>{planillaId ? `✏️ Editando la del ${fechaDMA(v?.fecha)}` : `🆕 ${modelo === 'riesgo' ? 'Nuevo riesgo quirúrgico' : 'Nueva interconsulta'}`}</strong>
+        {planillaId && <button type="button" className="btn btn-outline btn-chico" onClick={() => void (async () => { if (!tocado || await confirmar('¿Dejar esta y empezar una nueva? Lo que no guardaste se pierde.')) { localStorage.removeItem(claveBorrador); await nueva(false); } })()}>+ Nueva</button>}
+      </div>
       {recuperado && (
         <Aviso tipo="info">
-          📝 Se recuperó lo que habías escrito ({new Date(recuperado).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}).{' '}
-          <button type="button" className="btn btn-outline btn-chico" onClick={() => void empezarDeNuevo()}>Empezar de nuevo</button>
+          📝 Se recuperó lo que habías escrito sin guardar ({new Date(recuperado).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}).{' '}
+          <button type="button" className="btn btn-outline btn-chico" onClick={() => void (async () => { if (await confirmar('¿Borrar lo escrito y empezar de nuevo?')) { localStorage.removeItem(claveBorrador); await nueva(false); } })()}>Empezar de nuevo</button>
         </Aviso>
       )}
-      {tocado && !recuperado && <p className="texto-suave planilla__borrador">💾 Se guarda solo en esta compu mientras escribís, hasta que la imprimas, descargues o mandes.</p>}
-      <p className="texto-suave" style={{ marginTop: 0 }}>Viene completada con lo que ya está en el sistema; corregí o agregá lo que falte y después imprimila, descargala o mandala.</p>
+      <p className="texto-suave" style={{ marginTop: 0 }}>Viene completada con lo que ya está en el sistema. Corregí o agregá lo que falte y tocá <strong>Guardar</strong>: queda en la historia del paciente.</p>
       {!v ? <p>Cargando datos del paciente…</p> : (
         <div className="planilla__campos">
           {def.campos.map((c) => (
@@ -215,27 +257,48 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
           ))}
         </div>
       )}
-      {puedeGuardar && (
+      {!planillaId && puedeEvolucion && (
         <label className="casilla-linea">
-          <input type="checkbox" checked={guardarEvol} onChange={(e) => setGuardarEvol(e.target.checked)} /> Guardarla también en Evoluciones
+          <input type="checkbox" checked={guardarEvol} onChange={(e) => setGuardarEvol(e.target.checked)} /> Copiarla también en Evoluciones
         </label>
       )}
-      {modelo === 'riesgo' && (
+      {!planillaId && modelo === 'riesgo' && (
         <label className="casilla-linea">
-          <input type="checkbox" checked={guardarEstudio} onChange={(e) => setGuardarEstudio(e.target.checked)} /> Guardarlo en Estudios como Riesgo Quirúrgico informado
+          <input type="checkbox" checked={guardarEstudio} onChange={(e) => setGuardarEstudio(e.target.checked)} /> Agregarlo en Estudios como Riesgo Quirúrgico informado
         </label>
       )}
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
       <div className="fila-botones">
-        <button type="button" className="btn-nav-pill btn-nav-solid" disabled={!v || !!ocupado} onClick={() => void hacer('imprimir')}>{ocupado === 'imprimir' ? 'Preparando…' : '🖨️ Imprimir'}</button>
-        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('descargar')}>{ocupado === 'descargar' ? 'Preparando…' : '⬇️ Descargar PDF'}</button>
-        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('whatsapp')}>{ocupado === 'whatsapp' ? 'Preparando…' : '💬 Enviar por WhatsApp'}</button>
+        <button type="button" className="btn-nav-pill btn-nav-solid" disabled={!v || !!ocupado} onClick={() => void hacer('guardar')}>{ocupado === 'guardar' ? 'Guardando…' : '💾 Guardar'}</button>
+        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('imprimir')}>{ocupado === 'imprimir' ? 'Preparando…' : '🖨️ Guardar e imprimir'}</button>
+        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('descargar')}>{ocupado === 'descargar' ? 'Preparando…' : '⬇️ Guardar y descargar PDF'}</button>
+        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('whatsapp')}>{ocupado === 'whatsapp' ? 'Preparando…' : '💬 Guardar y mandar por WhatsApp'}</button>
       </div>
-      <p className="texto-suave">Sale lista para firma y sello{rol === 'MEDICO' && usuario.firmaDigital ? ' (con tu firma digital)' : ''}.</p>
+      {tocado && <p className="texto-suave">Hay cambios sin guardar (igual quedan de respaldo en esta compu).</p>}
     </div>
+
+    <div className="card">
+      <h3>📁 {modelo === 'riesgo' ? 'Riesgos quirúrgicos guardados' : 'Interconsultas guardadas'} ({guardadas.data?.length ?? 0})</h3>
+      {guardadas.isLoading ? <p>Cargando…</p> : guardadas.error ? <Aviso tipo="error">{mensajeError(guardadas.error)}</Aviso> : !guardadas.data?.length ? (
+        <p className="texto-suave">Todavía no hay {nombreModelo === 'riesgo quirúrgico' ? 'riesgos quirúrgicos guardados' : 'interconsultas guardadas'} de este paciente.</p>
+      ) : guardadas.data.map((p) => (
+        <div key={p.id} className={`tarjeta-item${p.id === planillaId ? ' planilla__abierta' : ''}`} style={{ borderLeftColor: '#2e3192' }}>
+          <div>
+            <strong>{fechaDMA(p.fecha)}</strong> · {p.valores.conclusion?.trim() || p.valores.riesgo?.trim() || p.valores.diagnostico?.trim() || 'sin conclusión'}
+            <div className="texto-suave">Cargó {p.autorNombre}{p.actualizadoPorNombre ? ` · corrigió ${p.actualizadoPorNombre}` : ''}</div>
+          </div>
+          <div className="fila-botones">
+            <button type="button" className="btn btn-outline btn-chico" onClick={() => void abrir(p)}>✏️ Abrir</button>
+            <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'imprimir')}>🖨️ Imprimir</button>
+            <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'descargar')}>⬇️ PDF</button>
+            <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'whatsapp')}>💬 WhatsApp</button>
+          </div>
+        </div>
+      ))}
+    </div>
+    </>
   );
 }
-
 
 /**
  * Pacientes de PAMI: el modelo de historia clínica de PAMI dentro de la historia, para completarlo.

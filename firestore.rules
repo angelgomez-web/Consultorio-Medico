@@ -744,6 +744,27 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      // Planillas guardadas (Interconsulta y ECG, Riesgo quirúrgico): las carga y corrige el equipo; no se borran.
+      match /planillas/{planillaId} {
+        allow read: if gestiona() || atiendeA(dni);
+        allow create: if (gestiona() || atiendeA(dni))
+          && request.resource.data.keys().hasOnly(['modelo', 'valores', 'fecha', 'autorUid', 'autorNombre', 'creadoEn'])
+          && request.resource.data.modelo in ['interconsulta', 'riesgo']
+          && request.resource.data.valores is map && request.resource.data.valores.size() <= 40
+          && request.resource.data.fecha is string && request.resource.data.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.autorUid == miUid()
+          && request.resource.data.creadoEn == request.time
+          && textoCorto('autorNombre', 120);
+        allow update: if (gestiona() || atiendeA(dni))
+          && soloCambia(['valores', 'fecha', 'actualizadoPorUid', 'actualizadoPorNombre', 'actualizadoEn'])
+          && request.resource.data.valores is map && request.resource.data.valores.size() <= 40
+          && request.resource.data.fecha is string && request.resource.data.fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.actualizadoPorUid == miUid()
+          && request.resource.data.actualizadoEn == request.time
+          && textoCorto('actualizadoPorNombre', 120);
+        allow delete: if false;
+      }
+
       // Evoluciones: se agregan, nunca se editan ni se borran (registro médico inalterable).
       match /evoluciones/{evolucionId} {
         allow read: if gestiona() || atiendeA(dni);

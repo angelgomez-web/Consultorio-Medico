@@ -954,3 +954,39 @@ export async function emitirDocumento(params: {
   const r = await addDoc(collection(db, 'documentos'), { ...datos, creadoEn: serverTimestamp() });
   return { id: r.id, ...datos };
 }
+
+// ---------------- Planillas guardadas (Interconsulta y ECG, Riesgo quirúrgico) ----------------
+export interface PlanillaGuardada {
+  id: string;
+  modelo: 'interconsulta' | 'riesgo';
+  valores: Record<string, string>;
+  fecha: string;
+  autorUid: string;
+  autorNombre: string;
+  actualizadoPorNombre?: string;
+  creadoEn?: { toMillis(): number };
+  actualizadoEn?: { toMillis(): number };
+}
+
+/** Las planillas guardadas de un paciente, la más nueva primero. */
+export async function listarPlanillas(dni: string, modelo: string): Promise<PlanillaGuardada[]> {
+  const snap = await getDocs(query(collection(db, 'historias', dni, 'planillas'), where('modelo', '==', modelo), limit(200)));
+  return snap.docs.map((d) => conId<PlanillaGuardada>(d))
+    .sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? '') || (b.creadoEn?.toMillis() ?? 0) - (a.creadoEn?.toMillis() ?? 0));
+}
+
+/** Crea la planilla o, si ya tiene id, guarda la corrección (queda quién la corrigió). Devuelve el id. */
+export async function guardarPlanilla(dni: string, modelo: string, valores: Record<string, string>, quien: Quien, id?: string | null): Promise<string> {
+  const limpios = Object.fromEntries(Object.entries(valores).filter(([, x]) => typeof x === 'string').map(([k, x]) => [k, x.slice(0, 2000)]));
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(limpios.fecha ?? '') ? limpios.fecha : hoyLocal();
+  if (id) {
+    await updateDoc(doc(db, 'historias', dni, 'planillas', id), {
+      valores: limpios, fecha, actualizadoPorUid: quien.uid, actualizadoPorNombre: quien.nombre, actualizadoEn: serverTimestamp(),
+    });
+    return id;
+  }
+  const r = await addDoc(collection(db, 'historias', dni, 'planillas'), {
+    modelo, valores: limpios, fecha, autorUid: quien.uid, autorNombre: quien.nombre, creadoEn: serverTimestamp(),
+  });
+  return r.id;
+}

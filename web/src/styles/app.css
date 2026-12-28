@@ -1050,3 +1050,7 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .planilla__ecg { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.55rem; }
 .planilla__ecg > span { flex: 0 0 4.2rem; font-weight: 700; font-size: 0.9rem; color: #1e293b; }
 .planilla__ecg > input { flex: 1; min-width: 0; }
+
+/* Planillas guardadas */
+.planilla__estado { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.4rem; color: #2e3192; }
+.planilla__abierta { background: #eef2ff; }

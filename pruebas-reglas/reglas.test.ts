@@ -624,6 +624,19 @@ describe('información clínica', () => {
     await assertSucceeds(setDoc(doc(recepcion().firestore(), 'documentos/r2'), { ...receta, medicoUid: 'uid-rec' }));
     await assertSucceeds(getDoc(doc(recepcion().firestore(), 'documentos/d1')));
   });
+  it('planillas guardadas: recepción y el médico las crean y corrigen; no se borran', async () => {
+    const p = { modelo: 'interconsulta', valores: { nombre: 'X', conclusion: 'Normal' }, fecha: '2026-12-28', autorNombre: 'Rec', creadoEn: serverTimestamp() };
+    await assertSucceeds(setDoc(doc(recepcion().firestore(), 'historias/11111111/planillas/p1'), { ...p, autorUid: 'uid-rec' }));
+    await assertFails(setDoc(doc(recepcion().firestore(), 'historias/11111111/planillas/p2'), { ...p, autorUid: 'uid-med' }));
+    await assertFails(setDoc(doc(recepcion().firestore(), 'historias/11111111/planillas/p3'), { ...p, autorUid: 'uid-rec', modelo: 'otra' }));
+    await assertSucceeds(setDoc(doc(medico().firestore(), 'historias/11111111/planillas/p4'), { ...p, autorUid: 'uid-med', modelo: 'riesgo' }));
+    await assertSucceeds(updateDoc(doc(medico().firestore(), 'historias/11111111/planillas/p1'), {
+      valores: { nombre: 'X', conclusion: 'Corregida' }, fecha: '2026-12-28', actualizadoPorUid: 'uid-med', actualizadoPorNombre: 'Dra', actualizadoEn: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'historias/11111111/planillas/p1'), { autorUid: 'uid-rec2' }));
+    await assertFails(deleteDoc(doc(recepcion().firestore(), 'historias/11111111/planillas/p1')));
+    await assertFails(getDoc(doc(paciente().firestore(), 'historias/11111111/planillas/p1')));
+  });
   it('historia PAMI: solo sus campos y textos acotados', async () => {
     const h = { pacienteId: '11111111', antecedentes: '', alergias: '', medicacionActual: '' };
     await assertSucceeds(setDoc(doc(medico().firestore(), 'historias/11111111'), { ...h, pami: { enfermedad: 'Disnea', internacion: 'NO' } }));

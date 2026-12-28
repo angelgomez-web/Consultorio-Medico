@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { agregarEvolucion, crearEstudio, estudiosDePaciente, listarMediciones } from '../api/datos';
 import { useUsuario } from '../auth/AuthContext';
+import { confirmar } from '../lib/dialogos';
 import { mensajeError } from '../lib/errores';
 import { calcularEdad, hoyLocal } from '../lib/fechas';
 import {
@@ -68,6 +69,18 @@ export async function precargar(modelo: ModeloPlanilla, p: Paciente, h: Historia
   };
 }
 
+/** Borrador guardado en esta compu (se descarta a los 7 días). */
+function leerBorrador(clave: string): { v: Record<string, string>; cuando: string } | null {
+  try {
+    const b = JSON.parse(localStorage.getItem(clave) ?? 'null') as { v: Record<string, string>; cuando: string } | null;
+    if (!b?.v || !b.cuando) return null;
+    if (Date.now() - new Date(b.cuando).getTime() > 7 * 86_400_000) { localStorage.removeItem(clave); return null; }
+    return b;
+  } catch {
+    return null;
+  }
+}
+
 /** Planilla para completar en pantalla (interconsulta y ECG), y descargarla, mandarla o imprimirla. */
 export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucion }: {
   paciente: Paciente; historia?: HistoriaClinica; modelo: ModeloPlanilla; alGuardarEvolucion: () => void | Promise<void>;
@@ -81,12 +94,46 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
   const puedeGuardar = rol === 'MEDICO' || rol === 'ADMIN';
   const qc = useQueryClient();
 
+  // Borrador: lo que se escribe se guarda solo en esta compu hasta imprimir, descargar o mandar la planilla.
+  const claveBorrador = `borrador-planilla:${usuario.uid}:${modelo}:${paciente.dni}`;
+  const [tocado, setTocado] = useState(false);
+  const [recuperado, setRecuperado] = useState<string | null>(null);
+  const cambiar = (nv: Record<string, string>) => { setV(nv); setTocado(true); };
+
   useEffect(() => {
     let vivo = true;
     setV(null);
-    void precargar(modelo, paciente, historia, rol === 'MEDICO' ? usuario.nombre : '').then((d) => { if (vivo) setV(d); });
+    setTocado(false);
+    setRecuperado(null);
+    void precargar(modelo, paciente, historia, rol === 'MEDICO' ? usuario.nombre : '').then((d) => {
+      if (!vivo) return;
+      const b = leerBorrador(claveBorrador);
+      if (b) { setV({ ...d, ...b.v }); setTocado(true); setRecuperado(b.cuando); }
+      else setV(d);
+    });
     return () => { vivo = false; };
-  }, [modelo, paciente, historia, rol, usuario.nombre]);
+  }, [modelo, paciente, historia, rol, usuario.nombre, claveBorrador]);
+
+  useEffect(() => {
+    if (!tocado || !v) return;
+    try { localStorage.setItem(claveBorrador, JSON.stringify({ v, cuando: new Date().toISOString() })); } catch { /* sin espacio: sigue sin borrador */ }
+  }, [v, tocado, claveBorrador]);
+
+  // Si cierra o recarga la página con una planilla escrita sin imprimir, el navegador pregunta antes
+  useEffect(() => {
+    if (!tocado) return;
+    const antes = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    addEventListener('beforeunload', antes);
+    return () => removeEventListener('beforeunload', antes);
+  }, [tocado]);
+
+  async function empezarDeNuevo() {
+    if (!await confirmar('¿Borrar lo escrito en esta planilla y empezar de nuevo?')) return;
+    localStorage.removeItem(claveBorrador);
+    setRecuperado(null);
+    setTocado(false);
+    setV(await precargar(modelo, paciente, historia, rol === 'MEDICO' ? usuario.nombre : ''));
+  }
 
   async function hacer(accion: 'descargar' | 'whatsapp' | 'imprimir') {
     if (!v) return;
@@ -118,6 +165,9 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
         await qc.invalidateQueries({ queryKey: ['estudios'] });
         setMensaje((m) => m ?? { tipo: 'ok', texto: 'Listo. Quedó en Estudios como Riesgo Quirúrgico informado.' });
       }
+      localStorage.removeItem(claveBorrador);
+      setTocado(false);
+      setRecuperado(null);
     } catch (e) {
       setMensaje({ tipo: 'error', texto: mensajeError(e) });
     } finally {
@@ -128,6 +178,13 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
   const def = MODELOS[modelo];
   return (
     <div className="card">
+      {recuperado && (
+        <Aviso tipo="info">
+          📝 Se recuperó lo que habías escrito ({new Date(recuperado).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}).{' '}
+          <button type="button" className="btn btn-outline btn-chico" onClick={() => void empezarDeNuevo()}>Empezar de nuevo</button>
+        </Aviso>
+      )}
+      {tocado && !recuperado && <p className="texto-suave planilla__borrador">💾 Se guarda solo en esta compu mientras escribís, hasta que la imprimas, descargues o mandes.</p>}
       <p className="texto-suave" style={{ marginTop: 0 }}>Viene completada con lo que ya está en el sistema; corregí o agregá lo que falte y después imprimila, descargala o mandala.</p>
       {!v ? <p>Cargando datos del paciente…</p> : (
         <div className="planilla__campos">
@@ -137,19 +194,19 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
             {c.ecg ? (
               <label className="planilla__ecg">
                 <span>{c.etiqueta}</span>
-                <input maxLength={300} value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })} />
+                <input maxLength={300} value={v[c.k] ?? ''} onChange={(e) => cambiar({ ...v, [c.k]: e.target.value })} />
               </label>
             ) : (
             <div className={c.medio ? '' : 'planilla__ancho'}>
               <Campo etiqueta={c.etiqueta}>
                 {c.opciones ? (
-                  <select value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })}>{c.opciones.map((o) => <option key={o}>{o}</option>)}</select>
+                  <select value={v[c.k] ?? ''} onChange={(e) => cambiar({ ...v, [c.k]: e.target.value })}>{c.opciones.map((o) => <option key={o}>{o}</option>)}</select>
                 ) : c.k === 'fecha' || c.k === 'nacimiento' ? (
-                  <input type="date" value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })} />
+                  <input type="date" value={v[c.k] ?? ''} onChange={(e) => cambiar({ ...v, [c.k]: e.target.value })} />
                 ) : (c.lineas ?? 1) > 1 ? (
-                  <textarea rows={c.lineas} maxLength={2000} value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })} />
+                  <textarea rows={c.lineas} maxLength={2000} value={v[c.k] ?? ''} onChange={(e) => cambiar({ ...v, [c.k]: e.target.value })} />
                 ) : (
-                  <input maxLength={300} value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })} />
+                  <input maxLength={300} value={v[c.k] ?? ''} onChange={(e) => cambiar({ ...v, [c.k]: e.target.value })} />
                 )}
               </Campo>
             </div>

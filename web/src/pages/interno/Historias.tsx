@@ -10,6 +10,7 @@ import type { HistoriaClinica as HC, Paciente } from '../../types';
 import { DocumentosDelPaciente } from './PacienteDetalle';
 import { calcularImc, clasificarImc, formatoImc } from '../../logic/imc';
 import { BuscadorPacientes } from './Pacientes';
+import { BotonPlanillaHC } from '../../components/PlanillaHC';
 
 export function Historias() {
   return <BuscadorPacientes titulo="📋 Historias clínicas" destino={(dni) => `/intranet/pacientes/${dni}/ficha`} permitirAlta={false} />;
@@ -56,7 +57,10 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
 
   return (
     <>
-      <h2 className="titulo-historia">📋 Historia clínica</h2>
+      <div className="titulo-historia__fila">
+        <h2 className="titulo-historia">📋 Historia clínica</h2>
+        <BotonPlanillaHC paciente={paciente} historia={historia.data} alGuardarEvolucion={() => qc.invalidateQueries({ queryKey: ['evoluciones', dni] })} />
+      </div>
       <form className="card" onSubmit={guardar}>
         <h3>Antecedentes</h3>
         <fieldset disabled={!puedeEscribir} className="grupo grupo--sin-borde">

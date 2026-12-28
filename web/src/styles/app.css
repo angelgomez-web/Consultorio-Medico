@@ -1024,3 +1024,10 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .ver-estudio__cabecera > div { flex: 1; min-width: 0; }
 .dibujo-aparato { width: 84px; height: 77px; flex-shrink: 0; background: #eef2ff; border-radius: 12px; padding: 4px; }
 .ver-estudio__imc { margin: 0 0 0.5rem; font-size: 0.9rem; }
+
+/* Planilla de historia clínica (PAMI / interconsulta) */
+.titulo-historia__fila { display: flex; gap: 0.75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.planilla__modelos { margin-bottom: 0.5rem; }
+.planilla__campos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.9rem; }
+.planilla__ancho { grid-column: 1 / -1; }
+@media (max-width: 560px) { .planilla__campos { grid-template-columns: 1fr; } }

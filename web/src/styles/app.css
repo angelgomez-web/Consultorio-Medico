@@ -965,3 +965,16 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .ver-estudio__archivo { border: 1px dashed var(--borde); border-radius: 10px; padding: 0.6rem 0.8rem; margin: 0.5rem 0 0.75rem; }
 .btn-borrar { color: #b91c1c; border-color: #fecaca; }
 .btn-borrar:hover { background: #fef2f2; }
+
+/* Pestañas más visibles: cada una con fondo y contorno; la elegida, rellena */
+.pestanas--ficha { gap: 0.45rem; border-bottom: 2px solid #2e3192; padding-bottom: 0; }
+.pestana {
+  display: inline-flex; align-items: center; gap: 0.45rem;
+  background: #eef0f7; color: #334155; border: 1.5px solid #c7cbe0; border-bottom: none;
+  border-radius: 10px 10px 0 0; padding: 0.65rem 1.15rem; margin-bottom: 0; font-weight: 700;
+  transition: background 0.15s, color 0.15s;
+}
+.pestana:hover { background: #dfe3f3; color: #1e293b; }
+.pestana.active { background: #2e3192; color: #fff; border-color: #2e3192; box-shadow: 0 -2px 8px rgba(46, 49, 146, 0.18); }
+.pestana.active:hover { background: #2e3192; color: #fff; }
+.pestana__icono { font-size: 1.05em; }

@@ -23,9 +23,9 @@ import { avisar, confirmar, preguntar } from '../../lib/dialogos';
 import { PestanaHistoria } from './Historias';
 
 const PESTANAS = [
-  { id: 'ficha', nombre: 'Ficha e historia clínica', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
-  { id: 'estudios', nombre: 'Estudios', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
-  { id: 'turnos', nombre: 'Turnos', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'ficha', icono: '📋', nombre: 'Ficha e historia clínica', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'estudios', icono: '🔬', nombre: 'Estudios', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'turnos', icono: '📅', nombre: 'Turnos', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
 ] as const;
 
 const AVISO_SIN_GUARDAR = 'Hay cambios sin guardar en esta pestaña. Si seguís, se pierden.';
@@ -65,10 +65,10 @@ export function PacienteDetalle() {
       <Link to="/intranet/pacientes" className="link-boton">← Volver a pacientes</Link>
       <div className="paciente-fijo">
       <EncabezadoPaciente paciente={paciente} />
-      <nav className="pestanas" aria-label="Secciones del paciente">
+      <nav className="pestanas pestanas--ficha" aria-label="Secciones del paciente">
         {visibles.map((p) => (
           <NavLink key={p.id} to={`/intranet/pacientes/${dni}/${p.id}`} className="pestana">
-            {p.nombre}
+            <span className="pestana__icono" aria-hidden="true">{p.icono}</span>{p.nombre}
           </NavLink>
         ))}
       </nav>

@@ -944,9 +944,16 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 /* Espacio usado por los informes (plan gratis: 1 GB) */
 .espacio-archivos { display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start; }
 .espacio-archivos h3 { margin: 0; }
-.espacio-archivos__barra { width: 100%; height: 14px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
-.espacio-archivos__barra span { display: block; height: 100%; border-radius: 999px; }
-.espacio-archivos__barra--verde span { background: #16a34a; }
-.espacio-archivos__barra--naranja span { background: #f59e0b; }
-.espacio-archivos__barra--rojo span { background: #dc2626; }
+.espacio-archivos__medidor { width: 100%; max-width: 640px; }
+.espacio-archivos__leyenda { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 0.3rem; }
+.espacio-archivos__barra { position: relative; width: 100%; height: 28px; background: #e2e8f0; border-radius: 8px; overflow: hidden; border: 1px solid #cbd5e1; }
+.espacio-archivos__relleno { position: absolute; inset: 0 auto 0 0; border-radius: 8px 0 0 8px; transition: width 0.6s ease; }
+.espacio-archivos__barra--verde .espacio-archivos__relleno { background: linear-gradient(90deg, #22c55e, #15803d); }
+.espacio-archivos__barra--naranja .espacio-archivos__relleno { background: linear-gradient(90deg, #fbbf24, #d97706); }
+.espacio-archivos__barra--rojo .espacio-archivos__relleno { background: linear-gradient(90deg, #f87171, #b91c1c); }
+.espacio-archivos__pct { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.85rem; color: #0f172a; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+.espacio-archivos__marca { position: absolute; top: 0; bottom: 0; width: 2px; }
+.espacio-archivos__marca--naranja { background: #d97706; }
+.espacio-archivos__marca--rojo { background: #b91c1c; }
+.espacio-archivos__escala { display: flex; justify-content: space-between; font-size: 0.72rem; color: #64748b; margin-top: 0.2rem; }
 .espacio-archivos__numeros { margin: 0; }

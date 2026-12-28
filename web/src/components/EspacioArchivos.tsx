@@ -38,8 +38,21 @@ export function TarjetaEspacioArchivos() {
         <p className="texto-suave">No se pudo calcular. <button type="button" className="btn-chico" onClick={() => void refetch()}>Reintentar</button></p>
       ) : (
         <>
-          <div className={`espacio-archivos__barra espacio-archivos__barra--${nivel}`} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Espacio gratis usado por los informes">
-            <span style={{ width: `${Math.max(pct, 1)}%` }} />
+          <div className="espacio-archivos__medidor">
+            <div className="espacio-archivos__leyenda">
+              <span><strong>Usado:</strong> {mb(data.ocupado)} MB</span>
+              <span><strong>Libre:</strong> {mb(Math.max(0, GRATIS_BYTES - data.ocupado))} MB</span>
+            </div>
+            <div className={`espacio-archivos__barra espacio-archivos__barra--${nivel}`} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label="Espacio gratis usado por los informes">
+              <span className="espacio-archivos__relleno" style={{ width: `${Math.max(pct, 0.8)}%` }} />
+              <span className="espacio-archivos__pct">{pct.toLocaleString('es-AR', { maximumFractionDigits: 1 })}%</span>
+              {/* Marcas: desde el 60% conviene planificar; desde el 85% hay que mudarse */}
+              <span className="espacio-archivos__marca espacio-archivos__marca--naranja" style={{ left: '60%' }} title="60%: planificar la mudanza" />
+              <span className="espacio-archivos__marca espacio-archivos__marca--rojo" style={{ left: '85%' }} title="85%: mudar los archivos" />
+            </div>
+            <div className="espacio-archivos__escala" aria-hidden="true">
+              <span>0</span><span>250 MB</span><span>500 MB</span><span>750 MB</span><span>1 GB</span>
+            </div>
           </div>
           <p className="espacio-archivos__numeros">
             <strong>{mb(data.ocupado)} MB</strong> de 1.024 MB gratis ({pct.toLocaleString('es-AR', { maximumFractionDigits: 1 })}%)

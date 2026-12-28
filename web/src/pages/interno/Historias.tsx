@@ -11,7 +11,7 @@ import { DocumentosDelPaciente } from './PacienteDetalle';
 import { calcularImc, clasificarImc, formatoImc } from '../../logic/imc';
 import { BuscadorPacientes } from './Pacientes';
 import { EmitirDocumento } from './Documentos';
-import { BotonPlanillaHC, HistoriaPami } from '../../components/PlanillaHC';
+import { HistoriaPami, PlanillaEditable } from '../../components/PlanillaHC';
 import { modeloPorObraSocial } from '../../lib/planillaHC';
 
 export function Historias() {
@@ -52,20 +52,12 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
     }
   }
 
-  const esPami = modeloPorObraSocial(paciente.obraSocial) === 'pami';
   return (
     <>
       <Mediciones paciente={paciente} puedeEscribir={puedeEscribir} />
 
-      <div className="titulo-historia__fila">
-        <h2 className="titulo-historia">📋 Historia clínica</h2>
-        <BotonPlanillaHC paciente={paciente} historia={historia.data} alGuardarEvolucion={() => qc.invalidateQueries({ queryKey: ['evoluciones', dni] })} />
-      </div>
+      <h2 className="titulo-historia">📋 Historia clínica</h2>
       <form className="card" onSubmit={guardar}>
-        {esPami && (
-          <HistoriaPami paciente={paciente} historia={historia.data} valores={base.pami ?? {}} editable={puedeEscribir}
-            alCambiar={(pami) => setBase({ ...base, pami })} />
-        )}
         <h3>Antecedentes</h3>
         <fieldset disabled={!puedeEscribir} className="grupo grupo--sin-borde">
           <Campo etiqueta="Antecedentes patológicos / cardiovasculares">
@@ -83,6 +75,67 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
         {puedeEscribir && <button type="submit" className="btn btn-primary" disabled={guardando || !pendiente}>{guardando ? 'Guardando...' : pendiente ? 'Guardar en la historia clínica' : 'Sin cambios'}</button>}
       </form>
 
+    </>
+  );
+}
+
+/** Pestaña "Historia PAMI": el modelo de historia clínica de PAMI, se completa y se guarda. */
+export function PestanaPami({ paciente, alCambiarPendiente }: { paciente: Paciente; alCambiarPendiente: (v: boolean) => void }) {
+  const dni = paciente.dni;
+  const { rol } = useUsuario();
+  const puedeEscribir = rol === 'MEDICO' || rol === 'ADMIN';
+  const qc = useQueryClient();
+  const historia = useQuery({ queryKey: ['historia', dni], queryFn: () => obtenerHistoria(dni) });
+  const [pami, setPami] = useState<Record<string, string> | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+  useEffect(() => { if (historia.data) setPami(historia.data.pami ?? {}); }, [historia.data]);
+  const pendiente = !!pami && JSON.stringify(pami) !== JSON.stringify(historia.data?.pami ?? {});
+  useEffect(() => { alCambiarPendiente(pendiente); }, [pendiente, alCambiarPendiente]);
+  useEffect(() => () => alCambiarPendiente(false), [alCambiarPendiente]);
+
+  if (historia.isLoading || !pami) return historia.error ? <Aviso tipo="error">{mensajeError(historia.error)}</Aviso> : <Cargando />;
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault();
+    setGuardando(true);
+    setMensaje(null);
+    try {
+      await guardarHistoria({ ...historia.data!, pami: pami! });
+      await qc.invalidateQueries({ queryKey: ['historia', dni] });
+      setMensaje({ tipo: 'ok', texto: 'Historia clínica PAMI guardada.' });
+    } catch (err) {
+      setMensaje({ tipo: 'error', texto: mensajeError(err) });
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <>
+      {modeloPorObraSocial(paciente.obraSocial) !== 'pami' && (
+        <Aviso tipo="alerta">La obra social de {paciente.nombre.split(' ')[0]} es {paciente.obraSocial || 'sin cargar'}: este modelo es para PAMI. Para otras obras sociales está la pestaña Interconsulta y ECG.</Aviso>
+      )}
+      <form className="card" onSubmit={guardar}>
+        <HistoriaPami paciente={paciente} historia={historia.data} valores={pami} editable={puedeEscribir} alCambiar={setPami} />
+        {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
+        {!puedeEscribir && <p className="texto-suave">Solo lectura: la completan el médico y administración. Podés imprimirla igual.</p>}
+        {puedeEscribir && <button type="submit" className="btn btn-primary" disabled={guardando || !pendiente}>{guardando ? 'Guardando...' : pendiente ? 'Guardar historia clínica PAMI' : 'Sin cambios'}</button>}
+      </form>
+    </>
+  );
+}
+
+/** Pestaña "Interconsulta y ECG": la historia común (resto de las obras sociales). */
+export function PestanaInterconsulta({ paciente }: { paciente: Paciente }) {
+  const dni = paciente.dni;
+  const qc = useQueryClient();
+  const historia = useQuery({ queryKey: ['historia', dni], queryFn: () => obtenerHistoria(dni) });
+  if (historia.isLoading) return <Cargando />;
+  return (
+    <>
+      <h2 className="titulo-historia">🫀 Interconsulta y ECG</h2>
+      <PlanillaEditable paciente={paciente} historia={historia.data} modelo="interconsulta" alGuardarEvolucion={() => qc.invalidateQueries({ queryKey: ['evoluciones', dni] })} />
     </>
   );
 }

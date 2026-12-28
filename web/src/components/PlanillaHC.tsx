@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react';
 import { agregarEvolucion, estudiosDePaciente, listarMediciones } from '../api/datos';
 import { useUsuario } from '../auth/AuthContext';
 import { mensajeError } from '../lib/errores';
-import { calcularEdad, fechaConDia, hoyLocal } from '../lib/fechas';
+import { calcularEdad, hoyLocal } from '../lib/fechas';
 import {
-  CAMPOS_PAMI_HISTORIA, descargarPlanilla, enviarPlanilla, imprimirPlanilla, MODELOS, modeloPorObraSocial, nombrePlanilla, pdfPlanilla, textoPlanilla, type ModeloPlanilla,
+  CAMPOS_PAMI_HISTORIA, descargarPlanilla, enviarPlanilla, imprimirPlanilla, MODELOS, nombrePlanilla, pdfPlanilla, textoPlanilla, type ModeloPlanilla,
 } from '../lib/planillaHC';
 import type { HistoriaClinica, Paciente } from '../types';
-import { Aviso, Campo, Modal } from './ui';
+import { Aviso, Campo } from './ui';
 
 /** Datos que ya tenemos del paciente, para que la planilla salga casi completa. */
 export async function precargar(modelo: ModeloPlanilla, p: Paciente, h: HistoriaClinica | undefined, medico: string): Promise<Record<string, string>> {
@@ -47,12 +47,11 @@ export async function precargar(modelo: ModeloPlanilla, p: Paciente, h: Historia
   };
 }
 
-/** Botón y ventana para completar la planilla (PAMI o interconsulta), y descargarla, mandarla o imprimirla. */
-export function BotonPlanillaHC({ paciente, historia, alGuardarEvolucion }: { paciente: Paciente; historia?: HistoriaClinica; alGuardarEvolucion: () => void | Promise<void> }) {
+/** Planilla para completar en pantalla (interconsulta y ECG), y descargarla, mandarla o imprimirla. */
+export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucion }: {
+  paciente: Paciente; historia?: HistoriaClinica; modelo: ModeloPlanilla; alGuardarEvolucion: () => void | Promise<void>;
+}) {
   const { usuario, rol } = useUsuario();
-  const esPami = modeloPorObraSocial(paciente.obraSocial) === 'pami';
-  const [abierto, setAbierto] = useState(false);
-  const [modelo, setModelo] = useState<ModeloPlanilla>(modeloPorObraSocial(paciente.obraSocial));
   const [v, setV] = useState<Record<string, string> | null>(null);
   const [ocupado, setOcupado] = useState('');
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
@@ -60,24 +59,18 @@ export function BotonPlanillaHC({ paciente, historia, alGuardarEvolucion }: { pa
   const puedeGuardar = rol === 'MEDICO' || rol === 'ADMIN';
 
   useEffect(() => {
-    if (!abierto) return;
     let vivo = true;
     setV(null);
-    void precargar(modelo, paciente, historia, rol === 'MEDICO' ? usuario.nombre : '').then((d) => {
-      // En PAMI, lo que ya está escrito en la historia manda sobre lo sugerido
-      const escrito = modelo === 'pami' ? Object.fromEntries(Object.entries(historia?.pami ?? {}).filter(([, x]) => x.trim())) : {};
-      if (vivo) setV({ ...d, ...escrito });
-    });
+    void precargar(modelo, paciente, historia, rol === 'MEDICO' ? usuario.nombre : '').then((d) => { if (vivo) setV(d); });
     return () => { vivo = false; };
-  }, [abierto, modelo, paciente, historia, rol, usuario.nombre]);
+  }, [modelo, paciente, historia, rol, usuario.nombre]);
 
   async function hacer(accion: 'descargar' | 'whatsapp' | 'imprimir') {
     if (!v) return;
     setOcupado(accion);
     setMensaje(null);
     try {
-      const firma = rol === 'MEDICO' ? usuario.firmaDigital : undefined;
-      const blob = await pdfPlanilla(modelo, v, firma);
+      const blob = await pdfPlanilla(modelo, v, rol === 'MEDICO' ? usuario.firmaDigital : undefined);
       const nombre = nombrePlanilla(modelo, v);
       if (accion === 'descargar') descargarPlanilla(blob, nombre);
       else if (accion === 'imprimir') imprimirPlanilla(blob);
@@ -90,7 +83,7 @@ export function BotonPlanillaHC({ paciente, historia, alGuardarEvolucion }: { pa
         await agregarEvolucion(paciente.dni, textoPlanilla(modelo, v), usuario.nombre, usuario.uid);
         setGuardarEvol(false); // una sola vez por planilla
         await alGuardarEvolucion();
-        setMensaje((m) => m ?? { tipo: 'ok', texto: 'Listo. Quedó guardada en las evoluciones de la historia clínica.' });
+        setMensaje((m) => m ?? { tipo: 'ok', texto: 'Listo. Quedó guardada en Evoluciones.' });
       }
     } catch (e) {
       setMensaje({ tipo: 'error', texto: mensajeError(e) });
@@ -101,58 +94,43 @@ export function BotonPlanillaHC({ paciente, historia, alGuardarEvolucion }: { pa
 
   const def = MODELOS[modelo];
   return (
-    <>
-      <button type="button" className="btn btn-outline" onClick={() => { setModelo('interconsulta'); setGuardarEvol(true); setMensaje(null); setAbierto(true); }}>
-        🖨️ {esPami ? 'Historia común (Interconsulta y ECG)' : 'Interconsulta y ECG'}
-      </button>
-      <Modal titulo={`${def.titulo} · ${paciente.nombre}`} abierto={abierto} alCerrar={() => setAbierto(false)} ancho={720}>
-        <div className="pestanas planilla__modelos" role="tablist">
-          {(['pami', 'interconsulta'] as const).map((m) => (
-            <button key={m} type="button" role="tab" aria-selected={modelo === m} className={modelo === m ? 'activa' : ''} onClick={() => setModelo(m)}>
-              {m === 'pami' ? '🏛️ Historia clínica PAMI' : '🫀 Interconsulta y ECG'}
-            </button>
+    <div className="card">
+      <p className="texto-suave" style={{ marginTop: 0 }}>Viene completada con lo que ya está en el sistema; corregí o agregá lo que falte y después imprimila, descargala o mandala.</p>
+      {!v ? <p>Cargando datos del paciente…</p> : (
+        <div className="planilla__campos">
+          {def.campos.map((c) => (
+            <div key={c.k} className={c.medio ? '' : 'planilla__ancho'}>
+              <Campo etiqueta={c.etiqueta}>
+                {c.opciones ? (
+                  <select value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })}>{c.opciones.map((o) => <option key={o}>{o}</option>)}</select>
+                ) : c.k === 'fecha' || c.k === 'nacimiento' ? (
+                  <input type="date" value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })} />
+                ) : (c.lineas ?? 1) > 1 ? (
+                  <textarea rows={c.lineas} maxLength={2000} value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })} />
+                ) : (
+                  <input maxLength={300} value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })} />
+                )}
+              </Campo>
+            </div>
           ))}
         </div>
-        <p className="texto-suave">
-          {esPami === (modelo === 'pami') ? 'Es el modelo que corresponde por su obra social. ' : `Ojo: su obra social es ${paciente.obraSocial || 'sin cargar'}. `}
-          Viene completada con lo que ya está en el sistema; corregí o agregá lo que falte.
-        </p>
-        {!v ? <p>Cargando datos del paciente…</p> : (
-          <div className="planilla__campos">
-            {def.campos.map((c) => (
-              <div key={c.k} className={c.medio ? '' : 'planilla__ancho'}>
-                <Campo etiqueta={c.etiqueta}>
-                  {c.opciones ? (
-                    <select value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })}>{c.opciones.map((o) => <option key={o}>{o}</option>)}</select>
-                  ) : c.k === 'fecha' || c.k === 'nacimiento' ? (
-                    <input type="date" value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })} />
-                  ) : (c.lineas ?? 1) > 1 ? (
-                    <textarea rows={c.lineas} maxLength={2000} value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })} />
-                  ) : (
-                    <input maxLength={300} value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })} />
-                  )}
-                </Campo>
-              </div>
-            ))}
-          </div>
-        )}
-        {puedeGuardar && (
-          <label className="casilla-linea">
-            <input type="checkbox" checked={guardarEvol} onChange={(e) => setGuardarEvol(e.target.checked)} /> Guardarla también como evolución en la historia clínica
-          </label>
-        )}
-        {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
-        <div className="fila-botones">
-          <button type="button" className="btn-nav-pill btn-nav-solid" disabled={!v || !!ocupado} onClick={() => void hacer('imprimir')}>{ocupado === 'imprimir' ? 'Preparando…' : '🖨️ Imprimir'}</button>
-          <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('descargar')}>{ocupado === 'descargar' ? 'Preparando…' : '⬇️ Descargar PDF'}</button>
-          <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('whatsapp')}>{ocupado === 'whatsapp' ? 'Preparando…' : '💬 Enviar por WhatsApp'}</button>
-          <button type="button" className="btn btn-outline" onClick={() => setAbierto(false)}>Cerrar</button>
-        </div>
-        <p className="texto-suave">Fecha de la planilla: {v?.fecha ? fechaConDia(v.fecha) : '—'}. Sale lista para firma y sello{rol === 'MEDICO' && usuario.firmaDigital ? ' (con tu firma digital)' : ''}.</p>
-      </Modal>
-    </>
+      )}
+      {puedeGuardar && (
+        <label className="casilla-linea">
+          <input type="checkbox" checked={guardarEvol} onChange={(e) => setGuardarEvol(e.target.checked)} /> Guardarla también en Evoluciones
+        </label>
+      )}
+      {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
+      <div className="fila-botones">
+        <button type="button" className="btn-nav-pill btn-nav-solid" disabled={!v || !!ocupado} onClick={() => void hacer('imprimir')}>{ocupado === 'imprimir' ? 'Preparando…' : '🖨️ Imprimir'}</button>
+        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('descargar')}>{ocupado === 'descargar' ? 'Preparando…' : '⬇️ Descargar PDF'}</button>
+        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('whatsapp')}>{ocupado === 'whatsapp' ? 'Preparando…' : '💬 Enviar por WhatsApp'}</button>
+      </div>
+      <p className="texto-suave">Sale lista para firma y sello{rol === 'MEDICO' && usuario.firmaDigital ? ' (con tu firma digital)' : ''}.</p>
+    </div>
   );
 }
+
 
 /**
  * Pacientes de PAMI: el modelo de historia clínica de PAMI dentro de la historia, para completarlo.

@@ -20,10 +20,12 @@ import { AsignarTurno } from './AsignarTurno';
 import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
 import { SeguimientoEstudios } from './SeguimientoEstudios';
 import { avisar, confirmar, preguntar } from '../../lib/dialogos';
-import { PestanaEvoluciones, PestanaHistoria, PestanaRecetas } from './Historias';
+import { PestanaEvoluciones, PestanaHistoria, PestanaInterconsulta, PestanaPami, PestanaRecetas } from './Historias';
 
 const PESTANAS = [
   { id: 'ficha', icono: '📋', nombre: 'Ficha e historia clínica', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'pami', icono: '🏛️', nombre: 'Historia PAMI', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'interconsulta', icono: '🫀', nombre: 'Interconsulta y ECG', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'evoluciones', icono: '📝', nombre: 'Evoluciones', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'recetas', icono: '💊', nombre: 'Recetas', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'estudios', icono: '🔬', nombre: 'Estudios', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
@@ -82,6 +84,8 @@ export function PacienteDetalle() {
             <PestanaHistoria paciente={paciente} alCambiarPendiente={setPendHistoria} />
           </>
         )}
+        {actual.id === 'pami' && <PestanaPami paciente={paciente} alCambiarPendiente={setPendHistoria} />}
+        {actual.id === 'interconsulta' && <PestanaInterconsulta paciente={paciente} />}
         {actual.id === 'evoluciones' && <PestanaEvoluciones paciente={paciente} alCambiarPendiente={setPendHistoria} />}
         {actual.id === 'recetas' && <PestanaRecetas paciente={paciente} />}
         {actual.id === 'estudios' && <SeguimientoEstudios paciente={paciente} />}

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { agregarEvolucion, anularPlanilla, crearEstudio, estudiosDePaciente, guardarPlanilla, listarMediciones, listarPlanillas, type PlanillaGuardada } from '../api/datos';
 import { useUsuario } from '../auth/AuthContext';
@@ -82,6 +82,14 @@ function leerBorrador(clave: string): { v: Record<string, string>; cuando: strin
   }
 }
 
+/** Dos planillas con el mismo contenido (ignora espacios de más y campos vacíos). */
+function mismoContenido(a: Record<string, string>, b: Record<string, string>): boolean {
+  const limpio = (x: Record<string, string>) => Object.fromEntries(Object.entries(x).map(([k, t]) => [k, String(t ?? '').trim().replace(/\s+/g, ' ')]).filter(([, t]) => t));
+  const la = limpio(a), lb = limpio(b);
+  const ka = Object.keys(la);
+  return ka.length === Object.keys(lb).length && ka.every((k) => la[k] === lb[k]);
+}
+
 const fechaDMA = (f?: string) => (f && /^\d{4}-\d{2}-\d{2}$/.test(f) ? f.split('-').reverse().join('/') : f ?? '');
 
 /**
@@ -94,7 +102,10 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
   const { usuario, rol } = useUsuario();
   const qc = useQueryClient();
   const [v, setV] = useState<Record<string, string> | null>(null);
-  const [planillaId, setPlanillaId] = useState<string | null>(null);
+  const [planillaId, setPlanillaIdEstado] = useState<string | null>(null);
+  // Copia inmediata del id (no espera al próximo render): así Imprimir después de Guardar nunca crea otra.
+  const idRef = useRef<string | null>(null);
+  const setPlanillaId = (id: string | null) => { idRef.current = id; setPlanillaIdEstado(id); };
   const [ocupado, setOcupado] = useState('');
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const puedeEvolucion = rol === 'MEDICO' || rol === 'ADMIN';
@@ -141,8 +152,23 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
   async function guardar(): Promise<boolean> {
     if (!v) return false;
     const quien = { uid: usuario.uid, nombre: usuario.nombre };
-    const id = await guardarPlanilla(paciente.dni, modelo, v, quien, planillaId);
-    const primera = !planillaId;
+    // Ya guardada y sin cambios: no se vuelve a guardar.
+    const idActual = planillaId ?? idRef.current;
+    if (idActual && !tocado) return true;
+    // Si ya hay una guardada con el mismo contenido, se usa esa (no se duplica).
+    if (!idActual) {
+      const igual = (await listarPlanillas(paciente.dni, modelo)).find((p) => mismoContenido(p.valores, v));
+      if (igual) {
+        setPlanillaId(igual.id);
+        localStorage.removeItem(claveBorrador);
+        setTocado(false);
+        setRecuperado(null);
+        await qc.invalidateQueries({ queryKey: ['planillas', paciente.dni, modelo] });
+        return true;
+      }
+    }
+    const id = await guardarPlanilla(paciente.dni, modelo, v, quien, idActual);
+    const primera = !idActual;
     setPlanillaId(id);
     if (primera && puedeEvolucion && guardarEvol) {
       await agregarEvolucion(paciente.dni, textoPlanilla(modelo, v), usuario.nombre, usuario.uid);

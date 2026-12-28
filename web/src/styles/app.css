@@ -957,3 +957,11 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .espacio-archivos__marca--rojo { background: #b91c1c; }
 .espacio-archivos__escala { display: flex; justify-content: space-between; font-size: 0.72rem; color: #64748b; margin-top: 0.2rem; }
 .espacio-archivos__numeros { margin: 0; }
+
+/* Ver / modificar un estudio */
+.ver-estudio__estado { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.4rem; }
+.ver-estudio__campos { border: none; padding: 0; margin: 0; }
+.ver-estudio__campos:disabled input, .ver-estudio__campos:disabled select, .ver-estudio__campos:disabled textarea { background: #f8fafc; color: #1e293b; }
+.ver-estudio__archivo { border: 1px dashed var(--borde); border-radius: 10px; padding: 0.6rem 0.8rem; margin: 0.5rem 0 0.75rem; }
+.btn-borrar { color: #b91c1c; border-color: #fecaca; }
+.btn-borrar:hover { background: #fef2f2; }

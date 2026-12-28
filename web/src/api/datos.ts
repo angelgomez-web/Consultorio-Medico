@@ -397,6 +397,47 @@ export function puedeAnularEstudio(rol: string, e: { estado: string }): boolean 
   return rol === 'ADMIN' || ((rol === 'RECEPCIONISTA' || rol === 'MEDICO') && e.estado !== 'INFORMADO');
 }
 
+export interface CambiosEstudio {
+  tipo: string; fecha: string; solicitante: string; motivo: string;
+  medicoCabecera: string; medicacion: string; informe: string;
+}
+
+/** Corregir los datos de un estudio (no los anulados). */
+export async function modificarEstudio(id: string, c: CambiosEstudio, archivo?: DatosArchivo | null): Promise<void> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(c.fecha)) throw new Error('Revisá la fecha.');
+  if (!c.tipo.trim()) throw new Error('Elegí el estudio.');
+  await updateDoc(doc(db, 'estudios', id), {
+    tipo: c.tipo.trim().slice(0, 120), titulo: c.tipo.trim().slice(0, 200), fecha: c.fecha,
+    solicitante: c.solicitante.trim().slice(0, 120), motivo: c.motivo.trim().slice(0, 300),
+    medicoCabecera: c.medicoCabecera.trim().slice(0, 120), medicacion: c.medicacion.trim().slice(0, 1000),
+    informe: c.informe.slice(0, 20000),
+    ...(archivo ?? {}),
+  });
+}
+
+/** Quién puede borrar: recepción y médicos los que no tienen informe; administración, cualquiera. */
+export function puedeBorrarEstudio(rol: string, e: { estado: string; borrado?: boolean }): boolean {
+  if (e.borrado) return false;
+  return rol === 'ADMIN' || ((rol === 'RECEPCIONISTA' || rol === 'MEDICO') && e.estado !== 'INFORMADO');
+}
+
+/**
+ * "Borrar": el estudio desaparece de las listas (y del portal del paciente). Por la Ley 26.529 no se elimina
+ * de verdad: queda anulado y oculto, con quién lo borró; administración lo puede ver con "Mostrar borrados".
+ */
+export async function borrarEstudio(e: Estudio, quien: Quien): Promise<void> {
+  const marca = { borrado: true, borradoPorUid: quien.uid, borradoPorNombre: quien.nombre, borradoEn: serverTimestamp() };
+  if (e.estado === 'ANULADO') {
+    await updateDoc(doc(db, 'estudios', e.id), marca);
+  } else {
+    await updateDoc(doc(db, 'estudios', e.id), {
+      estado: 'ANULADO', pendienteDeTurno: false,
+      anuladoMotivo: 'Borrado', anuladoPorUid: quien.uid, anuladoPorNombre: quien.nombre, anuladoEn: serverTimestamp(),
+      ...marca,
+    });
+  }
+}
+
 export async function anularEstudio(id: string, motivo: string, quien: Quien): Promise<void> {
   const m = motivo.trim();
   if (!m) throw new Error('Escribí el motivo de la anulación.');
@@ -633,7 +674,8 @@ export async function borrarMedico(id: string): Promise<void> {
 export async function estudiosDelPacienteLogueado(uid: string): Promise<Estudio[]> {
   const dni = await pacienteDeLaCuenta(uid);
   const snap = await getDocs(query(collection(db, 'estudios'), where('pacienteId', '==', dni), orderBy('fecha', 'desc'), limit(100)));
-  return snap.docs.map((d) => conId<Estudio>(d));
+  // Al paciente no le aparecen los borrados ni los anulados.
+  return snap.docs.map((d) => conId<Estudio>(d)).filter((e) => !e.borrado && e.estado !== 'ANULADO');
 }
 
 export async function estudiosDePaciente(dni: string): Promise<Estudio[]> {

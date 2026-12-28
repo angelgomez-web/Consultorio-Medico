@@ -189,6 +189,9 @@ export interface Estudio {
   turnoFecha?: string;
   anuladoMotivo?: string;
   anuladoPorNombre?: string;
+  /** "Borrado": no se ve más en las listas (queda guardado por ley; administración lo puede ver). */
+  borrado?: boolean;
+  borradoPorNombre?: string;
   /** Se le entregó el informe al paciente (en mano, WhatsApp, correo o portal). */
   entregado?: boolean;
   entregadoComo?: string;

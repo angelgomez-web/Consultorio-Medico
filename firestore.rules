@@ -754,6 +754,15 @@ service cloud.firestore {
         && textoCorto('informe', 20000) && textoCorto('archivoNombre', 200)
         && textoCorto('entregadoComo', 40) && textoCorto('entregadoPorNombre', 120);
 
+      // "Borrar" uno ya anulado: solo se oculta de las listas (no se elimina; queda quién lo hizo).
+      allow update: if (gestiona() || atiendeA(resource.data.pacienteId))
+        && resource.data.estado == 'ANULADO'
+        && !resource.data.get('borrado', false)
+        && soloCambia(['borrado', 'borradoPorUid', 'borradoPorNombre', 'borradoEn'])
+        && request.resource.data.borrado == true
+        && request.resource.data.borradoPorUid == miUid()
+        && textoCorto('borradoPorNombre', 120);
+
       // Administración vuelve a copiar la lista de médicos del paciente (botón "Recalcular").
       allow update: if esAdmin()
         && soloCambia(['medicosIds'])

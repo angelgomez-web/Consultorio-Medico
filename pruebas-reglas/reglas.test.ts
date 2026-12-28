@@ -952,3 +952,33 @@ describe('espacio de los informes', () => {
     await assertFails(q(anonimo().firestore()));
   });
 });
+
+describe('estudios: modificar y "borrar" (se oculta, no se elimina)', () => {
+  const marca = (uid: string) => ({ borrado: true, borradoPorUid: uid, borradoPorNombre: 'X', borradoEn: serverTimestamp() });
+  it('recepción corrige datos y borra uno no informado (queda anulado y oculto)', async () => {
+    const db = recepcion().firestore();
+    await assertSucceeds(updateDoc(doc(db, 'estudios/s1'), { motivo: 'Palpitaciones', fecha: '2026-12-02', tipo: 'Holter', titulo: 'Holter' }));
+    await assertSucceeds(updateDoc(doc(db, 'estudios/s1'), {
+      estado: 'ANULADO', anuladoMotivo: 'Borrado', anuladoPorUid: 'uid-rec', anuladoPorNombre: 'Rec', anuladoEn: serverTimestamp(), ...marca('uid-rec'),
+    }));
+    await assertFails(deleteDoc(doc(db, 'estudios/s1')));
+  });
+  it('uno ya anulado se puede borrar, pero no tocar nada más', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'estudios/s1'), { estado: 'ANULADO', anuladoMotivo: 'ERROR' });
+    });
+    const db = recepcion().firestore();
+    await assertFails(updateDoc(doc(db, 'estudios/s1'), { ...marca('uid-rec'), motivo: 'otro' }));
+    await assertFails(updateDoc(doc(db, 'estudios/s1'), marca('uid-otro')));
+    await assertFails(updateDoc(doc(paciente().firestore(), 'estudios/s1'), marca('uid-pac')));
+    await assertSucceeds(updateDoc(doc(db, 'estudios/s1'), marca('uid-rec')));
+  });
+  it('uno informado: recepción no lo borra, administración sí', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore(), 'estudios/s1'), { estado: 'INFORMADO' });
+    });
+    const borrar = (uid: string) => ({ estado: 'ANULADO', anuladoMotivo: 'Borrado', anuladoPorUid: uid, anuladoPorNombre: 'X', anuladoEn: serverTimestamp(), ...marca(uid) });
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'estudios/s1'), borrar('uid-rec')));
+    await assertSucceeds(updateDoc(doc(admin().firestore(), 'estudios/s1'), borrar('uid-adm')));
+  });
+});

@@ -16,6 +16,7 @@ import { Sonidos } from '../../lib/sonidos';
 import type { Estudio, Paciente } from '../../types';
 import { CargarInforme, NuevoEstudio } from './SeguimientoEstudios';
 import { EntregaEstudio } from '../../components/Entrega';
+import { BotonesEstudio } from '../../components/VerEstudio';
 
 export function Estudios() {
   const { usuario, rol } = useUsuario();
@@ -39,6 +40,7 @@ export function Estudios() {
   const filtrados = useMemo(() => {
     const q = normalizar(busqueda);
     return (estudios ?? []).filter((e) =>
+      !e.borrado &&
       (!estado || e.estado === estado) &&
       (!tipo || e.tipo === tipo) &&
       (!q || normalizar(`${e.pacienteNombre} ${e.pacienteId} ${e.tipo} ${e.motivo ?? ''}`).includes(q)),
@@ -124,6 +126,7 @@ export function Estudios() {
                     {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
                     <EntregaEstudio estudio={e} />
                     {puedeAnularEstudio(rol, e) && <button type="button" className="btn btn-outline btn-chico" data-sonido onClick={() => void anular(e)} title="Anular (no se borra)" aria-label={`Anular el estudio ${e.tipo}`}>Anular</button>}
+                    <BotonesEstudio estudio={e} alCambiar={refrescar} />
                   </div>
                 </li>
               );

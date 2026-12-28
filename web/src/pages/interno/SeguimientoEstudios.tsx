@@ -15,6 +15,7 @@ import { ACEPTA_ARCHIVO, MAX_MB_ARCHIVO, subirArchivoEstudio, validarArchivo } f
 import { guardarSonido, sonidoActivo, Sonidos } from '../../lib/sonidos';
 import type { Estudio, Paciente } from '../../types';
 import { EntregaEstudio } from '../../components/Entrega';
+import { BotonesEstudio } from '../../components/VerEstudio';
 
 /** Seguimiento Indicado → Realizado → Informado → Entregado de los estudios de un paciente. */
 export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
@@ -27,7 +28,10 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
   const [informando, setInformando] = useState<Estudio | null>(null);
   const [error, setError] = useState('');
 
-  const lista = estudios ?? [];
+  const [verBorrados, setVerBorrados] = useState(false);
+  const borrados = (estudios ?? []).filter((e) => e.borrado);
+  // Los borrados no se ven (administración puede mostrarlos).
+  const lista = (estudios ?? []).filter((e) => !e.borrado || (verBorrados && rol === 'ADMIN'));
   const cuenta = (e: EstadoEstudio) => lista.filter((x) => x.estado === e).length;
   const informados = cuenta('INFORMADO');
   const porcentaje = lista.length ? Math.round((informados / lista.length) * 100) : 0;
@@ -84,7 +88,7 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
               return (
                 <div key={e.id} className="seg-fila" style={{ borderRightColor: est.color }}>
                   <div>
-                    <div className="seg-fila__titulo">{e.tipo}{e.archivoNombre ? ' 📎' : ''}</div>
+                    <div className="seg-fila__titulo">{e.tipo}{e.archivoNombre ? ' 📎' : ''}{e.borrado ? <span className="texto-suave"> · 🗑 borrado por {e.borradoPorNombre}</span> : null}</div>
                     <div className="texto-suave">{fechaConDia(e.fecha)} · {e.profesional}{e.solicitante ? ` · Solicitó: ${e.solicitante}` : ''}</div>
                     {e.motivo && <div className="texto-suave">Motivo: {e.motivo}</div>}
                     {e.estado === 'ANULADO' && <div className="texto-suave">Anulado por {e.anuladoPorNombre}: {e.anuladoMotivo}</div>}
@@ -100,10 +104,16 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
                     {e.estado === 'INFORMADO' && <AccionesEstudio estudio={e} conAviso />}
                     <EntregaEstudio estudio={e} />
                     {puedeAnularEstudio(rol, e) && <button type="button" className="btn btn-outline btn-chico" data-sonido onClick={() => void anular(e)} title="Anular (no se borra)" aria-label={`Anular el estudio ${e.tipo}`}>Anular</button>}
+                    <BotonesEstudio estudio={e} alCambiar={refrescar} />
                   </div>
                 </div>
               );
             })}
+            {rol === 'ADMIN' && borrados.length > 0 && (
+              <button type="button" className="btn btn-outline btn-chico" onClick={() => setVerBorrados((v) => !v)}>
+                {verBorrados ? 'Ocultar borrados' : `🗑 Mostrar borrados (${borrados.length})`}
+              </button>
+            )}
           </div>
           <aside className="seguimiento__resumen" aria-label="Resumen">
             <div className="seguimiento__numero">{informados} de {lista.length}</div>

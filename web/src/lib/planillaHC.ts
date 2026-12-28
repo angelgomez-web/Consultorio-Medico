@@ -68,6 +68,9 @@ export const MODELOS: Record<ModeloPlanilla, { titulo: string; campos: CampoPlan
   },
 };
 
+/** Campos del modelo PAMI que se escriben en la historia (los datos personales salen de la ficha). */
+export const CAMPOS_PAMI_HISTORIA = ['enfermedad', 'protocolo', 'rx', 'ecg', 'otros', 'diagnosticos', 'practica', 'internacion', 'objetivos', 'medico', 'acompanante', 'razones', 'observaciones'];
+
 export const modeloPorObraSocial = (os?: string): ModeloPlanilla => (/pami/i.test(os ?? '') ? 'pami' : 'interconsulta');
 
 const fechaDMA = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : iso ?? '');

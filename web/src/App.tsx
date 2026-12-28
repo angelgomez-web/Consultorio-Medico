@@ -73,7 +73,7 @@ const router = createBrowserRouter([{
       { path: 'historias', element: <Navigate to="/intranet/pacientes" replace /> },
       { path: 'historias/:dni', element: <IrAPestana pestana="ficha" /> },
       { path: 'estudios', element: conCarga(<Estudios />) },
-      { path: 'documentos', element: <RutaProtegida roles={['MEDICO', 'ADMIN']}>{conCarga(<Documentos />)}</RutaProtegida> },
+      { path: 'documentos', element: <RutaProtegida roles={['MEDICO', 'RECEPCIONISTA', 'ADMIN']}>{conCarga(<Documentos />)}</RutaProtegida> },
       { path: 'estadisticas', element: conCarga(<Estadisticas />) },
       { path: 'horarios', element: conCarga(<Horarios />) },
       { path: 'feriados', element: conCarga(<Feriados />) },

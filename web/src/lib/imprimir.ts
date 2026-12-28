@@ -42,10 +42,10 @@ export function imprimirDocumento(d: DocumentoClinico): void {
     <p><strong>Fecha:</strong> ${e(fechaConDia(d.fecha))}</p>
     <div class="texto">${d.tipo === 'receta' ? '<strong>Rp/</strong>\n' : ''}${e(d.texto)}</div>
     <div class="firma">
-      ${firma ? `<img src="${firma}" alt="Firma"/>` : ''}
+      ${firma ? `<img src="${firma}" alt="Firma"/>` : '<div style="height:70px"></div>'}
       <strong>${e(d.medicoNombre)}</strong><br/>
       ${d.medicoMatricula ? `<span>${e(d.medicoMatricula)}</span><br/>` : ''}
-      <span style="font-size:0.85rem;color:#475569;">Firma digital</span>
+      <span style="font-size:0.85rem;color:#475569;">${firma ? 'Firma digital' : 'Firma y sello'}</span>
     </div>
   </div>`);
 }

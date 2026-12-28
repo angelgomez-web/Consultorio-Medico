@@ -20,10 +20,12 @@ import { AsignarTurno } from './AsignarTurno';
 import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
 import { SeguimientoEstudios } from './SeguimientoEstudios';
 import { avisar, confirmar, preguntar } from '../../lib/dialogos';
-import { PestanaHistoria } from './Historias';
+import { PestanaEvoluciones, PestanaHistoria, PestanaRecetas } from './Historias';
 
 const PESTANAS = [
   { id: 'ficha', icono: '📋', nombre: 'Ficha e historia clínica', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'evoluciones', icono: '📝', nombre: 'Evoluciones', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'recetas', icono: '💊', nombre: 'Recetas', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'estudios', icono: '🔬', nombre: 'Estudios', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'turnos', icono: '📅', nombre: 'Turnos', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
 ] as const;
@@ -80,6 +82,8 @@ export function PacienteDetalle() {
             <PestanaHistoria paciente={paciente} alCambiarPendiente={setPendHistoria} />
           </>
         )}
+        {actual.id === 'evoluciones' && <PestanaEvoluciones paciente={paciente} alCambiarPendiente={setPendHistoria} />}
+        {actual.id === 'recetas' && <PestanaRecetas paciente={paciente} />}
         {actual.id === 'estudios' && <SeguimientoEstudios paciente={paciente} />}
         {actual.id === 'turnos' && <HistorialTurnos dni={paciente.dni} />}
       </div>
@@ -115,9 +119,7 @@ function EncabezadoPaciente({ paciente }: { paciente: Paciente }) {
       <div className="fila-botones">
         {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="boton-wa">📲 WhatsApp</a>}
         {!paciente.archivado && <AsignarTurno dniInicial={paciente.dni} />}
-        <SiRol roles={['MEDICO']}>
-          <Link to={`/intranet/documentos?paciente=${paciente.dni}`} className="btn-nav-pill btn-nav-outline">💊 Hacer receta</Link>
-        </SiRol>
+        <Link to={`/intranet/pacientes/${paciente.dni}/recetas`} className="btn-nav-pill btn-nav-outline">💊 Hacer receta</Link>
         <SiRol roles={['ADMIN']}><MasAcciones paciente={paciente} /></SiRol>
       </div>
       {paciente.archivado && (
@@ -401,7 +403,7 @@ export function DocumentosDelPaciente({ dni }: { dni: string }) {
       <h3>Recetas y documentos ({docs?.length ?? 0})</h3>
       {isLoading ? <Cargando /> : !docs?.length ? <Vacio>Sin documentos emitidos.</Vacio> : docs.map((d) => (
         <div key={d.id} className="tarjeta-item" style={{ borderLeftColor: '#16a34a' }}>
-          <div><strong>{TIPOS_DOCUMENTO[d.tipo]}</strong> · {fechaConDia(d.fecha)} · {d.medicoNombre}</div>
+          <div><strong>{TIPOS_DOCUMENTO[d.tipo]}</strong> · {fechaConDia(d.fecha)} · {d.medicoNombre}{d.emitidoPorNombre ? ` · cargó ${d.emitidoPorNombre}` : ''}</div>
           <button type="button" className="btn btn-outline" onClick={() => imprimirDocumento(d)}>🖨️ Imprimir</button>
         </div>
       ))}

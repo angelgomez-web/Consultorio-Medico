@@ -707,11 +707,23 @@ service cloud.firestore {
 
     // ---------- Historias clínicas (id = DNI del paciente) ----------
     // Información clínica sensible: solo los médicos que atienden al paciente, y administración.
+    // Modelo de historia clínica de PAMI: solo esos campos, cada uno texto de hasta 2000 letras.
+    function campoPami(p, k) { return !(k in p) || (p[k] is string && p[k].size() <= 2000); }
+    function pamiValido(d) {
+      return !('pami' in d) || (d.pami is map
+        && d.pami.keys().hasOnly(['enfermedad', 'protocolo', 'rx', 'ecg', 'otros', 'diagnosticos', 'practica', 'internacion', 'objetivos', 'medico', 'acompanante', 'razones', 'observaciones'])
+        && campoPami(d.pami, 'enfermedad') && campoPami(d.pami, 'protocolo') && campoPami(d.pami, 'rx') && campoPami(d.pami, 'ecg')
+        && campoPami(d.pami, 'otros') && campoPami(d.pami, 'diagnosticos') && campoPami(d.pami, 'practica') && campoPami(d.pami, 'internacion')
+        && campoPami(d.pami, 'objetivos') && campoPami(d.pami, 'medico') && campoPami(d.pami, 'acompanante') && campoPami(d.pami, 'razones')
+        && campoPami(d.pami, 'observaciones'));
+    }
+
     match /historias/{dni} {
       allow read: if gestiona() || atiendeA(dni);
       allow create, update: if (atiendeA(dni) || esAdmin())
         && request.resource.data.pacienteId == dni
-        && textoCorto('antecedentes', 20000) && textoCorto('alergias', 2000) && textoCorto('medicacionActual', 5000);
+        && textoCorto('antecedentes', 20000) && textoCorto('alergias', 2000) && textoCorto('medicacionActual', 5000)
+        && pamiValido(request.resource.data);
       // La historia clínica no se borra nunca (Ley 26.529: se conserva al menos 10 años).
       allow delete: if false;
 
@@ -815,11 +827,12 @@ service cloud.firestore {
     // ---------- Documentos clínicos: recetas, certificados, informes ----------
     // Solo los emite un médico que atiende al paciente, quedan firmados a su nombre y no se modifican.
     match /documentos/{documentoId} {
-      allow read: if esAdmin()
+      allow read: if gestiona()
         || (esMedico() && resource.data.get('medicoUid', null) == miUid())
         || atiendeA(resource.data.pacienteId)
         || (esPaciente() && resource.data.pacienteId == miPacienteId());
-      allow create: if atiendeA(request.resource.data.pacienteId)
+      // El médico del paciente, o recepción / administración a nombre de un médico (que firma a mano)
+      allow create: if (atiendeA(request.resource.data.pacienteId) || gestiona())
         && request.resource.data.medicoUid == miUid()
         && request.resource.data.tipo in ['receta', 'certificado', 'riesgo', 'ecg']
         && request.resource.data.pacienteUid == uidDePaciente(request.resource.data.pacienteId)

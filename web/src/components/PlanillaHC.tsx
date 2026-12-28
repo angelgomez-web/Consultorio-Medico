@@ -4,13 +4,13 @@ import { useUsuario } from '../auth/AuthContext';
 import { mensajeError } from '../lib/errores';
 import { calcularEdad, fechaConDia, hoyLocal } from '../lib/fechas';
 import {
-  descargarPlanilla, enviarPlanilla, imprimirPlanilla, MODELOS, modeloPorObraSocial, nombrePlanilla, pdfPlanilla, textoPlanilla, type ModeloPlanilla,
+  CAMPOS_PAMI_HISTORIA, descargarPlanilla, enviarPlanilla, imprimirPlanilla, MODELOS, modeloPorObraSocial, nombrePlanilla, pdfPlanilla, textoPlanilla, type ModeloPlanilla,
 } from '../lib/planillaHC';
 import type { HistoriaClinica, Paciente } from '../types';
 import { Aviso, Campo, Modal } from './ui';
 
 /** Datos que ya tenemos del paciente, para que la planilla salga casi completa. */
-async function precargar(modelo: ModeloPlanilla, p: Paciente, h: HistoriaClinica | undefined, medico: string): Promise<Record<string, string>> {
+export async function precargar(modelo: ModeloPlanilla, p: Paciente, h: HistoriaClinica | undefined, medico: string): Promise<Record<string, string>> {
   const [estudios, medidas] = await Promise.all([
     estudiosDePaciente(p.dni).catch(() => []),
     listarMediciones(p.dni).catch(() => []),
@@ -63,7 +63,11 @@ export function BotonPlanillaHC({ paciente, historia, alGuardarEvolucion }: { pa
     if (!abierto) return;
     let vivo = true;
     setV(null);
-    void precargar(modelo, paciente, historia, rol === 'MEDICO' ? usuario.nombre : '').then((d) => { if (vivo) setV(d); });
+    void precargar(modelo, paciente, historia, rol === 'MEDICO' ? usuario.nombre : '').then((d) => {
+      // En PAMI, lo que ya está escrito en la historia manda sobre lo sugerido
+      const escrito = modelo === 'pami' ? Object.fromEntries(Object.entries(historia?.pami ?? {}).filter(([, x]) => x.trim())) : {};
+      if (vivo) setV({ ...d, ...escrito });
+    });
     return () => { vivo = false; };
   }, [abierto, modelo, paciente, historia, rol, usuario.nombre]);
 
@@ -98,8 +102,8 @@ export function BotonPlanillaHC({ paciente, historia, alGuardarEvolucion }: { pa
   const def = MODELOS[modelo];
   return (
     <>
-      <button type="button" className="btn btn-outline" onClick={() => { setModelo(modeloPorObraSocial(paciente.obraSocial)); setGuardarEvol(true); setMensaje(null); setAbierto(true); }}>
-        🖨️ {esPami ? 'Historia clínica PAMI' : 'Interconsulta y ECG'}
+      <button type="button" className="btn btn-outline" onClick={() => { setModelo('interconsulta'); setGuardarEvol(true); setMensaje(null); setAbierto(true); }}>
+        🖨️ {esPami ? 'Historia común (Interconsulta y ECG)' : 'Interconsulta y ECG'}
       </button>
       <Modal titulo={`${def.titulo} · ${paciente.nombre}`} abierto={abierto} alCerrar={() => setAbierto(false)} ancho={720}>
         <div className="pestanas planilla__modelos" role="tablist">
@@ -147,5 +151,88 @@ export function BotonPlanillaHC({ paciente, historia, alGuardarEvolucion }: { pa
         <p className="texto-suave">Fecha de la planilla: {v?.fecha ? fechaConDia(v.fecha) : '—'}. Sale lista para firma y sello{rol === 'MEDICO' && usuario.firmaDigital ? ' (con tu firma digital)' : ''}.</p>
       </Modal>
     </>
+  );
+}
+
+/**
+ * Pacientes de PAMI: el modelo de historia clínica de PAMI dentro de la historia, para completarlo.
+ * Lo vacío muestra lo que sugiere el sistema (estudios, médico); se guarda con "Guardar en la historia clínica".
+ */
+export function HistoriaPami({ paciente, historia, valores, alCambiar, editable }: {
+  paciente: Paciente; historia?: HistoriaClinica; valores: Record<string, string>; alCambiar: (v: Record<string, string>) => void; editable: boolean;
+}) {
+  const { usuario, rol } = useUsuario();
+  const [sugeridos, setSugeridos] = useState<Record<string, string>>({});
+  const [ocupado, setOcupado] = useState('');
+  const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+
+  useEffect(() => {
+    let vivo = true;
+    void precargar('pami', paciente, historia, rol === 'MEDICO' ? usuario.nombre : '').then((d) => { if (vivo) setSugeridos(d); });
+    return () => { vivo = false; };
+  }, [paciente, historia, rol, usuario.nombre]);
+
+  const valor = (k: string) => valores[k] ?? sugeridos[k] ?? '';
+  const set = (k: string, x: string) => {
+    // Al escribir el primero, se fijan también los sugeridos (así quedan guardados)
+    const base = Object.fromEntries(CAMPOS_PAMI_HISTORIA.map((c) => [c, valor(c)]));
+    alCambiar({ ...base, ...valores, [k]: x });
+  };
+
+  async function hacer(accion: 'descargar' | 'whatsapp' | 'imprimir') {
+    setOcupado(accion);
+    setMensaje(null);
+    try {
+      const v = { ...sugeridos, ...Object.fromEntries(CAMPOS_PAMI_HISTORIA.map((c) => [c, valor(c)])), fecha: hoyLocal() };
+      const blob = await pdfPlanilla('pami', v, rol === 'MEDICO' ? usuario.firmaDigital : undefined);
+      const nombre = nombrePlanilla('pami', v);
+      if (accion === 'descargar') descargarPlanilla(blob, nombre);
+      else if (accion === 'imprimir') imprimirPlanilla(blob);
+      else {
+        const r = await enviarPlanilla(blob, nombre, paciente.telefono, paciente.nombre, v.fecha);
+        if (r === 'whatsapp') setMensaje({ tipo: 'ok', texto: 'Se descargó el PDF y se abrió WhatsApp: adjuntalo con el clip 📎.' });
+        if (r === 'descargado') setMensaje({ tipo: 'ok', texto: 'El paciente no tiene teléfono cargado: se descargó el PDF.' });
+      }
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: mensajeError(e) });
+    } finally {
+      setOcupado('');
+    }
+  }
+
+  const campos = MODELOS.pami.campos.filter((c) => CAMPOS_PAMI_HISTORIA.includes(c.k));
+  return (
+    <div className="historia-pami">
+      <div className="historia-pami__cabecera">
+        <h3>🏛️ Historia clínica PAMI</h3>
+        <div className="fila-botones">
+          <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void hacer('imprimir')}>{ocupado === 'imprimir' ? 'Preparando…' : '🖨️ Imprimir'}</button>
+          <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void hacer('descargar')}>{ocupado === 'descargar' ? 'Preparando…' : '⬇️ PDF'}</button>
+          <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void hacer('whatsapp')}>{ocupado === 'whatsapp' ? 'Preparando…' : '💬 WhatsApp'}</button>
+        </div>
+      </div>
+      <p className="historia-pami__datos">
+        <span><strong>Apellido y Nombre:</strong> {paciente.nombre}</span>
+        <span><strong>N° de Afiliado:</strong> {paciente.nroAfiliado || <em className="texto-suave">falta en la ficha</em>}</span>
+        <span><strong>Edad:</strong> {calcularEdad(paciente.fechaNacimiento) || <em className="texto-suave">falta fecha de nacimiento</em>}</span>
+        <span><strong>DNI N°:</strong> {paciente.dni}</span>
+      </p>
+      {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
+      <fieldset disabled={!editable} className="grupo grupo--sin-borde planilla__campos">
+        {campos.map((c) => (
+          <div key={c.k} className={c.k === 'internacion' || c.k === 'acompanante' || c.k === 'razones' || c.k === 'medico' ? '' : 'planilla__ancho'}>
+            <Campo etiqueta={c.etiqueta}>
+              {c.opciones ? (
+                <select value={valor(c.k)} onChange={(e) => set(c.k, e.target.value)}>{c.opciones.map((o) => <option key={o}>{o}</option>)}</select>
+              ) : (c.lineas ?? 1) > 1 ? (
+                <textarea rows={c.lineas! - 1} maxLength={2000} value={valor(c.k)} onChange={(e) => set(c.k, e.target.value)} />
+              ) : (
+                <input maxLength={2000} value={valor(c.k)} onChange={(e) => set(c.k, e.target.value)} />
+              )}
+            </Campo>
+          </div>
+        ))}
+      </fieldset>
+    </div>
   );
 }

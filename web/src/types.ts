@@ -208,6 +208,8 @@ export interface HistoriaClinica {
   antecedentes: string;
   alergias: string;
   medicacionActual: string;
+  /** Pacientes de PAMI: lo clínico del modelo de historia clínica de PAMI (enfermedad actual, diagnósticos, etc.). */
+  pami?: Record<string, string>;
 }
 
 export interface Evolucion {
@@ -232,6 +234,9 @@ export interface DocumentoClinico {
   medicoNombre: string;
   medicoMatricula?: string;
   firmaDigital?: string;
+  /** Si la emitió recepción o administración a nombre de un médico. */
+  emitidoPorNombre?: string;
+  medicoId?: string;
 }
 
 export interface Slot {

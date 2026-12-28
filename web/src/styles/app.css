@@ -1031,3 +1031,10 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .planilla__campos { display: grid; grid-template-columns: 1fr 1fr; gap: 0 0.9rem; }
 .planilla__ancho { grid-column: 1 / -1; }
 @media (max-width: 560px) { .planilla__campos { grid-template-columns: 1fr; } }
+
+/* Historia clínica PAMI dentro de la historia */
+.historia-pami { border: 1.5px solid #c7cbe8; background: #f7f8fd; border-radius: 12px; padding: 0.8rem 1rem; margin-bottom: 1rem; }
+.historia-pami__cabecera { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.historia-pami__cabecera h3 { margin: 0; }
+.historia-pami__datos { display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; margin: 0.6rem 0; font-size: 0.92rem; }
+.pestanas--ficha { overflow-x: auto; scrollbar-width: thin; }

@@ -933,8 +933,10 @@ export async function emitirDocumento(params: {
   texto: string;
   medico: Usuario;
   matricula: string;
+  /** Recepción o administración: el médico a nombre de quien sale (firma a mano). */
+  aNombreDe?: { id: string; nombre: string };
 }): Promise<DocumentoClinico> {
-  const { paciente, medico } = params;
+  const { paciente, medico, aNombreDe } = params;
   const datos = {
     tipo: params.tipo,
     pacienteId: paciente.dni,
@@ -944,9 +946,10 @@ export async function emitirDocumento(params: {
     texto: params.texto,
     fecha: hoyLocal(),
     medicoUid: medico.uid,
-    medicoNombre: medico.nombre,
+    medicoNombre: aNombreDe ? aNombreDe.nombre : medico.nombre,
     medicoMatricula: params.matricula,
-    firmaDigital: medico.firmaDigital ?? '',
+    firmaDigital: aNombreDe ? '' : medico.firmaDigital ?? '',
+    ...(aNombreDe ? { medicoId: aNombreDe.id, emitidoPorNombre: medico.nombre } : {}),
   };
   const r = await addDoc(collection(db, 'documentos'), { ...datos, creadoEn: serverTimestamp() });
   return { id: r.id, ...datos };

@@ -618,6 +618,18 @@ describe('información clínica', () => {
     await assertFails(getDoc(doc(otroPaciente().firestore(), 'documentos/d1')));
     await assertFails(updateDoc(doc(medico().firestore(), 'documentos/d1'), { texto: 'otro' }));
   });
+  it('recetas: recepción la emite a nombre de un médico (queda registrado quién la cargó) y la puede ver', async () => {
+    const receta = { pacienteId: '11111111', pacienteUid: 'uid-pac', tipo: 'receta', texto: 'x', creadoEn: serverTimestamp(), medicoId: 'm1', emitidoPorNombre: 'Recepción' };
+    await assertFails(setDoc(doc(recepcion().firestore(), 'documentos/r1'), { ...receta, medicoUid: 'uid-med' }));
+    await assertSucceeds(setDoc(doc(recepcion().firestore(), 'documentos/r2'), { ...receta, medicoUid: 'uid-rec' }));
+    await assertSucceeds(getDoc(doc(recepcion().firestore(), 'documentos/d1')));
+  });
+  it('historia PAMI: solo sus campos y textos acotados', async () => {
+    const h = { pacienteId: '11111111', antecedentes: '', alergias: '', medicacionActual: '' };
+    await assertSucceeds(setDoc(doc(medico().firestore(), 'historias/11111111'), { ...h, pami: { enfermedad: 'Disnea', internacion: 'NO' } }));
+    await assertFails(setDoc(doc(medico().firestore(), 'historias/11111111'), { ...h, pami: { otraCosa: 'x' } }));
+    await assertFails(setDoc(doc(medico().firestore(), 'historias/11111111'), { ...h, pami: { enfermedad: 'x'.repeat(2001) } }));
+  });
   it('un paciente ve sus estudios y no los de otro', async () => {
     await assertSucceeds(getDoc(doc(paciente().firestore(), 'estudios/s1')));
     await assertSucceeds(getDocs(query(collection(paciente().firestore(), 'estudios'), where('pacienteId', '==', '11111111'))));

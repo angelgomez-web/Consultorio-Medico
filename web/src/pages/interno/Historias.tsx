@@ -10,7 +10,9 @@ import type { HistoriaClinica as HC, Paciente } from '../../types';
 import { DocumentosDelPaciente } from './PacienteDetalle';
 import { calcularImc, clasificarImc, formatoImc } from '../../logic/imc';
 import { BuscadorPacientes } from './Pacientes';
-import { BotonPlanillaHC } from '../../components/PlanillaHC';
+import { EmitirDocumento } from './Documentos';
+import { BotonPlanillaHC, HistoriaPami } from '../../components/PlanillaHC';
+import { modeloPorObraSocial } from '../../lib/planillaHC';
 
 export function Historias() {
   return <BuscadorPacientes titulo="📋 Historias clínicas" destino={(dni) => `/intranet/pacientes/${dni}/ficha`} permitirAlta={false} />;
@@ -19,19 +21,17 @@ export function Historias() {
 /** Pestaña "Historia clínica": antecedentes, alergias, medicación, mediciones, evoluciones y documentos. */
 export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Paciente; alCambiarPendiente: (v: boolean) => void }) {
   const dni = paciente.dni;
-  const { usuario, rol } = useUsuario();
+  const { rol } = useUsuario();
   const puedeEscribir = rol === 'MEDICO' || rol === 'ADMIN';
   const qc = useQueryClient();
   const historia = useQuery({ queryKey: ['historia', dni], queryFn: () => obtenerHistoria(dni) });
-  const evoluciones = useQuery({ queryKey: ['evoluciones', dni], queryFn: () => listarEvoluciones(dni) });
 
   const [base, setBase] = useState<HC | null>(null);
-  const [nuevaEvolucion, setNuevaEvolucion] = useState('');
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
   useEffect(() => { if (historia.data) setBase(historia.data); }, [historia.data]);
 
-  const pendiente = !!base && (JSON.stringify(base) !== JSON.stringify(historia.data) || nuevaEvolucion.trim() !== '');
+  const pendiente = !!base && (JSON.stringify(base) !== JSON.stringify(historia.data));
   useEffect(() => { alCambiarPendiente(pendiente); }, [pendiente, alCambiarPendiente]);
   useEffect(() => () => alCambiarPendiente(false), [alCambiarPendiente]);
 
@@ -42,11 +42,8 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
     setGuardando(true);
     setMensaje(null);
     try {
-      if (JSON.stringify(base) !== JSON.stringify(historia.data)) await guardarHistoria(base!);
-      if (nuevaEvolucion.trim()) await agregarEvolucion(dni, nuevaEvolucion.trim(), usuario.nombre, usuario.uid);
-      setNuevaEvolucion('');
+      await guardarHistoria(base!);
       await qc.invalidateQueries({ queryKey: ['historia', dni] });
-      await qc.invalidateQueries({ queryKey: ['evoluciones', dni] });
       setMensaje({ tipo: 'ok', texto: 'Historia clínica guardada.' });
     } catch (err) {
       setMensaje({ tipo: 'error', texto: mensajeError(err) });
@@ -55,13 +52,20 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
     }
   }
 
+  const esPami = modeloPorObraSocial(paciente.obraSocial) === 'pami';
   return (
     <>
+      <Mediciones paciente={paciente} puedeEscribir={puedeEscribir} />
+
       <div className="titulo-historia__fila">
         <h2 className="titulo-historia">📋 Historia clínica</h2>
         <BotonPlanillaHC paciente={paciente} historia={historia.data} alGuardarEvolucion={() => qc.invalidateQueries({ queryKey: ['evoluciones', dni] })} />
       </div>
       <form className="card" onSubmit={guardar}>
+        {esPami && (
+          <HistoriaPami paciente={paciente} historia={historia.data} valores={base.pami ?? {}} editable={puedeEscribir}
+            alCambiar={(pami) => setBase({ ...base, pami })} />
+        )}
         <h3>Antecedentes</h3>
         <fieldset disabled={!puedeEscribir} className="grupo grupo--sin-borde">
           <Campo etiqueta="Antecedentes patológicos / cardiovasculares">
@@ -73,21 +77,60 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
             </Campo>
             <Campo etiqueta="Medicación actual"><input value={base.medicacionActual} onChange={(e) => setBase({ ...base, medicacionActual: e.target.value })} /></Campo>
           </div>
-          {puedeEscribir && (
-            <Campo etiqueta="Nueva evolución / nota de consulta" ayuda="Las evoluciones quedan registradas con tu nombre y la fecha, y no se pueden editar ni borrar.">
-              <textarea rows={4} value={nuevaEvolucion} onChange={(e) => setNuevaEvolucion(e.target.value)} placeholder="Escribí la evolución del día..." />
-            </Campo>
-          )}
         </fieldset>
         {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
         {!puedeEscribir && <p className="texto-suave">Solo lectura: escriben en la historia clínica el médico y administración.</p>}
         {puedeEscribir && <button type="submit" className="btn btn-primary" disabled={guardando || !pendiente}>{guardando ? 'Guardando...' : pendiente ? 'Guardar en la historia clínica' : 'Sin cambios'}</button>}
       </form>
 
-      <Mediciones paciente={paciente} puedeEscribir={puedeEscribir} />
+    </>
+  );
+}
 
+/** Pestaña "Evoluciones": la nota de cada consulta. Se agregan, no se editan ni se borran. */
+export function PestanaEvoluciones({ paciente, alCambiarPendiente }: { paciente: Paciente; alCambiarPendiente: (v: boolean) => void }) {
+  const dni = paciente.dni;
+  const { usuario, rol } = useUsuario();
+  const puedeEscribir = rol === 'MEDICO' || rol === 'ADMIN';
+  const qc = useQueryClient();
+  const evoluciones = useQuery({ queryKey: ['evoluciones', dni], queryFn: () => listarEvoluciones(dni) });
+  const [texto, setTexto] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
+  useEffect(() => { alCambiarPendiente(texto.trim() !== ''); }, [texto, alCambiarPendiente]);
+  useEffect(() => () => alCambiarPendiente(false), [alCambiarPendiente]);
+
+  async function guardar(e: FormEvent) {
+    e.preventDefault();
+    if (!texto.trim()) return;
+    setGuardando(true);
+    setMensaje(null);
+    try {
+      await agregarEvolucion(dni, texto.trim(), usuario.nombre, usuario.uid);
+      setTexto('');
+      await qc.invalidateQueries({ queryKey: ['evoluciones', dni] });
+      setMensaje({ tipo: 'ok', texto: 'Evolución guardada.' });
+    } catch (err) {
+      setMensaje({ tipo: 'error', texto: mensajeError(err) });
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <>
+      <h2 className="titulo-historia">📝 Evoluciones</h2>
+      {puedeEscribir && (
+        <form className="card" onSubmit={guardar}>
+          <Campo etiqueta="Nueva evolución / nota de consulta" ayuda="Las evoluciones quedan registradas con tu nombre y la fecha, y no se pueden editar ni borrar.">
+            <textarea rows={4} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Escribí la evolución del día..." />
+          </Campo>
+          {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
+          <button type="submit" className="btn btn-primary" disabled={guardando || !texto.trim()}>{guardando ? 'Guardando...' : 'Guardar evolución'}</button>
+        </form>
+      )}
       <div className="card">
-        <h3>Evoluciones ({evoluciones.data?.length ?? 0})</h3>
+        <h3>Anteriores ({evoluciones.data?.length ?? 0})</h3>
         {evoluciones.isLoading ? <Cargando /> : !evoluciones.data?.length ? <Vacio>Todavía no hay evoluciones.</Vacio> : evoluciones.data.map((ev) => (
           <article key={ev.id} className="evolucion">
             <header><strong>{fechaConDia(ev.fecha)}</strong> — {ev.profesional}</header>
@@ -95,8 +138,17 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
           </article>
         ))}
       </div>
+    </>
+  );
+}
 
-      <DocumentosDelPaciente dni={dni} />
+/** Pestaña "Recetas": recetas y documentos emitidos; el médico hace una nueva desde acá. */
+export function PestanaRecetas({ paciente }: { paciente: Paciente }) {
+  return (
+    <>
+      <h2 className="titulo-historia">💊 Recetas y documentos</h2>
+      {!paciente.archivado && <EmitirDocumento pacienteFijo={paciente} />}
+      <DocumentosDelPaciente dni={paciente.dni} />
     </>
   );
 }

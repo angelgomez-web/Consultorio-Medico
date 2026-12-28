@@ -637,6 +637,19 @@ describe('información clínica', () => {
     await assertFails(deleteDoc(doc(recepcion().firestore(), 'historias/11111111/planillas/p1')));
     await assertFails(getDoc(doc(paciente().firestore(), 'historias/11111111/planillas/p1')));
   });
+  it('planillas guardadas: médico, recepción y administrador las "borran" (quedan anuladas, no se eliminan)', async () => {
+    const p = { modelo: 'interconsulta', valores: { nombre: 'X' }, fecha: '2026-12-28', autorNombre: 'Rec', creadoEn: serverTimestamp() };
+    const anular = (uid: string) => ({ anulada: true, anuladaPorUid: uid, anuladaPorNombre: 'Alguien', anuladaEn: serverTimestamp() });
+    for (const [i, quien, uid] of [[1, recepcion, 'uid-rec'], [2, medico, 'uid-med'], [3, admin, 'uid-adm']] as const) {
+      await assertSucceeds(setDoc(doc(recepcion().firestore(), `historias/11111111/planillas/b${i}`), { ...p, autorUid: 'uid-rec' }));
+      await assertSucceeds(updateDoc(doc(quien().firestore(), `historias/11111111/planillas/b${i}`), anular(uid)));
+    }
+    await assertSucceeds(setDoc(doc(recepcion().firestore(), 'historias/11111111/planillas/b4'), { ...p, autorUid: 'uid-rec' }));
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'historias/11111111/planillas/b4'), anular('uid-med')));
+    await assertFails(updateDoc(doc(recepcion().firestore(), 'historias/11111111/planillas/b4'), { ...anular('uid-rec'), anulada: false }));
+    await assertFails(updateDoc(doc(paciente().firestore(), 'historias/11111111/planillas/b4'), anular('uid-pac')));
+    await assertFails(deleteDoc(doc(admin().firestore(), 'historias/11111111/planillas/b4')));
+  });
   it('historia PAMI: solo sus campos y textos acotados', async () => {
     const h = { pacienteId: '11111111', antecedentes: '', alergias: '', medicacionActual: '' };
     await assertSucceeds(setDoc(doc(medico().firestore(), 'historias/11111111'), { ...h, pami: { enfermedad: 'Disnea', internacion: 'NO' } }));

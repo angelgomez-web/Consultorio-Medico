@@ -966,13 +966,21 @@ export interface PlanillaGuardada {
   actualizadoPorNombre?: string;
   creadoEn?: { toMillis(): number };
   actualizadoEn?: { toMillis(): number };
+  anulada?: boolean;
 }
 
 /** Las planillas guardadas de un paciente, la más nueva primero. */
 export async function listarPlanillas(dni: string, modelo: string): Promise<PlanillaGuardada[]> {
   const snap = await getDocs(query(collection(db, 'historias', dni, 'planillas'), where('modelo', '==', modelo), limit(200)));
-  return snap.docs.map((d) => conId<PlanillaGuardada>(d))
+  return snap.docs.map((d) => conId<PlanillaGuardada>(d)).filter((p) => !p.anulada)
     .sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? '') || (b.creadoEn?.toMillis() ?? 0) - (a.creadoEn?.toMillis() ?? 0));
+}
+
+/** "Borra" una planilla guardada (por ejemplo, de prueba): queda anulada en el registro y no se muestra más. */
+export async function anularPlanilla(dni: string, id: string, quien: Quien): Promise<void> {
+  await updateDoc(doc(db, 'historias', dni, 'planillas', id), {
+    anulada: true, anuladaPorUid: quien.uid, anuladaPorNombre: quien.nombre, anuladaEn: serverTimestamp(),
+  });
 }
 
 /** Crea la planilla o, si ya tiene id, guarda la corrección (queda quién la corrigió). Devuelve el id. */

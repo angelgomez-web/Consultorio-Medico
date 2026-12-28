@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { agregarEvolucion, crearEstudio, estudiosDePaciente, guardarPlanilla, listarMediciones, listarPlanillas, type PlanillaGuardada } from '../api/datos';
+import { agregarEvolucion, anularPlanilla, crearEstudio, estudiosDePaciente, guardarPlanilla, listarMediciones, listarPlanillas, type PlanillaGuardada } from '../api/datos';
 import { useUsuario } from '../auth/AuthContext';
 import { confirmar } from '../lib/dialogos';
 import { mensajeError } from '../lib/errores';
@@ -190,6 +190,22 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
     }
   }
 
+  async function borrar(p: PlanillaGuardada) {
+    if (!await confirmar(`¿Borrar la ${modelo === 'riesgo' ? 'planilla de riesgo quirúrgico' : 'interconsulta'} del ${fechaDMA(p.fecha)}? Por ejemplo, si fue una prueba. Deja de aparecer en la lista.`)) return;
+    setOcupado(`${p.id}-borrar`);
+    setMensaje(null);
+    try {
+      await anularPlanilla(paciente.dni, p.id, { uid: usuario.uid, nombre: usuario.nombre });
+      if (p.id === planillaId) { localStorage.removeItem(claveBorrador); await nueva(false); }
+      await qc.invalidateQueries({ queryKey: ['planillas', paciente.dni, modelo] });
+      setMensaje({ tipo: 'ok', texto: '🗑 Borrada. Si se había copiado a Evoluciones, eso queda (las evoluciones no se borran).' });
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: mensajeError(e) });
+    } finally {
+      setOcupado('');
+    }
+  }
+
   async function deLaLista(p: PlanillaGuardada, accion: 'descargar' | 'whatsapp' | 'imprimir') {
     setOcupado(`${p.id}-${accion}`);
     setMensaje(null);
@@ -292,6 +308,7 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
             <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'imprimir')}>🖨️ Imprimir</button>
             <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'descargar')}>⬇️ PDF</button>
             <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'whatsapp')}>💬 WhatsApp</button>
+            <button type="button" className="btn btn-outline btn-chico" style={{ color: '#b91c1c', borderColor: '#fca5a5' }} disabled={!!ocupado} onClick={() => void borrar(p)}>🗑 Borrar</button>
           </div>
         </div>
       ))}

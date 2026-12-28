@@ -762,6 +762,13 @@ service cloud.firestore {
           && request.resource.data.actualizadoPorUid == miUid()
           && request.resource.data.actualizadoEn == request.time
           && textoCorto('actualizadoPorNombre', 120);
+        // "Borrar" (por ejemplo una de prueba): no se elimina, queda anulada y deja de mostrarse.
+        allow update: if (gestiona() || atiendeA(dni))
+          && soloCambia(['anulada', 'anuladaPorUid', 'anuladaPorNombre', 'anuladaEn'])
+          && request.resource.data.anulada == true
+          && request.resource.data.anuladaPorUid == miUid()
+          && request.resource.data.anuladaEn == request.time
+          && textoCorto('anuladaPorNombre', 120);
         allow delete: if false;
       }
 

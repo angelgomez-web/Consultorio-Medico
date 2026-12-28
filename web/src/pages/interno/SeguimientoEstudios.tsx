@@ -159,7 +159,7 @@ export function fechaRealizado(e: Estudio): string {
 
 /** El último realizado de un tipo (para ver cuándo se hizo el anterior). */
 function ultimoRealizado(estudios: Estudio[], tipo: string): string {
-  return estudios.filter((e) => e.tipo === tipo && e.estado !== 'INDICADO').map(fechaRealizado).sort().pop() ?? '';
+  return estudios.filter((e) => e.tipo === tipo && e.estado !== 'INDICADO' && e.estado !== 'ANULADO' && !e.borrado).map(fechaRealizado).sort().pop() ?? '';
 }
 
 /** Orden de avance: el estado "más adelantado" de cada tipo de estudio del paciente. */
@@ -173,9 +173,15 @@ const TEXTO_ESTADO: Record<EstadoEstudio, string> = { ANULADO: 'Anulado', INDICA
 function MapaEstudios({ estudios, alElegir }: { estudios: Estudio[]; alElegir: (tipo: string) => void }) {
   const tipos = TIPOS_ESTUDIO.filter((t) => t.nombre !== 'Consulta');
   return (
-    <ul className="mapa-estudios" aria-label="Estudios del paciente">
+    <section className="mapa-estudios__marco" aria-labelledby="titulo-pedir-estudio">
+    <div className="mapa-estudios__cabecera">
+      <h4 id="titulo-pedir-estudio">➕ Pedir un estudio</h4>
+      <span className="texto-suave">Tocá el que querés indicar. El color muestra lo que ya tiene; el detalle está en la lista de abajo.</span>
+    </div>
+    <ul className="mapa-estudios" aria-label="Pedir un estudio">
       {tipos.map((t) => {
-        const deEste = estudios.filter((e) => e.tipo === t.nombre);
+        // Los anulados y borrados no cuentan.
+        const deEste = estudios.filter((e) => e.tipo === t.nombre && e.estado !== 'ANULADO' && !e.borrado);
         const mejor = deEste.reduce<EstadoEstudio | null>((m, e) => (!m || AVANCE[e.estado] > AVANCE[m] ? e.estado : m), null);
         const ultimo = ultimoRealizado(estudios, t.nombre);
         const clase = mejor ? `mapa-estudio mapa-estudio--${mejor.toLowerCase()}` : 'mapa-estudio mapa-estudio--apagado';
@@ -183,18 +189,21 @@ function MapaEstudios({ estudios, alElegir }: { estudios: Estudio[]; alElegir: (
           <li key={t.nombre}>
             <button type="button" className={clase} style={{ ['--color-estudio' as string]: t.color, ['--fondo-estudio' as string]: t.bg }}
               onClick={() => alElegir(t.nombre)}
-              title={mejor ? `${t.nombre}: ${TEXTO_ESTADO[mejor]}. Tocá para indicar otro.` : `${t.nombre}: sin pedir. Tocá para indicarlo.`}>
+              title={mejor ? `${t.nombre}: ${TEXTO_ESTADO[mejor]}. Tocá para pedir otro.` : `${t.nombre}: sin pedir. Tocá para pedirlo.`}
+              aria-label={`Pedir ${t.nombre}${mejor ? ` (ya tiene: ${TEXTO_ESTADO[mejor]})` : ''}`}>
               <span className="mapa-estudio__dibujo"><IlustracionEstudio tipo={t.nombre} tam={64} /></span>
               <span className="mapa-estudio__nombre">{t.nombre}</span>
               <span className="mapa-estudio__estado">
                 {mejor ? TEXTO_ESTADO[mejor] : 'Sin pedir'}{deEste.length > 1 ? ` · ${deEste.length}` : ''}
               </span>
               {ultimo && <span className="mapa-estudio__ultimo">Último: {fechaCorta(ultimo)}</span>}
+              <span className="mapa-estudio__pedir" aria-hidden="true">+ Pedir</span>
             </button>
           </li>
         );
       })}
     </ul>
+    </section>
   );
 }
 

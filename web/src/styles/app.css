@@ -978,3 +978,11 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .pestana.active { background: #2e3192; color: #fff; border-color: #2e3192; box-shadow: 0 -2px 8px rgba(46, 49, 146, 0.18); }
 .pestana.active:hover { background: #2e3192; color: #fff; }
 .pestana__icono { font-size: 1.05em; }
+
+/* "Pedir un estudio": que se entienda que las tarjetas son para pedir */
+.mapa-estudios__marco { border: 1.5px solid #c7cbe0; background: #f8f9fd; border-radius: 14px; padding: 0.75rem 0.85rem 0.85rem; margin: 0 0 1.1rem; }
+.mapa-estudios__marco .mapa-estudios { margin: 0; }
+.mapa-estudios__cabecera { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; margin-bottom: 0.6rem; }
+.mapa-estudios__cabecera h4 { margin: 0; font-size: 1rem; color: #2e3192; }
+.mapa-estudio__pedir { margin-top: auto; font-size: 0.75rem; font-weight: 800; color: #2e3192; border: 1.5px solid #2e3192; border-radius: 999px; padding: 0.1rem 0.6rem; background: #fff; }
+.mapa-estudio:hover .mapa-estudio__pedir { background: #2e3192; color: #fff; }

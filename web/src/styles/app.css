@@ -1038,3 +1038,7 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .historia-pami__cabecera h3 { margin: 0; }
 .historia-pami__datos { display: flex; flex-wrap: wrap; gap: 0.3rem 1.4rem; margin: 0.6rem 0; font-size: 0.92rem; }
 .pestanas--ficha { overflow-x: auto; scrollbar-width: thin; }
+
+/* Pestañas del paciente: todas en una fila (si no entran, se deslizan) */
+.pestanas--ficha { flex-wrap: nowrap; }
+.pestanas--ficha .pestana { padding: 0.6rem 0.85rem; font-size: 0.95rem; }

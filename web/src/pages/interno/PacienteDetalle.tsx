@@ -23,13 +23,12 @@ import { avisar, confirmar, preguntar } from '../../lib/dialogos';
 import { PestanaEvoluciones, PestanaHistoria, PestanaInterconsulta, PestanaPami, PestanaRecetas } from './Historias';
 
 const PESTANAS = [
-  { id: 'ficha', icono: '📋', nombre: 'Ficha e historia clínica', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'ficha', icono: '📋', nombre: 'Historia clínica y evoluciones', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'interconsulta', icono: '🫀', nombre: 'Interconsulta', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'estudios', icono: '🔬', nombre: 'Estudios', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'riesgo', icono: '🩺', nombre: 'Riesgo quirúrgico', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'recetas', icono: '💊', nombre: 'Recetas', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'pami', icono: '🏛️', nombre: 'Historia PAMI', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
-  { id: 'evoluciones', icono: '📝', nombre: 'Evoluciones', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'turnos', icono: '📅', nombre: 'Turnos', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
 ] as const;
 
@@ -42,7 +41,8 @@ export function PacienteDetalle() {
   const { data: paciente, isLoading, error } = useQuery({ queryKey: claves.paciente(dni), queryFn: () => obtenerPaciente(dni) });
   const [pendDatos, setPendDatos] = useState(false);
   const [pendHistoria, setPendHistoria] = useState(false);
-  const sinGuardar = pendDatos || pendHistoria;
+  const [pendEvolucion, setPendEvolucion] = useState(false);
+  const sinGuardar = pendDatos || pendHistoria || pendEvolucion;
   const visibles = PESTANAS.filter((p) => rol && (p.roles as readonly string[]).includes(rol));
   const actual = visibles.find((p) => p.id === pestana);
 
@@ -51,7 +51,7 @@ export function PacienteDetalle() {
   useEffect(() => {
     if (bloqueo.state !== 'blocked') return;
     void confirmar(AVISO_SIN_GUARDAR, { titulo: 'Cambios sin guardar', aceptar: 'Salir sin guardar', cancelar: 'Quedarme', peligro: true })
-      .then((salir) => { if (salir) { setPendDatos(false); setPendHistoria(false); bloqueo.proceed(); } else bloqueo.reset(); });
+      .then((salir) => { if (salir) { setPendDatos(false); setPendHistoria(false); setPendEvolucion(false); bloqueo.proceed(); } else bloqueo.reset(); });
   }, [bloqueo]);
   useEffect(() => {
     if (!sinGuardar) return;
@@ -83,12 +83,12 @@ export function PacienteDetalle() {
           <>
             <PestanaDatos paciente={paciente} alCambiarPendiente={setPendDatos} />
             <PestanaHistoria paciente={paciente} alCambiarPendiente={setPendHistoria} />
+            <PestanaEvoluciones paciente={paciente} alCambiarPendiente={setPendEvolucion} />
           </>
         )}
         {actual.id === 'pami' && <PestanaPami paciente={paciente} alCambiarPendiente={setPendHistoria} />}
         {actual.id === 'interconsulta' && <PestanaInterconsulta paciente={paciente} />}
         {actual.id === 'riesgo' && <PestanaInterconsulta paciente={paciente} modelo="riesgo" />}
-        {actual.id === 'evoluciones' && <PestanaEvoluciones paciente={paciente} alCambiarPendiente={setPendHistoria} />}
         {actual.id === 'recetas' && <PestanaRecetas paciente={paciente} />}
         {actual.id === 'estudios' && <SeguimientoEstudios paciente={paciente} />}
         {actual.id === 'turnos' && <HistorialTurnos dni={paciente.dni} />}

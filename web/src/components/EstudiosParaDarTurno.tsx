@@ -89,6 +89,8 @@ export function EstudiosParaDarTurno() {
                     {dias > 0 ? ` (hace ${dias} día${dias === 1 ? '' : 's'})` : ' (hoy)'}
                   </span>
                   {e.motivo && <span className="texto-suave">Motivo: {e.motivo}</span>}
+                  {e.diagnostico && <span className="texto-suave">Diagnóstico: {e.diagnostico}</span>}
+                  {e.marcapasos && <span className="texto-suave">🫀 Marcapasos: {e.marcapasos}</span>}
                   {e.medicacion && <span className="texto-suave">Medicación: {e.medicacion}</span>}
                 </div>
                 <div className="fila-botones">

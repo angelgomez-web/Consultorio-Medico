@@ -172,6 +172,10 @@ export interface Estudio {
   solicitante?: string;
   /** Medicación que toma el paciente al pedirlo (útil en Holter y MAPA) */
   medicacion?: string;
+  /** Diagnóstico (ej.: hipertensión), sobre todo en MAPA */
+  diagnostico?: string;
+  /** Holter: modelo de marcapasos, si tiene */
+  marcapasos?: string;
   /** Médico de cabecera del paciente al pedirlo */
   medicoCabecera?: string;
   archivoNombre?: string;

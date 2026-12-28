@@ -400,6 +400,7 @@ export function puedeAnularEstudio(rol: string, e: { estado: string }): boolean 
 export interface CambiosEstudio {
   tipo: string; fecha: string; solicitante: string; motivo: string;
   medicoCabecera: string; medicacion: string; informe: string;
+  diagnostico: string; marcapasos: string;
 }
 
 /** Corregir los datos de un estudio (no los anulados). */
@@ -410,6 +411,7 @@ export async function modificarEstudio(id: string, c: CambiosEstudio, archivo?: 
     tipo: c.tipo.trim().slice(0, 120), titulo: c.tipo.trim().slice(0, 200), fecha: c.fecha,
     solicitante: c.solicitante.trim().slice(0, 120), motivo: c.motivo.trim().slice(0, 300),
     medicoCabecera: c.medicoCabecera.trim().slice(0, 120), medicacion: c.medicacion.trim().slice(0, 1000),
+    diagnostico: c.diagnostico.trim().slice(0, 300), marcapasos: c.marcapasos.trim().slice(0, 120),
     informe: c.informe.slice(0, 20000),
     ...(archivo ?? {}),
   });
@@ -707,6 +709,8 @@ export async function crearEstudio(params: {
   solicitante?: string;
   medicacion?: string;
   medicoCabecera?: string;
+  diagnostico?: string;
+  marcapasos?: string;
   fecha: string;
   estado: EstadoEstudio;
   informe: string;
@@ -732,6 +736,8 @@ export async function crearEstudio(params: {
     solicitante: params.solicitante?.trim() ?? '',
     ...(params.medicacion?.trim() ? { medicacion: params.medicacion.trim() } : {}),
     ...(params.medicoCabecera?.trim() ? { medicoCabecera: params.medicoCabecera.trim() } : {}),
+    ...(params.diagnostico?.trim() ? { diagnostico: params.diagnostico.trim().slice(0, 300) } : {}),
+    ...(params.marcapasos?.trim() ? { marcapasos: params.marcapasos.trim().slice(0, 120) } : {}),
     fecha: params.fecha,
     estado: params.estado,
     informe: params.informe,

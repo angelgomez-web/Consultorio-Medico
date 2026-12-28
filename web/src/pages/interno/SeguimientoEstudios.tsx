@@ -91,6 +91,8 @@ export function SeguimientoEstudios({ paciente }: { paciente: Paciente }) {
                     <div className="seg-fila__titulo">{e.tipo}{e.archivoNombre ? ' 📎' : ''}{e.borrado ? <span className="texto-suave"> · 🗑 borrado por {e.borradoPorNombre}</span> : null}</div>
                     <div className="texto-suave">{fechaConDia(e.fecha)} · {e.profesional}{e.solicitante ? ` · Solicitó: ${e.solicitante}` : ''}</div>
                     {e.motivo && <div className="texto-suave">Motivo: {e.motivo}</div>}
+                    {e.diagnostico && <div className="texto-suave">Diagnóstico: <strong>{e.diagnostico}</strong></div>}
+                    {e.marcapasos && <div className="texto-suave">🫀 Marcapasos: {e.marcapasos}</div>}
                     {e.estado === 'ANULADO' && <div className="texto-suave">Anulado por {e.anuladoPorNombre}: {e.anuladoMotivo}</div>}
                     {e.medicoCabecera && <div className="texto-suave">Médico de cabecera: {e.medicoCabecera}</div>}
                     {e.medicacion && <div className="texto-suave">Medicación: {e.medicacion}</div>}
@@ -230,7 +232,7 @@ function CampoArchivo({ archivo, alCambiar, alError }: { archivo: File | null; a
 
 function fechaCorta(f: string) { const [a, m, d] = f.split('-'); return `${d}/${m}/${a}`; }
 
-const ESTUDIO_VACIO = { tipo: TIPOS_ESTUDIO[2].nombre as string, motivo: '', solicitante: '', medicacion: '', medicoCabecera: '', fecha: hoyLocal(), estado: 'INDICADO' as EstadoEstudio, informe: '' };
+const ESTUDIO_VACIO = { tipo: TIPOS_ESTUDIO[2].nombre as string, motivo: '', solicitante: '', medicacion: '', medicoCabecera: '', diagnostico: '', marcapasos: '', fecha: hoyLocal(), estado: 'INDICADO' as EstadoEstudio, informe: '' };
 
 export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesional, uid, tipoInicial, anteriores }: {
   abierto: boolean;
@@ -268,6 +270,7 @@ export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesion
       const id = await crearEstudio({
         paciente, tipo: f.tipo, titulo: f.tipo, motivo: f.motivo, solicitante: f.solicitante,
         medicacion: f.medicacion, medicoCabecera: f.medicoCabecera,
+        diagnostico: f.diagnostico, marcapasos: f.tipo === 'Holter' ? f.marcapasos : '',
         fecha: f.fecha, estado: f.estado, informe: f.estado === 'INDICADO' ? '' : f.informe.trim(), profesional, creadoPorUid: uid,
         // Indicado = todavía no se hizo: le aparece a secretaría para darle turno.
         pendienteDeTurno: f.estado === 'INDICADO',
@@ -309,6 +312,16 @@ export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesion
             <option value="INFORMADO">Informado (ya tiene informe)</option>
           </select>
         </Campo>
+      </div>
+      <div className="grilla-2">
+        <Campo etiqueta="Diagnóstico (opcional)" ayuda="Ej.: hipertensión, arritmia, control post-infarto.">
+          <input value={f.diagnostico} onChange={(e) => setF({ ...f, diagnostico: e.target.value })} maxLength={300} placeholder="Ej: Hipertensión" />
+        </Campo>
+        {f.tipo === 'Holter' && (
+          <Campo etiqueta="Modelo de marcapasos (si tiene)" ayuda="Dejalo vacío si no tiene marcapasos.">
+            <input value={f.marcapasos} onChange={(e) => setF({ ...f, marcapasos: e.target.value })} maxLength={120} placeholder="Ej: Medtronic Azure XT DR" />
+          </Campo>
+        )}
       </div>
       <Campo etiqueta="Medicación que toma" ayuda="Nombre y dosis. Importante en Holter y MAPA (antihipertensivos, antiarrítmicos).">
         <textarea rows={3} value={f.medicacion} onChange={(e) => setF({ ...f, medicacion: e.target.value })} maxLength={1000}
@@ -376,6 +389,8 @@ export function CargarInforme({ estudio, alCerrar, alGuardar }: { estudio: Estud
         {estudio?.solicitante && <> · Solicitó: {estudio.solicitante}</>}
         {estudio?.medicoCabecera && <> · Cabecera: {estudio.medicoCabecera}</>}
       </p>
+      {estudio?.diagnostico && <p className="texto-suave">Diagnóstico: <strong>{estudio.diagnostico}</strong></p>}
+      {estudio?.marcapasos && <p className="texto-suave">🫀 Marcapasos: {estudio.marcapasos}</p>}
       {estudio?.medicacion && <p className="texto-suave">Medicación: {estudio.medicacion}</p>}
       <Campo etiqueta="Informe / resultados (escrito)">
         <textarea rows={7} value={informe} onChange={(e) => setInforme(e.target.value)} autoFocus />

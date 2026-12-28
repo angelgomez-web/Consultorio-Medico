@@ -763,7 +763,8 @@ service cloud.firestore {
         && request.resource.data.creadoPorUid == miUid()
         && textoCorto('titulo', 200) && textoCorto('informe', 20000)
         && textoCorto('motivo', 300) && textoCorto('solicitante', 120)
-        && textoCorto('medicacion', 1000) && textoCorto('medicoCabecera', 120);
+        && textoCorto('medicacion', 1000) && textoCorto('medicoCabecera', 120)
+        && textoCorto('diagnostico', 300) && textoCorto('marcapasos', 120);
 
       // Avance de estado e informe. El paciente al que pertenece no se puede cambiar.
       allow update: if (gestiona() || atiendeA(resource.data.pacienteId))
@@ -777,6 +778,7 @@ service cloud.firestore {
             && request.resource.data.anuladoPorUid == miUid()
             && (resource.data.estado != 'INFORMADO' || esAdmin())))
         && textoCorto('informe', 20000) && textoCorto('archivoNombre', 200)
+        && textoCorto('diagnostico', 300) && textoCorto('marcapasos', 120)
         && textoCorto('entregadoComo', 40) && textoCorto('entregadoPorNombre', 120);
 
       // "Borrar" uno ya anulado: solo se oculta de las listas (no se elimina; queda quién lo hizo).

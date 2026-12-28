@@ -56,6 +56,8 @@ export function imprimirEstudio(est: Estudio, urlArchivo?: string): void {
     ${encabezado}
     <h3>Informe: ${e(est.tipo)}</h3>
     ${est.motivo ? `<p><strong>Motivo:</strong> ${e(est.motivo)}</p>` : ''}
+    ${est.diagnostico ? `<p><strong>Diagnóstico:</strong> ${e(est.diagnostico)}</p>` : ''}
+    ${est.marcapasos ? `<p><strong>Marcapasos:</strong> ${e(est.marcapasos)}</p>` : ''}
     ${est.solicitante ? `<p><strong>Solicitado por:</strong> ${e(est.solicitante)}</p>` : ''}
     <p><strong>Paciente:</strong> ${e(est.pacienteNombre)} | <strong>DNI:</strong> ${e(est.pacienteId)}</p>
     <p><strong>Fecha:</strong> ${e(fechaConDia(est.fecha))} | <strong>Profesional:</strong> ${e(est.profesional)}</p>

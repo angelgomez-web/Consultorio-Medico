@@ -8,6 +8,7 @@ import { fechaConDia, hoyLocal } from '../../lib/fechas';
 import { Sonidos } from '../../lib/sonidos';
 import type { HistoriaClinica as HC, Paciente } from '../../types';
 import { DocumentosDelPaciente } from './PacienteDetalle';
+import { calcularImc, clasificarImc, formatoImc } from '../../logic/imc';
 import { BuscadorPacientes } from './Pacientes';
 
 export function Historias() {
@@ -96,10 +97,28 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
   );
 }
 
-function imc(peso?: number, alturaCm?: number): string {
-  if (!peso || !alturaCm) return '';
-  const m = alturaCm / 100;
-  return (peso / (m * m)).toFixed(1);
+/** IMC con su clasificación, para la tabla. */
+function CeldaImc({ peso, altura }: { peso?: number; altura?: number }) {
+  const v = calcularImc(peso, altura);
+  if (v === null) return <>—</>;
+  const c = clasificarImc(v);
+  return <span className={`imc imc--${c.nivel}`} title={c.detalle}>{formatoImc(v)} · {c.texto}</span>;
+}
+
+/** Resumen del IMC actual (último peso con la última altura). */
+function ResumenImc({ peso, altura }: { peso?: number; altura?: number }) {
+  const v = calcularImc(peso, altura);
+  if (v === null) return null;
+  const c = clasificarImc(v);
+  return (
+    <div className={`imc-resumen imc-resumen--${c.nivel}`}>
+      <div className="imc-resumen__valor"><span>IMC</span><strong>{formatoImc(v)}</strong></div>
+      <div>
+        <strong>{c.texto}</strong> <span className="texto-suave">· {peso} kg, {altura} cm</span>
+        <div className="texto-suave">{c.detalle} Normal: 18,5 a 24,9. Es orientativo: no distingue músculo de grasa (sumar perímetro de cintura).</div>
+      </div>
+    </div>
+  );
 }
 
 /** Peso y altura: cada medición con fecha y autor. Nunca se pisa la anterior. */
@@ -111,7 +130,10 @@ function Mediciones({ paciente, puedeEscribir }: { paciente: Paciente; puedeEscr
   const [f, setF] = useState({ peso: '', altura: '', fecha: hoyLocal() });
   const [msj, setMsj] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const ultimaAltura = lista.find((m) => m.altura)?.altura;
+  const ultimaAltura = lista.find((m) => m.altura)?.altura ?? (Number(paciente.altura) || undefined);
+  const ultimoPeso = lista.find((m) => m.peso)?.peso ?? (Number(paciente.peso) || undefined);
+  // Mientras se escribe una medición nueva, el IMC que daría
+  const imcNuevo = calcularImc(Number(f.peso) || undefined, Number(f.altura) || ultimaAltura);
 
   async function agregar(e: FormEvent) {
     e.preventDefault();
@@ -134,6 +156,7 @@ function Mediciones({ paciente, puedeEscribir }: { paciente: Paciente; puedeEscr
     <div className="card">
       <h3>Peso y altura</h3>
       {error && <Aviso tipo="error">{mensajeError(error)}</Aviso>}
+      <ResumenImc peso={ultimoPeso} altura={ultimaAltura} />
       {isLoading ? <Cargando /> : lista.length === 0 && !paciente.peso && !paciente.altura ? <Vacio>Todavía no hay mediciones.</Vacio> : (
         <div className="tabla-scroll">
           <table className="tabla tabla--compacta">
@@ -144,7 +167,7 @@ function Mediciones({ paciente, puedeEscribir }: { paciente: Paciente; puedeEscr
                   <td>{m.fecha ? fechaConDia(m.fecha) : <span className="texto-suave">Fecha no registrada</span>}</td>
                   <td>{m.peso ? `${m.peso} kg` : '—'}</td>
                   <td>{m.altura ? `${m.altura} cm` : '—'}</td>
-                  <td>{imc(m.peso, m.altura ?? ultimaAltura) || '—'}</td>
+                  <td><CeldaImc peso={m.peso} altura={m.altura ?? ultimaAltura} /></td>
                   <td className="texto-suave">{m.autorNombre}{m.origen === 'ficha' ? ' (de los datos viejos)' : ''}</td>
                 </tr>
               ))}
@@ -153,7 +176,7 @@ function Mediciones({ paciente, puedeEscribir }: { paciente: Paciente; puedeEscr
                   <td><span className="texto-suave">Fecha no registrada</span></td>
                   <td>{paciente.peso ? `${paciente.peso} kg` : '—'}</td>
                   <td>{paciente.altura ? `${paciente.altura} cm` : '—'}</td>
-                  <td>{imc(Number(paciente.peso), Number(paciente.altura)) || '—'}</td>
+                  <td><CeldaImc peso={Number(paciente.peso)} altura={Number(paciente.altura)} /></td>
                   <td className="texto-suave">Datos viejos (falta pasarlos)</td>
                 </tr>
               )}
@@ -167,6 +190,7 @@ function Mediciones({ paciente, puedeEscribir }: { paciente: Paciente; puedeEscr
           <Campo etiqueta="Peso (kg)"><input type="number" step="0.1" min="1" max="400" value={f.peso} onChange={(e) => setF({ ...f, peso: e.target.value })} /></Campo>
           <Campo etiqueta="Altura (cm)"><input type="number" min="30" max="250" value={f.altura} onChange={(e) => setF({ ...f, altura: e.target.value })} /></Campo>
           <button type="submit" className="btn btn-primary" disabled={guardando || (!f.peso && !f.altura)}>+ Agregar medición</button>
+          {imcNuevo !== null && <span className="texto-suave mediciones__imc">IMC: <strong>{formatoImc(imcNuevo)}</strong> · {clasificarImc(imcNuevo).texto}</span>}
         </form>
       )}
       {msj && <Aviso tipo={msj.tipo}>{msj.texto}</Aviso>}

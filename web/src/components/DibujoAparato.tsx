@@ -1,0 +1,39 @@
+/** Dibujito del aparato (Holter o MAPA) para la cabecera de los estudios. */
+export function DibujoAparato({ tipo }: { tipo: string }) {
+  if (tipo === 'Holter') return (
+    <svg className="dibujo-aparato" viewBox="0 0 120 110" role="img" aria-label="Holter">
+      {['#dc2626', '#f8fafc', '#334155', '#ea580c', '#16a34a', '#2563eb'].map((c, i) => (
+        <g key={c}><path d={`M${30 + i * 12} 30 C ${30 + i * 12} 14, ${20 + i * 14} 8, ${10 + i * 18} 2`} stroke={c === '#f8fafc' ? '#94a3b8' : c} strokeWidth="3" fill="none" />
+        <rect x={27 + i * 12} y="22" width="6" height="12" rx="1.5" fill={c} stroke="#1e293b" strokeWidth="1" /></g>
+      ))}
+      <rect x="18" y="32" width="86" height="72" rx="10" fill="#fff" stroke="#1e293b" strokeWidth="3" />
+      <rect x="26" y="38" width="70" height="5" rx="2" fill="#334155" />
+      <rect x="26" y="48" width="56" height="44" rx="4" fill="#1d4ed8" />
+      <text x="54" y="58" textAnchor="middle" fontSize="8" fontWeight="700" fill="#fff" fontFamily="sans-serif">HOLTER</text>
+      <rect x="31" y="62" width="40" height="26" rx="2" fill="#0f2a6b" stroke="#93c5fd" strokeWidth="1" />
+      <polyline points="33,69 41,69 43,65 45,72 47,69 69,69" stroke="#4ade80" strokeWidth="1.5" fill="none" />
+      <polyline points="33,76 46,76 48,72 50,79 52,76 69,76" stroke="#22d3ee" strokeWidth="1.5" fill="none" />
+      <polyline points="33,83 51,83 53,79 55,86 57,83 69,83" stroke="#facc15" strokeWidth="1.5" fill="none" />
+      <circle cx="90" cy="54" r="3.2" fill="#dc2626" stroke="#1e293b" />
+      {[63, 72, 81].map((y) => <circle key={y} cx="90" cy={y} r="3.2" fill="#fff" stroke="#1d4ed8" strokeWidth="1.3" />)}
+      <rect x="26" y="96" width="70" height="3" rx="1.5" fill="#cbd5e1" />
+    </svg>
+  );
+  if (tipo === 'Presurometría') return (
+    <svg className="dibujo-aparato" viewBox="0 0 120 110" role="img" aria-label="MAPA (presurometría)">
+      <path d="M68 22 C 68 4, 20 2, 8 14" stroke="#64748b" strokeWidth="6" fill="none" strokeLinecap="round" />
+      <rect x="40" y="18" width="10" height="7" rx="1.5" fill="#1e293b" />
+      <rect x="62" y="16" width="12" height="9" rx="2" fill="#94a3b8" />
+      <rect x="32" y="24" width="58" height="82" rx="10" fill="#fff" stroke="#1e293b" strokeWidth="3" />
+      <rect x="40" y="33" width="42" height="62" rx="6" fill="#94a3b8" />
+      <rect x="44" y="37" width="34" height="54" rx="4" fill="#1e3a5f" />
+      <rect x="62" y="42" width="12" height="38" rx="2" fill="#d1d5db" />
+      <circle cx="53" cy="52" r="6.5" fill="#059669" />
+      <text x="53" y="54.5" textAnchor="middle" fontSize="5" fontWeight="700" fill="#fff" fontFamily="sans-serif">SET</text>
+      <circle cx="53" cy="70" r="6.5" fill="#059669" />
+      <text x="53" y="72.5" textAnchor="middle" fontSize="4.4" fontWeight="700" fill="#fff" fontFamily="sans-serif">STAR</text>
+      <path d="M44 84 l5 -5 l5 5 l-5 5z" fill="#dc2626" />
+    </svg>
+  );
+  return null;
+}

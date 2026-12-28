@@ -65,6 +65,8 @@ export async function pdfDeEstudio(e: Estudio): Promise<Blob> {
   fila('Paciente', `${e.pacienteNombre} (DNI ${e.pacienteId})`);
   fila('Fecha', fechaConDia(e.fecha));
   if (e.motivo) fila('Motivo', e.motivo);
+  if (e.diagnostico) fila('Diagnóstico', e.diagnostico);
+  if (e.marcapasos) fila('Marcapasos', e.marcapasos);
   if (e.solicitante) fila('Solicitado por', e.solicitante);
   fila('Informó', e.profesional);
   y += 4;

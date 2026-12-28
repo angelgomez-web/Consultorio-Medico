@@ -1002,3 +1002,25 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .admin-galeria__foto img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; }
 .admin-galeria__foto p { margin: 0; font-size: 0.88rem; }
 .admin-galeria__fabrica h3 { margin-bottom: 0.2rem; }
+
+/* IMC: valor con su clasificación */
+.imc { font-weight: 700; padding: 0.05rem 0.45rem; border-radius: 999px; font-size: 0.82rem; white-space: nowrap; }
+.imc--bajo { background: #e0f2fe; color: #075985; }
+.imc--normal { background: #dcfce7; color: #166534; }
+.imc--sobrepeso { background: #fef3c7; color: #92400e; }
+.imc--obesidad { background: #fee2e2; color: #991b1b; }
+.imc-resumen { display: flex; gap: 0.9rem; align-items: center; border-radius: 12px; padding: 0.6rem 0.8rem; margin: 0.25rem 0 0.75rem; border: 1.5px solid; }
+.imc-resumen--bajo { background: #f0f9ff; border-color: #7dd3fc; }
+.imc-resumen--normal { background: #f0fdf4; border-color: #86efac; }
+.imc-resumen--sobrepeso { background: #fffbeb; border-color: #fcd34d; }
+.imc-resumen--obesidad { background: #fef2f2; border-color: #fca5a5; }
+.imc-resumen__valor { display: flex; flex-direction: column; align-items: center; min-width: 64px; }
+.imc-resumen__valor span { font-size: 0.72rem; font-weight: 700; color: #475569; }
+.imc-resumen__valor strong { font-size: 1.6rem; line-height: 1.1; }
+.mediciones__imc { align-self: center; }
+
+/* Cabecera del estudio con el dibujito del aparato */
+.ver-estudio__cabecera { display: flex; gap: 0.9rem; align-items: center; }
+.ver-estudio__cabecera > div { flex: 1; min-width: 0; }
+.dibujo-aparato { width: 84px; height: 77px; flex-shrink: 0; background: #eef2ff; border-radius: 12px; padding: 4px; }
+.ver-estudio__imc { margin: 0 0 0.5rem; font-size: 0.9rem; }

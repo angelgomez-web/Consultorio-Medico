@@ -59,6 +59,8 @@ export function EtiquetaCobro({ turno }: { turno: Turno }) {
 /** Monto predefinido del cobro al atender. */
 const MONTO_COBRO_PREDEFINIDO = 60000;
 
+const estadoAbierto = (e: EstadoTurno) => (ESTADOS_ABIERTOS as readonly string[]).includes(e);
+
 /**
  * La pantalla del turno que se está atendiendo: cambiar el estado, dejar indicaciones,
  * registrar el cobro y, si es médico, pasar las indicaciones a la historia clínica.
@@ -208,7 +210,9 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
       setError('Revisá el monto cobrado.');
       return;
     }
-    const colocado = conAparato && estado === 'ATENDIDO';
+    // Si se cobra, el turno queda atendido (salvo que lo hayan marcado cancelado o ausente).
+    const estadoFinal: EstadoTurno = cobrado && estadoAbierto(estado) ? 'ATENDIDO' : estado;
+    const colocado = conAparato && estadoFinal === 'ATENDIDO';
     const devolucion = colocado && devFecha && devHora ? { fecha: devFecha, hora: devHora } : null;
     if (colocado && !devolucion) { setError('Completá cuándo devuelve el aparato.'); return; }
     // La pestaña de WhatsApp se abre ya (si se abre después de guardar, el navegador la bloquea).
@@ -218,7 +222,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
     setError('');
     try {
       await guardarAtencionTurno(turno.id, {
-        estado,
+        estado: estadoFinal,
         notas: notas.trim(),
         cobro: cobrado ? { monto: Math.round(montoNum), medioPago: medio } : null,
         devolucion,
@@ -423,7 +427,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
           <fieldset className={`atender__cobro${cobrado ? ' atender__cobro--activo' : ''}`}>
             <legend>Cobro</legend>
             <label className="atender__check">
-              <input type="checkbox" checked={cobrado} onChange={(e) => setCobrado(e.target.checked)} />
+              <input type="checkbox" checked={cobrado} onChange={(e) => { setCobrado(e.target.checked); if (e.target.checked && estadoAbierto(estado)) setEstado('ATENDIDO'); }} />
               <strong>Cobrado</strong>
               {!particular && <span className="texto-suave"> (obra social: marcalo solo si se cobró un plus o copago)</span>}
             </label>

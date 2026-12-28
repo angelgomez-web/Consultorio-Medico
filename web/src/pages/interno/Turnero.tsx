@@ -7,7 +7,7 @@ import { Avatar, Aviso, Cargando, EstudioBadge, Paginacion, Vacio } from '../../
 import { ESTADOS_TURNO, ESTADO_TURNO_ESTILO, TIPOS_ESTUDIO, type EstadoTurno } from '../../config/constants';
 import { descargarCSV } from '../../lib/csv';
 import { mensajeError } from '../../lib/errores';
-import { diaSemana, fechaConDia, hoyLocal, primerDiaDelMes, sumarDias, ultimoDiaDelMes } from '../../lib/fechas';
+import { diaSemana, fechaConDia, hoyLocal, sumarDias } from '../../lib/fechas';
 import { imprimirCierreCaja, imprimirTabla } from '../../lib/imprimir';
 import { normalizar } from '../../lib/texto';
 import { linkConfirmacionTurno } from '../../lib/whatsapp';
@@ -21,15 +21,14 @@ import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/Aten
 import { confirmar } from '../../lib/dialogos';
 import { linkEnviarVideollamada, linkSalaVideo } from '../../lib/telemedicina';
 
-type Periodo = 'hoy' | 'manana' | 'semana' | 'proximos30' | 'mes' | 'pasados30' | 'personalizado';
+type Periodo = 'todos' | 'hoy' | 'manana' | 'semana' | 'proximos30' | 'personalizado';
 
 const PERIODOS: { id: Periodo; texto: string }[] = [
+  { id: 'todos', texto: 'Todos' },
   { id: 'hoy', texto: 'Hoy' },
   { id: 'manana', texto: 'Mañana' },
   { id: 'semana', texto: 'Esta semana' },
   { id: 'proximos30', texto: 'Próximos 30 días' },
-  { id: 'mes', texto: 'Este mes' },
-  { id: 'pasados30', texto: 'Últimos 30 días' },
   { id: 'personalizado', texto: 'Elegir fechas' },
 ];
 
@@ -42,8 +41,8 @@ function rangoDe(periodo: Periodo, hoy: string, desde: string, hasta: string): [
       return [lunes, sumarDias(lunes, 6)];
     }
     case 'proximos30': return [hoy, sumarDias(hoy, 30)];
-    case 'mes': return [primerDiaDelMes(hoy), ultimoDiaDelMes(hoy)];
-    case 'pasados30': return [sumarDias(hoy, -30), hoy];
+    // Todos: los últimos 2 meses y todo lo que viene (hasta un año). Para más atrás, "Elegir fechas".
+    case 'todos': return [sumarDias(hoy, -60), sumarDias(hoy, 365)];
     default: return [desde || hoy, hasta || desde || hoy];
   }
 }
@@ -62,7 +61,7 @@ export function Turnero() {
   const hoy = hoyLocal();
 
   // ---- Filtros (guardados en la URL) ----
-  const periodo = (params.get('periodo') as Periodo) || 'proximos30';
+  const periodo = PERIODOS.some((p) => p.id === params.get('periodo')) ? params.get('periodo') as Periodo : 'todos';
   const [desde, hasta] = rangoDe(periodo, hoy, params.get('desde') ?? '', params.get('hasta') ?? '');
   const busqueda = params.get('q') ?? '';
   const medicoFiltro = esMedico ? (miMedicoId ?? '') : (params.get('medico') ?? '');

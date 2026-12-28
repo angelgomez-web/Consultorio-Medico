@@ -3,8 +3,8 @@ import { fechaConDia } from './fechas';
 import { urlImagenSegura } from './html';
 import { linkWhatsApp } from './whatsapp';
 
-/** Las dos planillas: la historia clínica de PAMI y la interconsulta con ECG (resto de las obras sociales). */
-export type ModeloPlanilla = 'pami' | 'interconsulta';
+/** Planillas: historia clínica de PAMI, interconsulta (con ECG) y riesgo quirúrgico (con ECG). */
+export type ModeloPlanilla = 'pami' | 'interconsulta' | 'riesgo';
 
 export interface CampoPlanilla {
   k: string;
@@ -15,7 +15,22 @@ export interface CampoPlanilla {
   opciones?: string[];
   /** Ocupa media fila (para ponerlo al lado de otro). */
   medio?: boolean;
+  /** Subtítulo que va antes del campo (ELECTROCARDIOGRAMA, INFORME). */
+  antes?: string;
 }
+
+/** ECG: los mismos datos en la interconsulta y en el riesgo quirúrgico. */
+const CAMPOS_ECG = (titulo: string): CampoPlanilla[] => [
+  { k: 'ritmo', etiqueta: 'RITMO', medio: true, antes: titulo },
+  { k: 'fc', etiqueta: 'FC', medio: true },
+  { k: 'aqrs', etiqueta: 'aQRS', medio: true },
+  { k: 'p', etiqueta: 'P', medio: true },
+  { k: 'pr', etiqueta: 'PR', medio: true },
+  { k: 'qrs', etiqueta: 'QRS', medio: true },
+  { k: 'st', etiqueta: 'ST', medio: true },
+  { k: 'qt', etiqueta: 'QT', medio: true },
+  { k: 'conclusion', etiqueta: 'CONCLUSION', lineas: 2 },
+];
 
 export const MODELOS: Record<ModeloPlanilla, { titulo: string; campos: CampoPlanilla[] }> = {
   pami: {
@@ -42,28 +57,34 @@ export const MODELOS: Record<ModeloPlanilla, { titulo: string; campos: CampoPlan
     ],
   },
   interconsulta: {
-    titulo: 'INTERCONSULTA Y ECG',
+    titulo: 'INTERCONSULTA',
     campos: [
-      { k: 'nombre', etiqueta: 'APELLIDO Y NOMBRE', medio: true },
+      { k: 'nombre', etiqueta: 'PACIENTE', medio: true },
       { k: 'edad', etiqueta: 'EDAD', medio: true },
-      { k: 'dni', etiqueta: 'DNI', medio: true },
-      { k: 'nacimiento', etiqueta: 'FECHA DE NACIMIENTO', medio: true },
-      { k: 'direccion', etiqueta: 'DIRECCION' },
+      { k: 'obraSocial', etiqueta: 'OBRA SOCIAL', medio: true },
+      { k: 'direccion', etiqueta: 'DIRECCION', medio: true },
+      { k: 'fecha', etiqueta: 'FECHA', medio: true },
+      { k: 'solicitado', etiqueta: 'SOLICITADO POR', medio: true },
+      { k: 'antecedentes', etiqueta: 'ANTECEDENTES', lineas: 4 },
+      ...CAMPOS_ECG('ELECTROCARDIOGRAMA'),
+      { k: 'diagnostico', etiqueta: 'DIAGNOSTICO PRESUNTIVO', lineas: 2 },
+      { k: 'sugiero', etiqueta: 'SUGIERO', lineas: 2 },
+      { k: 'estudios', etiqueta: 'ESTUDIOS Y EVOLUCION', lineas: 5 },
+      { k: 'firmante', etiqueta: 'Médico que firma' },
+    ],
+  },
+  riesgo: {
+    titulo: 'RIESGO QUIRURGICO Y ELECTROCARDIOGRAMA',
+    campos: [
+      { k: 'nombre', etiqueta: 'PACIENTE', medio: true },
+      { k: 'fecha', etiqueta: 'FECHA', medio: true },
       { k: 'obraSocial', etiqueta: 'OBRA SOCIAL' },
-      { k: 'cabecera', etiqueta: 'MEDICO DE CABECERA' },
-      { k: 'telefono', etiqueta: 'TELEFONO' },
-      { k: 'fecha', etiqueta: 'FECHA' },
+      { k: 'solicitado', etiqueta: 'SOLICITADO POR' },
       { k: 'antecedentes', etiqueta: 'ANTECEDENTES', lineas: 3 },
-      { k: 'ta', etiqueta: 'EX FISICO: TA' },
-      { k: 'r1r2', etiqueta: 'R1 - R2' },
-      { k: 'apResp', etiqueta: 'AP RESP' },
-      { k: 'ritmo', etiqueta: 'ELECTROCARDIOGRAMA: RITMO', medio: true },
-      { k: 'p', etiqueta: 'P', medio: true },
-      { k: 'pr', etiqueta: 'PR', medio: true },
-      { k: 'aqrs', etiqueta: 'a QRS', medio: true },
-      { k: 'qrs', etiqueta: 'QRS', medio: true },
-      { k: 'st', etiqueta: 'ST', medio: true },
-      { k: 'conclusion', etiqueta: 'CONCLUSION', lineas: 4 },
+      { k: 'exFisico', etiqueta: 'EX FISICO', lineas: 2 },
+      ...CAMPOS_ECG('INFORME'),
+      { k: 'riesgo', etiqueta: 'RIESGO QUIRURGICO', lineas: 2 },
+      { k: 'firmante', etiqueta: 'Médico que firma' },
     ],
   },
 };
@@ -77,13 +98,13 @@ const fechaDMA = (iso?: string) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso
 
 export function nombrePlanilla(modelo: ModeloPlanilla, v: Record<string, string>): string {
   const limpio = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '');
-  return `${modelo === 'pami' ? 'Historia_Clinica_PAMI' : 'Interconsulta_ECG'}_${limpio(v.nombre || 'paciente')}_${v.fecha || ''}.pdf`;
+  return `${{ pami: 'Historia_Clinica_PAMI', interconsulta: 'Interconsulta', riesgo: 'Riesgo_Quirurgico' }[modelo]}_${limpio(v.nombre || 'paciente')}_${v.fecha || ''}.pdf`;
 }
 
 /** Texto plano de la planilla (para guardarla como evolución). */
 export function textoPlanilla(modelo: ModeloPlanilla, v: Record<string, string>): string {
   const m = MODELOS[modelo];
-  return [`${m.titulo}`, ...m.campos.filter((c) => (v[c.k] ?? '').trim() && !['nombre', 'dni', 'edad', 'afiliado', 'nacimiento', 'direccion', 'telefono', 'obraSocial'].includes(c.k))
+  return [`${m.titulo}`, ...m.campos.filter((c) => (v[c.k] ?? '').trim() && !['nombre', 'dni', 'edad', 'afiliado', 'nacimiento', 'direccion', 'telefono', 'obraSocial', 'firmante'].includes(c.k))
     .map((c) => `${c.etiqueta}: ${c.k === 'fecha' ? fechaDMA(v[c.k]) : v[c.k].trim()}`)].join('\n');
 }
 
@@ -98,19 +119,47 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
   const m = MODELOS[modelo];
   let y = 16;
 
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8.5);
-  pdf.setTextColor(100, 116, 139);
-  pdf.text(`${CLINICA.nombre} — ${CLINICA.nombreCompleto} · ${CLINICA.direccion}`, mg, y);
-  y += 12;
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(15);
-  pdf.text(m.titulo, ancho / 2, y, { align: 'center' });
-  if (modelo === 'interconsulta') pdf.line(ancho / 2 - pdf.getTextWidth(m.titulo) / 2, y + 1, ancho / 2 + pdf.getTextWidth(m.titulo) / 2, y + 1);
-  y += 12;
+  if (modelo === 'pami') {
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8.5);
+    pdf.setTextColor(100, 116, 139);
+    pdf.text(`${CLINICA.nombre} — ${CLINICA.nombreCompleto} · ${CLINICA.direccion}`, mg, y);
+    y += 12;
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(15);
+    pdf.text(m.titulo, ancho / 2, y, { align: 'center' });
+    y += 12;
+  } else {
+    // Logo: CEMECARD, corazón rojo con el trazo del ECG
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(12);
+    pdf.setTextColor(15, 23, 42);
+    pdf.text('CEMECARD', mg + 13, y, { align: 'center' });
+    pdf.setFontSize(4.6);
+    pdf.text('CENTRO MEDICO CARDIOLOGICO', mg + 13, y + 3, { align: 'center' });
+    const cx = mg + 13, cy = y + 12;
+    pdf.setFillColor(200, 16, 46);
+    pdf.circle(cx - 3.6, cy, 4.2, 'F');
+    pdf.circle(cx + 3.6, cy, 4.2, 'F');
+    pdf.triangle(cx - 7.6, cy + 1.2, cx + 7.6, cy + 1.2, cx, cy + 10, 'F');
+    pdf.setDrawColor(255, 255, 255);
+    pdf.setLineWidth(0.6);
+    pdf.lines([[3, 0], [1.2, -3], [1.8, 5], [1.4, -2.5], [3, 0]], cx - 5.2, cy + 1.6);
+    pdf.setDrawColor(0, 0, 0);
+    pdf.setLineWidth(0.2);
+    pdf.setTextColor(15, 23, 42);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(modelo === 'riesgo' ? 12.5 : 14);
+    const tx = ancho / 2 + 14, ty = y + 10;
+    pdf.text(m.titulo, tx, ty, { align: 'center' });
+    const tw = pdf.getTextWidth(m.titulo);
+    if (modelo === 'riesgo') pdf.rect(tx - tw / 2 - 2, ty - 5, tw + 4, 7);
+    else pdf.line(tx - tw / 2, ty + 1, tx + tw / 2, ty + 1);
+    y += 32;
+  }
 
-  const alto1 = modelo === 'pami' ? 6.2 : 7;
+  const alto1 = modelo === 'riesgo' ? 7 : modelo === 'pami' ? 6.2 : 6.4;
   const punteada = (x1: number, x2: number, yy: number) => {
     pdf.setLineDashPattern([0.4, 0.9], 0);
     pdf.setDrawColor(120, 120, 120);
@@ -142,10 +191,20 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
     return yy + alto1 + (c.lineas && c.lineas > 1 ? 2 : 0);
   };
 
-  const campos = m.campos.filter((c) => !(modelo === 'pami' && c.k === 'fecha'));
+  const campos = m.campos.filter((c) => !(modelo === 'pami' && c.k === 'fecha') && c.k !== 'firmante');
   for (let i = 0; i < campos.length; i++) {
     const c = campos[i];
-    nuevaPagina(alto1 * ((c.lineas ?? 1) + 1));
+    nuevaPagina(alto1 * ((c.lineas ?? 1) + 2));
+    if (c.antes) {
+      y += 3;
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(11);
+      const ax = modelo === 'riesgo' ? ancho / 2 : mg;
+      pdf.text(c.antes, ax, y, { align: modelo === 'riesgo' ? 'center' : 'left' });
+      const aw = pdf.getTextWidth(c.antes);
+      pdf.line(modelo === 'riesgo' ? ax - aw / 2 : ax, y + 1, modelo === 'riesgo' ? ax + aw / 2 : ax + aw, y + 1);
+      y += alto1 + 1;
+    }
     if (c.medio && campos[i + 1]?.medio) {
       const w = util / 2 - 3;
       y = Math.max(campo(c, mg, w, y), campo(campos[i + 1], mg + util / 2 + 3, w, y));
@@ -153,10 +212,10 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
     } else {
       y = campo(c, mg, util, y);
     }
-    if (modelo === 'interconsulta' && (c.k === 'fecha' || c.k === 'apResp')) y += 3;
+    if (modelo !== 'pami' && (c.k === 'solicitado' || c.k === 'conclusion')) y += 3;
   }
 
-  nuevaPagina(48);
+  nuevaPagina(modelo === 'pami' ? 48 : 54);
   y += 4;
   pdf.setFontSize(10.5);
   if (modelo === 'pami') {
@@ -168,8 +227,22 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
     try { pdf.addImage(firmaUrl, ancho - mg - 55, y, 50, 22); } catch { /* firma ilegible: se firma a mano */ }
   }
   y += 26;
+  pdf.setFont('helvetica', 'normal');
+  pdf.text('..........................................', ancho - mg, y - 4, { align: 'right' });
   pdf.setFont('helvetica', 'bold');
   pdf.text('FIRMA Y SELLO', ancho - mg, y, { align: 'right' });
+  if (modelo !== 'pami' && v.firmante?.trim()) {
+    y += 8;
+    pdf.setFont('times', 'bold');
+    pdf.text(v.firmante.trim().toUpperCase(), ancho - mg, y, { align: 'right' });
+    if (v.firmanteTitulo) { y += 5; pdf.setFont('times', 'normal'); pdf.text(v.firmanteTitulo, ancho - mg, y, { align: 'right' }); }
+  }
+  if (modelo === 'interconsulta') {
+    y += 8;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(9);
+    pdf.text(`${CLINICA.nombre} · ${CLINICA.direccion} · Tel: ${CLINICA.whatsappTexto}`, ancho / 2, y, { align: 'center' });
+  }
   if (modelo === 'pami') {
     y += 10;
     pdf.setFont('helvetica', 'normal');

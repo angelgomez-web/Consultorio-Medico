@@ -24,11 +24,12 @@ import { PestanaEvoluciones, PestanaHistoria, PestanaInterconsulta, PestanaPami,
 
 const PESTANAS = [
   { id: 'ficha', icono: '📋', nombre: 'Ficha e historia clínica', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
-  { id: 'pami', icono: '🏛️', nombre: 'Historia PAMI', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
-  { id: 'interconsulta', icono: '🫀', nombre: 'Interconsulta y ECG', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
-  { id: 'evoluciones', icono: '📝', nombre: 'Evoluciones', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
-  { id: 'recetas', icono: '💊', nombre: 'Recetas', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'interconsulta', icono: '🫀', nombre: 'Interconsulta', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'estudios', icono: '🔬', nombre: 'Estudios', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'riesgo', icono: '🩺', nombre: 'Riesgo quirúrgico', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'recetas', icono: '💊', nombre: 'Recetas', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'pami', icono: '🏛️', nombre: 'Historia PAMI', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'evoluciones', icono: '📝', nombre: 'Evoluciones', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'turnos', icono: '📅', nombre: 'Turnos', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
 ] as const;
 
@@ -86,6 +87,7 @@ export function PacienteDetalle() {
         )}
         {actual.id === 'pami' && <PestanaPami paciente={paciente} alCambiarPendiente={setPendHistoria} />}
         {actual.id === 'interconsulta' && <PestanaInterconsulta paciente={paciente} />}
+        {actual.id === 'riesgo' && <PestanaInterconsulta paciente={paciente} modelo="riesgo" />}
         {actual.id === 'evoluciones' && <PestanaEvoluciones paciente={paciente} alCambiarPendiente={setPendHistoria} />}
         {actual.id === 'recetas' && <PestanaRecetas paciente={paciente} />}
         {actual.id === 'estudios' && <SeguimientoEstudios paciente={paciente} />}

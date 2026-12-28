@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { agregarEvolucion, estudiosDePaciente, listarMediciones } from '../api/datos';
+import { useQueryClient } from '@tanstack/react-query';
+import { agregarEvolucion, crearEstudio, estudiosDePaciente, listarMediciones } from '../api/datos';
 import { useUsuario } from '../auth/AuthContext';
 import { mensajeError } from '../lib/errores';
 import { calcularEdad, hoyLocal } from '../lib/fechas';
 import {
   CAMPOS_PAMI_HISTORIA, descargarPlanilla, enviarPlanilla, imprimirPlanilla, MODELOS, nombrePlanilla, pdfPlanilla, textoPlanilla, type ModeloPlanilla,
 } from '../lib/planillaHC';
+import { DRA_SOSA } from '../config/constants';
 import type { HistoriaClinica, Paciente } from '../types';
 import { Aviso, Campo } from './ui';
 
@@ -37,13 +39,32 @@ export async function precargar(modelo: ModeloPlanilla, p: Paciente, h: Historia
       acompanante: 'NO', razones: '', observaciones: otrosDatos,
     };
   }
-  return {
-    ...comunes, nacimiento: p.fechaNacimiento ?? '',
-    direccion: [p.direccion, p.barrio, p.ciudad].filter(Boolean).join(', '),
+  // Interconsulta y riesgo quirúrgico (con ECG)
+  const edad = calcularEdad(p.fechaNacimiento);
+  const antecedentes = [
+    edad && `Paciente de ${edad}`,
+    h?.antecedentes?.trim() && `antecedentes de ${h.antecedentes.trim()}`,
+    h?.medicacionActual?.trim() && `Medicación: ${h.medicacionActual.trim()}`,
+    h?.alergias?.trim() && `Alergias: ${h.alergias.trim()}`,
+  ].filter(Boolean).join(', ').replace(/, Medicación/, '. Medicación').replace(/, Alergias/, '. Alergias');
+  const ecgVacio = { ritmo: '', fc: '', aqrs: '', p: '', pr: '', qrs: '', st: '', qt: '', conclusion: '' };
+  const firma = medico
+    ? { firmante: medico, firmanteTitulo: '' }
+    : { firmante: DRA_SOSA.nombreCompleto, firmanteTitulo: DRA_SOSA.titulo };
+  const base = {
+    ...comunes, ...ecgVacio, ...firma,
     obraSocial: [p.obraSocial, p.nroAfiliado && `N° ${p.nroAfiliado}`].filter(Boolean).join(' · '),
-    cabecera: p.medicoCabecera ?? '', telefono: p.telefono ?? '',
-    antecedentes: [h?.antecedentes?.trim(), h?.medicacionActual?.trim() && `Medicación: ${h.medicacionActual.trim()}`].filter(Boolean).join('. '),
-    ta: '', r1r2: '', apResp: 'S/P', ritmo: '', p: '', pr: '', aqrs: '', qrs: '', st: '', conclusion: '',
+    solicitado: p.medicoCabecera ?? '', antecedentes,
+  };
+  if (modelo === 'riesgo') return { ...base, exFisico: 'TA: ...  R1 R2: ...  AP RESP: S/P', riesgo: '' };
+  const fmt = (f: string) => f.split('-').reverse().join('/');
+  const resumen = (t: string) => (t.length > 220 ? `${t.slice(0, 220).trim()}…` : t);
+  return {
+    ...base,
+    direccion: [p.direccion, p.barrio, p.ciudad].filter(Boolean).join(', '),
+    diagnostico: '', sugiero: '',
+    estudios: hechos.filter((e) => e.tipo !== 'ECG').slice(0, 6)
+      .map((e) => `${fmt(e.fecha)} ${e.tipo.toUpperCase()}: ${resumen((e.informe || e.diagnostico || (e.estado === 'REALIZADO' ? 'realizado, falta el informe' : '')).replace(/\s+/g, ' ').trim())}`).join('\n'),
   };
 }
 
@@ -56,7 +77,9 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
   const [ocupado, setOcupado] = useState('');
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [guardarEvol, setGuardarEvol] = useState(true);
+  const [guardarEstudio, setGuardarEstudio] = useState(modelo === 'riesgo');
   const puedeGuardar = rol === 'MEDICO' || rol === 'ADMIN';
+  const qc = useQueryClient();
 
   useEffect(() => {
     let vivo = true;
@@ -84,6 +107,16 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
         setGuardarEvol(false); // una sola vez por planilla
         await alGuardarEvolucion();
         setMensaje((m) => m ?? { tipo: 'ok', texto: 'Listo. Quedó guardada en Evoluciones.' });
+      }
+      if (modelo === 'riesgo' && guardarEstudio) {
+        // Queda en Estudios como Riesgo Quirúrgico informado (con el texto de la planilla)
+        await crearEstudio({
+          paciente, tipo: 'Riesgo Quirúrgico', titulo: 'Riesgo Quirúrgico', fecha: v.fecha || hoyLocal(), estado: 'INFORMADO',
+          informe: textoPlanilla(modelo, v), profesional: v.firmante || usuario.nombre, creadoPorUid: usuario.uid, solicitante: v.solicitado,
+        });
+        setGuardarEstudio(false);
+        await qc.invalidateQueries({ queryKey: ['estudios'] });
+        setMensaje((m) => m ?? { tipo: 'ok', texto: 'Listo. Quedó en Estudios como Riesgo Quirúrgico informado.' });
       }
     } catch (e) {
       setMensaje({ tipo: 'error', texto: mensajeError(e) });
@@ -118,6 +151,11 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
       {puedeGuardar && (
         <label className="casilla-linea">
           <input type="checkbox" checked={guardarEvol} onChange={(e) => setGuardarEvol(e.target.checked)} /> Guardarla también en Evoluciones
+        </label>
+      )}
+      {modelo === 'riesgo' && (
+        <label className="casilla-linea">
+          <input type="checkbox" checked={guardarEstudio} onChange={(e) => setGuardarEstudio(e.target.checked)} /> Guardarlo en Estudios como Riesgo Quirúrgico informado
         </label>
       )}
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}

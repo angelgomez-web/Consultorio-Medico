@@ -126,16 +126,16 @@ export function PestanaPami({ paciente, alCambiarPendiente }: { paciente: Pacien
   );
 }
 
-/** Pestaña "Interconsulta y ECG": la historia común (resto de las obras sociales). */
-export function PestanaInterconsulta({ paciente }: { paciente: Paciente }) {
+/** Pestaña "Interconsulta" o "Riesgo quirúrgico": planilla con ECG para completar e imprimir. */
+export function PestanaInterconsulta({ paciente, modelo = 'interconsulta' }: { paciente: Paciente; modelo?: 'interconsulta' | 'riesgo' }) {
   const dni = paciente.dni;
   const qc = useQueryClient();
   const historia = useQuery({ queryKey: ['historia', dni], queryFn: () => obtenerHistoria(dni) });
   if (historia.isLoading) return <Cargando />;
   return (
     <>
-      <h2 className="titulo-historia">🫀 Interconsulta y ECG</h2>
-      <PlanillaEditable paciente={paciente} historia={historia.data} modelo="interconsulta" alGuardarEvolucion={() => qc.invalidateQueries({ queryKey: ['evoluciones', dni] })} />
+      <h2 className="titulo-historia">{modelo === 'riesgo' ? '🩺 Riesgo quirúrgico y ECG' : '🫀 Interconsulta'}</h2>
+      <PlanillaEditable key={modelo} paciente={paciente} historia={historia.data} modelo={modelo} alGuardarEvolucion={() => qc.invalidateQueries({ queryKey: ['evoluciones', dni] })} />
     </>
   );
 }

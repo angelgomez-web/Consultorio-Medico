@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useUsuario } from '../../auth/AuthContext';
 import { Avatar } from '../../components/ui';
 import { NOMBRE_ROL } from '../../config/constants';
@@ -18,6 +18,7 @@ export function IntranetLayout() {
   const [sonido, setSonido] = useState(sonidoActivo);
   const { tema } = useTema();
   const navigate = useNavigate();
+  const location = useLocation();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -80,7 +81,7 @@ export function IntranetLayout() {
           </nav>
         </aside>
         <main className="intranet__principal" id="contenido">
-          {rol === 'ADMIN' && <AvisoRespaldo />}
+          {rol === 'ADMIN' && /^\/intranet\/pacientes\/?$/.test(location.pathname) && <AvisoRespaldo />}
           <Outlet />
         </main>
       </div>

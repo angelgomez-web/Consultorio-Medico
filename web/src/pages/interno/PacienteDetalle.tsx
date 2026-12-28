@@ -73,7 +73,7 @@ export function PacienteDetalle() {
         ))}
       </nav>
       </div>
-      <div role="tabpanel" aria-label={actual.nombre}>
+      <div role="tabpanel" aria-label={actual.nombre} className="panel-ficha">
         {actual.id === 'ficha' && (
           <>
             <PestanaDatos paciente={paciente} alCambiarPendiente={setPendDatos} />

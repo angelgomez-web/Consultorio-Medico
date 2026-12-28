@@ -986,3 +986,10 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .mapa-estudios__cabecera h4 { margin: 0; font-size: 1rem; color: #2e3192; }
 .mapa-estudio__pedir { margin-top: auto; font-size: 0.75rem; font-weight: 800; color: #2e3192; border: 1.5px solid #2e3192; border-radius: 999px; padding: 0.1rem 0.6rem; background: #fff; }
 .mapa-estudio:hover .mapa-estudio__pedir { background: #2e3192; color: #fff; }
+
+/* Contenido de las pestañas del paciente: fondo azul suave enmarcado con el azul de la pestaña */
+.panel-ficha { background: #e9ebf7; border: 2px solid #2e3192; border-top: none; border-radius: 0 0 16px 16px; padding: 1rem; margin-top: -1.1rem; }
+.panel-ficha > *:last-child { margin-bottom: 0; }
+.panel-ficha .card { border-color: #c7cbe0; }
+.panel-ficha h3, .panel-ficha .titulo-historia { color: #2e3192; }
+@media (max-width: 560px) { .panel-ficha { padding: 0.6rem; border-radius: 0 0 12px 12px; } }

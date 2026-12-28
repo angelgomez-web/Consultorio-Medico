@@ -8,7 +8,7 @@ import { Avatar, Aviso, Cargando, Campo, Modal, Vacio } from '../../components/u
 import { reducirFoto } from '../../lib/imagen';
 import { TarjetaRespaldo } from '../../components/Respaldo';
 import { TarjetaEspacioArchivos } from '../../components/EspacioArchivos';
-import { ESPECIALIDADES, NOMBRE_ROL } from '../../config/constants';
+import { DRA_SOSA, ESPECIALIDADES, NOMBRE_ROL } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { pesos } from '../../lib/texto';
 import type { Medico, Usuario } from '../../types';
@@ -39,6 +39,19 @@ export function Equipo() {
     try {
       const r = await Funciones.recalcularAsignaciones();
       setMensaje({ tipo: 'ok', texto: `Listo: ${r.pacientes} pacientes y ${r.estudios} estudios actualizados.` });
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: mensajeError(e) });
+    }
+  }
+
+  async function asignarSinMedico() {
+    const activos = medicos.filter((m) => m.activo !== false);
+    const m = activos.find((x) => x.id === DRA_SOSA.medicoId) ?? activos[0];
+    if (!m) return;
+    if (!await confirmar(`¿Asignar a ${m.nombre} todos los pacientes que hoy no tienen ningún médico? No le quita pacientes a nadie.`)) return;
+    try {
+      const r = await Funciones.asignarPacientesSinMedico(m.id);
+      setMensaje({ tipo: 'ok', texto: r.pacientes ? `Listo: ${r.pacientes} pacientes ahora los ve ${m.nombre}.` : 'No había pacientes sin médico.' });
     } catch (e) {
       setMensaje({ tipo: 'error', texto: mensajeError(e) });
     }
@@ -113,7 +126,8 @@ export function Equipo() {
           <h3>Profesionales</h3>
           <div className="fila-botones">
             {medicos.length === 0 && <button type="button" className="btn btn-outline" onClick={() => void sembrar()}>Cargar profesionales y feriados iniciales</button>}
-            {medicos.length > 1 && <button type="button" className="btn btn-outline" onClick={() => void recalcular()} title="Asigna a cada médico los pacientes con los que tiene turnos">Recalcular pacientes de cada médico</button>}
+            {medicos.length > 0 && <button type="button" className="btn btn-outline" onClick={() => void asignarSinMedico()} title="Los pacientes que no tienen ningún médico pasan a la Dra. Sosa">Asignar pacientes sin médico</button>}
+            {medicos.length > 0 && <button type="button" className="btn btn-outline" onClick={() => void recalcular()} title="Asigna a cada médico los pacientes con los que tiene turnos">Recalcular pacientes de cada médico</button>}
             <button type="button" className="btn-nav-pill btn-nav-solid" onClick={() => setEditandoMedico('nuevo')}>+ Nuevo profesional</button>
           </div>
         </div>

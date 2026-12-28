@@ -979,7 +979,17 @@ async function recalcularAsignaciones(): Promise<{ pacientes: number; estudios: 
   return { pacientes: cambiados.size, estudios: ops.length };
 }
 
+/** Los pacientes que no tienen ningún médico asignado pasan a ser de ese médico. */
+async function asignarPacientesSinMedico(medicoId: string): Promise<{ pacientes: number }> {
+  await exigirRol(['ADMIN']);
+  const fichas = await getDocs(collection(db, 'pacientes'));
+  const sin = fichas.docs.filter((p) => ((p.data().medicosIds as string[] | undefined) ?? []).length === 0);
+  await enLotes(sin.map((p) => (b) => b.update(p.ref, { medicosIds: [medicoId] })));
+  return { pacientes: sin.length };
+}
+
 export const Funciones = {
+  asignarPacientesSinMedico,
   registrarPaciente,
   activarAdminInicial,
   crearUsuarioPersonal,

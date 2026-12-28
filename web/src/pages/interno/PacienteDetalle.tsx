@@ -328,8 +328,8 @@ function MedicosAsignados({ paciente }: { paciente: Paciente }) {
 
   const nombres = medicos.filter((m) => (paciente.medicosIds ?? []).includes(m.id)).map((m) => m.nombre).join(', ');
   return (
-    <details className="card plegable profesionales-plegable">
-      <summary><h3>🔒 Profesionales que lo atienden: <span className="texto-suave">{nombres || 'ninguno'}</span></h3></summary>
+    <div className={`card profesionales-plegable${(paciente.medicosIds ?? []).length === 0 ? ' profesionales--sin' : ''}`}>
+      <h3>👩‍⚕️ Médico que lo atiende: <span className="texto-suave">{nombres || 'ninguno'}</span></h3>
       <p className="texto-suave">
         Solo estos médicos pueden ver la ficha, la historia clínica, los estudios y las recetas de {paciente.nombre.split(' ')[0]}.
         Cuando le das un turno con otro profesional, se agrega solo. Quitá a alguien si ya no lo atiende.
@@ -348,12 +348,12 @@ function MedicosAsignados({ paciente }: { paciente: Paciente }) {
           })}
         </div>
       )}
-      {ids.length === 0 && <Aviso tipo="alerta">Ningún médico puede ver a este paciente.</Aviso>}
+      {ids.length === 0 && <Aviso tipo="alerta">Ningún médico puede ver a este paciente: elegí quién lo atiende y tocá Guardar.</Aviso>}
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
       <button type="button" className="btn btn-primary" onClick={() => void guardar()} disabled={!cambio || guardando}>
-        {guardando ? 'Guardando...' : 'Guardar profesionales'}
+        {guardando ? 'Guardando...' : 'Guardar'}
       </button>
-    </details>
+    </div>
   );
 }
 

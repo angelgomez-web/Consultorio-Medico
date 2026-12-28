@@ -1042,3 +1042,5 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 /* Pestañas del paciente: todas en una fila (si no entran, se deslizan) */
 .pestanas--ficha { flex-wrap: nowrap; }
 .pestanas--ficha .pestana { padding: 0.6rem 0.85rem; font-size: 0.95rem; }
+
+.profesionales--sin { border: 2px solid #f59e0b; }

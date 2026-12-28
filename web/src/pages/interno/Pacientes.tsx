@@ -10,6 +10,7 @@ import { SelectorObraSocial } from '../../components/SelectorObraSocial';
 import { CamposUbicacion } from '../../components/CamposUbicacion';
 import { CampoMedicoCabecera, idMedicoPorNombre } from '../../components/CampoMedicoCabecera';
 import { UBICACION_INICIAL } from '../../config/ubicacion';
+import { DRA_SOSA } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { calcularEdad } from '../../lib/fechas';
 import { soloDigitos } from '../../lib/texto';
@@ -145,6 +146,17 @@ export function AltaPaciente({ abierto, alCerrar, alGuardar, dniInicial = '', no
   nombreInicial?: string;
 }) {
   const { data: medicos = [] } = useMedicos();
+  const { rol } = useUsuario();
+  // El médico que lo atiende: si hay uno solo (o está la Dra. Sosa), viene elegido
+  const porDefecto = (): string[] => {
+    const activos = medicos.filter((m) => m.activo !== false);
+    const elegido = activos.length === 1 ? activos[0] : activos.find((m) => m.id === DRA_SOSA.medicoId);
+    return elegido ? [elegido.id] : [];
+  };
+  const [atienden, setAtienden] = useState<string[]>([]);
+  useEffect(() => { if (abierto) setAtienden(porDefecto()); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [abierto, medicos.length]);
   const vacio = { nombre: '', dni: '', telefono: '', email: '', fechaNacimiento: '', obraSocial: 'Particular', nroAfiliado: '', medicoCabecera: '', ...UBICACION_INICIAL };
   const [f, setF] = useState(vacio);
   const [error, setError] = useState('');
@@ -160,11 +172,13 @@ export function AltaPaciente({ abierto, alCerrar, alGuardar, dniInicial = '', no
     if (f.nombre.trim().length < 3) return setError('Ingresá el nombre y apellido.');
     if (soloDigitos(f.telefono).length < 8) return setError('Ingresá un teléfono válido.');
     if (f.ciudad.trim().length < 2) return setError('Ingresá la localidad del paciente.');
+    if (rol !== 'MEDICO' && medicos.length > 0 && atienden.length === 0) return setError('Elegí el médico que lo atiende (si no, ningún médico lo va a ver).');
     setGuardando(true);
     try {
       const p = await crearPaciente({
         ...f, nombre: f.nombre.trim(), direccion: (f.direccion ?? '').trim(),
         medicoCabecera: f.medicoCabecera.trim(), medicoCabeceraId: idMedicoPorNombre(f.medicoCabecera, medicos),
+        ...(rol !== 'MEDICO' ? { medicosIds: atienden } : {}),
       });
       alCerrar();
       alGuardar(p);
@@ -197,6 +211,14 @@ export function AltaPaciente({ abierto, alCerrar, alGuardar, dniInicial = '', no
         <div className="grilla-3">
           <CampoMedicoCabecera valor={f.medicoCabecera} alCambiar={(t) => setF({ ...f, medicoCabecera: t })} medicos={medicos} />
         </div>
+        {rol !== 'MEDICO' && medicos.length > 0 && (
+          <Campo etiqueta="Médico" obligatorio ayuda="El médico de CEMECARD que lo atiende: solo él ve su ficha, historia y estudios. Si después le das turno con otro médico, se suma solo.">
+            <select value={atienden[0] ?? ''} onChange={(e) => setAtienden(e.target.value ? [e.target.value] : [])} required>
+              <option value="">Elegí el médico…</option>
+              {medicos.filter((m) => m.activo !== false).map((m) => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+            </select>
+          </Campo>
+        )}
         <Aviso tipo="error">{error}</Aviso>
         <div className="fila-botones fila-botones--fin">
           <button type="button" className="btn btn-outline" onClick={alCerrar}>Cancelar</button>

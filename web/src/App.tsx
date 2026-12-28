@@ -29,6 +29,7 @@ const Horarios = lazy(() => import('./pages/interno/Horarios').then((m) => ({ de
 const Feriados = lazy(() => import('./pages/interno/Feriados').then((m) => ({ default: m.Feriados })));
 const Equipo = lazy(() => import('./pages/interno/Equipo').then((m) => ({ default: m.Equipo })));
 const MiPerfil = lazy(() => import('./pages/interno/MiPerfil').then((m) => ({ default: m.MiPerfil })));
+const Galeria = lazy(() => import('./components/AdminGaleria').then((m) => ({ default: m.PaginaGaleria })));
 const Telemedicina = lazy(() => import('./components/AjustesTelemedicina').then((m) => ({ default: m.PaginaTelemedicina })));
 const Ajustes = lazy(() => import('./pages/interno/MiPerfil').then((m) => ({ default: m.Ajustes })));
 
@@ -80,6 +81,7 @@ const router = createBrowserRouter([{
       { path: 'equipo', element: <RutaProtegida roles={['ADMIN']}>{conCarga(<Equipo />)}</RutaProtegida> },
       { path: 'perfil', element: conCarga(<MiPerfil />) },
       { path: 'ajustes', element: conCarga(<Ajustes />) },
+      { path: 'galeria', element: <RutaProtegida roles={['ADMIN']}>{conCarga(<Galeria />)}</RutaProtegida> },
       { path: 'telemedicina', element: <RutaProtegida roles={['ADMIN']}>{conCarga(<Telemedicina />)}</RutaProtegida> },
     ],
   },

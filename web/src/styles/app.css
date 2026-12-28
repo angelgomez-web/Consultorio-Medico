@@ -993,3 +993,12 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .panel-ficha .card { border-color: #c7cbe0; }
 .panel-ficha h3, .panel-ficha .titulo-historia { color: #2e3192; }
 @media (max-width: 560px) { .panel-ficha { padding: 0.6rem; border-radius: 0 0 12px 12px; } }
+
+/* Administración de las fotos de la página */
+.admin-galeria__subir { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 0.75rem; align-items: end; background: #f8f9fd; border: 1px solid #c7cbe0; border-radius: 12px; padding: 0.8rem; margin: 0.75rem 0 1.1rem; }
+@media (max-width: 760px) { .admin-galeria__subir { grid-template-columns: 1fr; } }
+.admin-galeria__lista { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
+.admin-galeria__foto { border: 1px solid var(--borde); border-radius: 12px; padding: 0.6rem; background: #fff; display: flex; flex-direction: column; gap: 0.4rem; }
+.admin-galeria__foto img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; }
+.admin-galeria__foto p { margin: 0; font-size: 0.88rem; }
+.admin-galeria__fabrica h3 { margin-bottom: 0.2rem; }

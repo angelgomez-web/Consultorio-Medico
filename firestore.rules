@@ -185,6 +185,11 @@ service cloud.firestore {
     function rutaTelemedicina() { return /databases/$(database)/documents/ajustesPublicos/telemedicina; }
     match /ajustesPublicos/{id} {
       allow read: if true;
+      // Galería: desde que administración la maneja, la página muestra solo las fotos subidas.
+      allow write: if esAdmin() && id == 'galeria'
+        && request.resource.data.keys().hasOnly(['propias', 'actualizadoEn', 'actualizadoPor'])
+        && request.resource.data.propias is bool
+        && request.resource.data.actualizadoPor == miUid();
       allow write: if esAdmin() && id == 'telemedicina'
         && request.resource.data.keys().hasOnly(['activa', 'precio', 'linkPago', 'alias', 'medicoId', 'actualizadoEn', 'actualizadoPor'])
         && request.resource.data.activa is bool
@@ -194,6 +199,26 @@ service cloud.firestore {
         && request.resource.data.alias is string && request.resource.data.alias.size() <= 60
         && request.resource.data.medicoId is string && request.resource.data.medicoId.size() <= 60
         && request.resource.data.actualizadoPor == miUid();
+    }
+
+    // ---------- Fotos de la página ("Formación continua") ----------
+    // Públicas. Solo administración las sube, cambia (texto, encuadre, orden) y quita.
+    match /galeria/{id} {
+      allow read: if true;
+      allow create: if esAdmin()
+        && request.resource.data.keys().hasOnly(['datos', 'tipo', 'pie', 'orden', 'posicion', 'creadoEn', 'creadoPor'])
+        && request.resource.data.datos is string && request.resource.data.datos.size() <= 950000
+        && request.resource.data.tipo in ['image/jpeg', 'image/png', 'image/webp']
+        && request.resource.data.pie is string && request.resource.data.pie.size() <= 200
+        && request.resource.data.orden is int
+        && request.resource.data.posicion is string && request.resource.data.posicion.size() <= 30
+        && request.resource.data.creadoPor == miUid();
+      allow update: if esAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pie', 'orden', 'posicion'])
+        && request.resource.data.pie is string && request.resource.data.pie.size() <= 200
+        && request.resource.data.orden is int
+        && request.resource.data.posicion is string && request.resource.data.posicion.size() <= 30;
+      allow delete: if esAdmin();
     }
 
     // ---------- Pacientes (ficha administrativa; id del documento = DNI) ----------

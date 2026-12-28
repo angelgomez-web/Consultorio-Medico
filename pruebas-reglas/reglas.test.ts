@@ -982,3 +982,20 @@ describe('estudios: modificar y "borrar" (se oculta, no se elimina)', () => {
     await assertSucceeds(updateDoc(doc(admin().firestore(), 'estudios/s1'), borrar('uid-adm')));
   });
 });
+
+describe('fotos de la página', () => {
+  const foto = (uid: string) => ({ datos: 'abc', tipo: 'image/jpeg', pie: 'Congreso', orden: 0, posicion: 'center', creadoEn: serverTimestamp(), creadoPor: uid });
+  it('las ve cualquiera; solo administración sube, cambia y quita', async () => {
+    await assertSucceeds(setDoc(doc(admin().firestore(), 'galeria/f1'), foto('uid-adm')));
+    await assertSucceeds(getDocs(collection(anonimo().firestore(), 'galeria')));
+    await assertFails(setDoc(doc(recepcion().firestore(), 'galeria/f2'), foto('uid-rec')));
+    await assertFails(setDoc(doc(anonimo().firestore(), 'galeria/f3'), foto('x')));
+    await assertFails(setDoc(doc(admin().firestore(), 'galeria/f4'), { ...foto('uid-adm'), virus: true }));
+    await assertSucceeds(updateDoc(doc(admin().firestore(), 'galeria/f1'), { pie: 'Otro', orden: 2 }));
+    await assertFails(updateDoc(doc(admin().firestore(), 'galeria/f1'), { datos: 'xyz' }));
+    await assertFails(deleteDoc(doc(recepcion().firestore(), 'galeria/f1')));
+    await assertSucceeds(deleteDoc(doc(admin().firestore(), 'galeria/f1')));
+    await assertSucceeds(setDoc(doc(admin().firestore(), 'ajustesPublicos/galeria'), { propias: true, actualizadoEn: serverTimestamp(), actualizadoPor: 'uid-adm' }));
+    await assertFails(setDoc(doc(recepcion().firestore(), 'ajustesPublicos/galeria'), { propias: false, actualizadoEn: serverTimestamp(), actualizadoPor: 'uid-rec' }));
+  });
+});

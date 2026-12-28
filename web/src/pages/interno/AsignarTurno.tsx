@@ -1,6 +1,6 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
-import { obtenerPaciente } from '../../api/datos';
+import { buscarPacientes, obtenerPaciente } from '../../api/datos';
 import { Funciones } from '../../api/funciones';
 import { useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
@@ -44,6 +44,25 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
   const [enviando, setEnviando] = useState(false);
 
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
+
+  // Búsqueda por nombre, apellido o DNI mientras se escribe (lista de coincidencias debajo del campo).
+  const [consulta, setConsulta] = useState('');
+  const [verLista, setVerLista] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setConsulta(f.dni.trim()), 300);
+    return () => clearTimeout(id);
+  }, [f.dni]);
+  const { data: coincidencias = [], isFetching: buscandoLista } = useQuery({
+    queryKey: ['pacientes', 'buscar', consulta],
+    queryFn: () => buscarPacientes(consulta),
+    enabled: abierto && verLista && paciente === undefined && consulta.length >= 2,
+  });
+  const conLetras = /[^\d\s.]/.test(f.dni);
+  function elegir(p: Paciente) {
+    setVerLista(false);
+    set('dni', p.dni);
+    void buscar(p.dni);
+  }
 
   const modoPedido = pedido !== undefined;
   const [estudioId, setEstudioId] = useState('');
@@ -95,7 +114,7 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
   async function enviar(e: FormEvent) {
     e.preventDefault();
     setMensaje(null);
-    if (paciente === undefined) return setMensaje({ tipo: 'error', texto: 'Primero buscá al paciente por DNI.' });
+    if (paciente === undefined) return setMensaje({ tipo: 'error', texto: conLetras ? 'Elegí al paciente de la lista, o escribí su DNI si es nuevo.' : 'Primero buscá al paciente por DNI.' });
     if (!f.hora) return setMensaje({ tipo: 'error', texto: 'Elegí un horario disponible.' });
     setEnviando(true);
     try {
@@ -140,16 +159,39 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
           <fieldset className="grupo">
             <legend>Paciente</legend>
             <div className="grilla-2">
-              <Campo etiqueta="DNI" obligatorio ayuda={buscando ? 'Buscando...' : undefined}>
-                <input
-                  value={f.dni}
-                  inputMode="numeric"
-                  onChange={(e) => { set('dni', e.target.value); setPaciente(undefined); }}
-                  onBlur={() => void buscar()}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void buscar(); } }}
-                  placeholder="Sin puntos"
-                  required
-                />
+              <Campo etiqueta="Nombre, apellido o DNI" obligatorio ayuda={buscando ? 'Buscando...' : 'Si es nuevo, escribí su DNI sin puntos.'}>
+                <div className="selector-paciente">
+                  <input
+                    type="search"
+                    value={f.dni}
+                    onChange={(e) => { set('dni', e.target.value); setPaciente(undefined); setVerLista(true); }}
+                    onFocus={() => setVerLista(true)}
+                    onBlur={() => { setVerLista(false); if (!conLetras) void buscar(); }}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      e.preventDefault();
+                      if (conLetras) { if (coincidencias.length === 1) elegir(coincidencias[0]); } else { setVerLista(false); void buscar(); }
+                    }}
+                    placeholder="Ej: Pérez Juan o 30123456"
+                    autoComplete="off"
+                    required
+                  />
+                  {verLista && paciente === undefined && consulta.length >= 2 && (
+                    <ul className="selector-paciente__resultados" role="listbox">
+                      {buscandoLista && <li className="texto-suave">Buscando...</li>}
+                      {!buscandoLista && coincidencias.length === 0 && (
+                        <li className="texto-suave">{conLetras ? 'Sin resultados. Si es nuevo, escribí su DNI.' : 'Sin coincidencias: al salir del campo se busca el DNI completo.'}</li>
+                      )}
+                      {coincidencias.map((p) => (
+                        <li key={p.id}>
+                          <button type="button" role="option" aria-selected={false} onMouseDown={(e) => e.preventDefault()} onClick={() => elegir(p)}>
+                            {p.nombre} · DNI {p.dni}{p.obraSocial ? ` · ${p.obraSocial}` : ''}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </Campo>
               <div className="estado-busqueda">
                 {paciente && <Aviso tipo="ok">✅ Paciente encontrado: <strong>{paciente.nombre}</strong></Aviso>}

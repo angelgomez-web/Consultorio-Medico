@@ -915,3 +915,14 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 @media (max-width: 600px) { .footer-promo { margin-left: 1rem; margin-right: 1rem; } .footer-promo__wa { width: 100%; justify-content: center; white-space: normal; } }
 .tele-estado { background: #f1f5f9; border-radius: 10px; padding: 0.6rem 0.8rem; font-weight: 600; color: #334155; }
 .tele-estado--si { background: #dcfce7; color: #166534; }
+
+/* Obra social para escribir con autocompletado */
+.selector-os { position: relative; width: 100%; }
+.selector-os > input { width: 100%; }
+.selector-os__lista { list-style: none; margin: 0.25rem 0 0; padding: 0.3rem 0; position: absolute; z-index: 30; top: 100%; left: 0; right: 0; background: #fff; border: 1px solid var(--borde); border-radius: 10px; box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14); max-height: 300px; overflow-y: auto; }
+.selector-os__grupo { display: block; padding: 0.45rem 0.8rem 0.2rem; font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em; }
+.selector-os__opcion { padding: 0.55rem 0.8rem 0.55rem 1.1rem; cursor: pointer; font-weight: 400; color: #1e293b; }
+.selector-os__opcion--activa { background: #e0f2fe; }
+.selector-os__opcion--elegida { font-weight: 700; }
+.selector-os__nada { padding: 0.5rem 0.8rem; font-size: 0.85rem; color: #64748b; }
+.turno-web__paso .selector-os__opcion { font-size: 1.05rem; padding-top: 0.7rem; padding-bottom: 0.7rem; }

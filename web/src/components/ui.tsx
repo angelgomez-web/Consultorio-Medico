@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Sonidos } from '../lib/sonidos';
 import {
-  ESTADO_ESTUDIO_ESTILO, ESTADO_TURNO_ESTILO, OBRAS_SOCIALES_CONVENIO, estiloEstudio,
+  ESTADO_ESTUDIO_ESTILO, ESTADO_TURNO_ESTILO, estiloEstudio,
   type EstadoEstudio, type EstadoTurno,
 } from '../config/constants';
 
@@ -98,19 +98,6 @@ export function Campo({ etiqueta, children, ayuda, obligatorio, className }: {
       {children}
       {ayuda && <small className="campo__ayuda">{ayuda}</small>}
     </label>
-  );
-}
-
-export function OpcionesObraSocial({ incluirParticular = true }: { incluirParticular?: boolean }) {
-  return (
-    <>
-      {incluirParticular && <option value="Particular">Particular / Sin obra social</option>}
-      {OBRAS_SOCIALES_CONVENIO.map((g) => (
-        <optgroup key={g.grupo} label={g.grupo}>
-          {g.items.map((os) => <option key={os} value={os}>{os}</option>)}
-        </optgroup>
-      ))}
-    </>
   );
 }
 

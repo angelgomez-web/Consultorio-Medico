@@ -3,7 +3,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Funciones } from '../../api/funciones';
 import { useMedicos } from '../../api/hooks';
-import { Aviso, Campo, OpcionesObraSocial } from '../../components/ui';
+import { Aviso, Campo } from '../../components/ui';
+import { SelectorObraSocial } from '../../components/SelectorObraSocial';
 import { SelectorHorario } from '../../components/SelectorHorario';
 import { AvisoAparatos } from '../../components/Aparatos';
 import { ESPECIALIDADES, TIPOS_ESTUDIO } from '../../config/constants';
@@ -98,10 +99,7 @@ export function NuevoTurno() {
           </Campo>
           {modalidad === 'Obra Social' ? (
             <Campo etiqueta="Obra social" obligatorio>
-              <select value={obraSocial} onChange={(e) => setObraSocial(e.target.value)} required>
-                <option value="">Elegí...</option>
-                <OpcionesObraSocial incluirParticular={false} />
-              </select>
+              <SelectorObraSocial valor={obraSocial} alCambiar={setObraSocial} incluirParticular={false} obligatorio />
             </Campo>
           ) : (
             <Campo etiqueta="Valor de la consulta">

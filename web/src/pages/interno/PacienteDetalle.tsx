@@ -5,7 +5,8 @@ import { actualizarPaciente, archivarPaciente, documentosDePaciente, obtenerHist
 import { claves, useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { SiRol } from '../../auth/RutaProtegida';
-import { Aviso, Cargando, Campo, EstadoTurnoBadge, EstudioBadge, OpcionesObraSocial, Vacio } from '../../components/ui';
+import { Aviso, Cargando, Campo, EstadoTurnoBadge, EstudioBadge, Vacio } from '../../components/ui';
+import { SelectorObraSocial } from '../../components/SelectorObraSocial';
 import { CamposUbicacion } from '../../components/CamposUbicacion';
 import { CampoMedicoCabecera, idMedicoPorNombre, textoMedicoCabecera } from '../../components/CampoMedicoCabecera';
 import { CLINICA, TIPOS_DOCUMENTO } from '../../config/constants';
@@ -279,7 +280,7 @@ function FichaEditable({ paciente, alCambiarPendiente }: { paciente: Paciente; a
             <input type="email" value={f.email} onChange={set('email')} />
           </Campo>
           <Campo etiqueta="Fecha de nacimiento"><input type="date" value={f.fechaNacimiento} onChange={set('fechaNacimiento')} /></Campo>
-          <Campo etiqueta="Obra social"><select value={f.obraSocial} onChange={set('obraSocial')}><OpcionesObraSocial /></select></Campo>
+          <Campo etiqueta="Obra social"><SelectorObraSocial valor={f.obraSocial} alCambiar={(v) => set('obraSocial')({ target: { value: v } })} placeholder="Escribí la obra social…" /></Campo>
           <Campo etiqueta="N° de afiliado"><input value={f.nroAfiliado} onChange={set('nroAfiliado')} /></Campo>
           <CampoMedicoCabecera valor={f.medicoCabecera} alCambiar={(t) => setF({ ...f, medicoCabecera: t })} medicos={medicos} />
         </div>

@@ -3,7 +3,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { actualizarMiPerfil, actualizarPaciente } from '../../api/datos';
 import { claves } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
-import { Aviso, Avatar, Campo, Cargando, OpcionesObraSocial } from '../../components/ui';
+import { Aviso, Avatar, Campo, Cargando } from '../../components/ui';
+import { SelectorObraSocial } from '../../components/SelectorObraSocial';
 import { CamposUbicacion } from '../../components/CamposUbicacion';
 import { mensajeError } from '../../lib/errores';
 import { reducirFoto } from '../../lib/imagen';
@@ -70,7 +71,7 @@ export function MisDatos() {
           <Campo etiqueta="Teléfono WhatsApp" obligatorio><input type="tel" value={form.telefono} onChange={set('telefono')} required /></Campo>
         </div>
         <div className="grilla-2">
-          <Campo etiqueta="Obra social"><select value={form.obraSocial} onChange={set('obraSocial')}><OpcionesObraSocial /></select></Campo>
+          <Campo etiqueta="Obra social"><SelectorObraSocial valor={form.obraSocial} alCambiar={(v) => set('obraSocial')({ target: { value: v } })} /></Campo>
           <Campo etiqueta="N° de afiliado"><input value={form.nroAfiliado} onChange={set('nroAfiliado')} /></Campo>
         </div>
         <CamposUbicacion valor={form} alCambiar={(u) => setForm({ ...form, ...u })} />

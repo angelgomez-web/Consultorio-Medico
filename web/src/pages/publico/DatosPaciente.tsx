@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { z } from 'zod';
 import type { DatosRegistroPaciente } from '../../api/funciones';
 import { useMedicos } from '../../api/hooks';
-import { Avatar, Campo, OpcionesObraSocial } from '../../components/ui';
+import { Avatar, Campo } from '../../components/ui';
+import { SelectorObraSocial } from '../../components/SelectorObraSocial';
 import { reducirFoto } from '../../lib/imagen';
 import { soloDigitos } from '../../lib/texto';
 import { CamposUbicacion } from '../../components/CamposUbicacion';
@@ -76,7 +77,7 @@ export function CamposDatosPaciente({ valor, alCambiar }: { valor: DatosRegistro
       </div>
       <div className="grilla-2">
         <Campo etiqueta="Obra social">
-          <select value={valor.obraSocial} onChange={(e) => set('obraSocial', e.target.value)}><OpcionesObraSocial /></select>
+          <SelectorObraSocial valor={valor.obraSocial} alCambiar={(v) => set('obraSocial', v)} />
         </Campo>
         <Campo etiqueta="N° de afiliado">
           <input value={valor.nroAfiliado} onChange={(e) => set('nroAfiliado', e.target.value)} placeholder="Ej: 00123456-00" />

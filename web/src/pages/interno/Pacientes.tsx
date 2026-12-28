@@ -5,7 +5,8 @@ import type { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { buscarPacientes, crearPaciente, listarArchivados, listarPacientesPagina } from '../../api/datos';
 import { useUsuario } from '../../auth/AuthContext';
 import { useMedicos } from '../../api/hooks';
-import { Aviso, Cargando, Campo, Modal, OpcionesObraSocial, Vacio } from '../../components/ui';
+import { Aviso, Cargando, Campo, Modal, Vacio } from '../../components/ui';
+import { SelectorObraSocial } from '../../components/SelectorObraSocial';
 import { CamposUbicacion } from '../../components/CamposUbicacion';
 import { CampoMedicoCabecera, idMedicoPorNombre } from '../../components/CampoMedicoCabecera';
 import { UBICACION_INICIAL } from '../../config/ubicacion';
@@ -189,7 +190,7 @@ export function AltaPaciente({ abierto, alCerrar, alGuardar, dniInicial = '', no
           </Campo>
         </div>
         <div className="grilla-2">
-          <Campo etiqueta="Obra social"><select value={f.obraSocial} onChange={set('obraSocial')}><OpcionesObraSocial /></select></Campo>
+          <Campo etiqueta="Obra social"><SelectorObraSocial valor={f.obraSocial} alCambiar={(v) => set('obraSocial')({ target: { value: v } })} placeholder="Escribí la obra social…" /></Campo>
           <Campo etiqueta="N° de afiliado"><input value={f.nroAfiliado} onChange={set('nroAfiliado')} /></Campo>
         </div>
         <CamposUbicacion valor={f} alCambiar={(u) => setF({ ...f, ...u })} />

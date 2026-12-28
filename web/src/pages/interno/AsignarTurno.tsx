@@ -4,7 +4,8 @@ import { obtenerPaciente } from '../../api/datos';
 import { Funciones } from '../../api/funciones';
 import { useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
-import { Aviso, Campo, Modal, OpcionesObraSocial } from '../../components/ui';
+import { Aviso, Campo, Modal } from '../../components/ui';
+import { SelectorObraSocial } from '../../components/SelectorObraSocial';
 import { SelectorHorario } from '../../components/SelectorHorario';
 import { TIPOS_ESTUDIO } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
@@ -192,10 +193,7 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
             <div className="grilla-3">
               {f.modalidad === 'Obra Social' && (
                 <Campo etiqueta="Obra social" obligatorio>
-                  <select value={f.obraSocial} onChange={(e) => set('obraSocial', e.target.value)} required>
-                    <option value="">Elegí...</option>
-                    <OpcionesObraSocial incluirParticular={false} />
-                  </select>
+                  <SelectorObraSocial valor={f.obraSocial} alCambiar={(v) => set('obraSocial', v)} incluirParticular={false} obligatorio placeholder="Escribí la obra social…" />
                 </Campo>
               )}
               <Campo etiqueta="Fecha" obligatorio>

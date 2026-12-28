@@ -15,7 +15,8 @@ import { fechaConDia, hoyLocal } from '../lib/fechas';
 import { Sonidos } from '../lib/sonidos';
 import { pesos } from '../lib/texto';
 import type { Turno } from '../types';
-import { Aviso, Campo, EstudioBadge, Modal, OpcionesObraSocial } from './ui';
+import { Aviso, Campo, EstudioBadge, Modal } from './ui';
+import { SelectorObraSocial } from './SelectorObraSocial';
 import { confirmar } from '../lib/dialogos';
 
 /**
@@ -343,10 +344,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
                   <strong>💳 Cobertura</strong> <span className="texto-suave">(hoy: {coberturaActual})</span>
                   <div className="grilla-2">
                     <Campo etiqueta="Pasar a">
-                      <select value={nuevaCobertura} onChange={(e) => { setNuevaCobertura(e.target.value); setAvisoCobertura(''); }}>
-                        <option value="">Elegí...</option>
-                        <OpcionesObraSocial />
-                      </select>
+                      <SelectorObraSocial valor={nuevaCobertura} placeholder="Escribí la obra social…" alCambiar={(v) => { setNuevaCobertura(v); setAvisoCobertura(''); }} />
                     </Campo>
                     {rol !== 'ADMIN' && (
                       <Campo etiqueta="Motivo (para administración)">

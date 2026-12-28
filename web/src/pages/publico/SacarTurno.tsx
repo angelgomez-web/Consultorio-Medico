@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Funciones } from '../../api/funciones';
 import { useMedicos } from '../../api/hooks';
-import { OpcionesObraSocial } from '../../components/ui';
+import { SelectorObraSocial } from '../../components/SelectorObraSocial';
 import { CLINICA, DRA_SOSA } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { diaSemana, fechaConDia, hoyLocal, sumarDias } from '../../lib/fechas';
@@ -210,10 +210,7 @@ export function SacarTurno() {
           {motivo && !online && (
             <section className="turno-web__paso">
               <h2><span>2</span> ¿Tenés obra social?</h2>
-              <select className="turno-web__select" value={obraSocial} onChange={(e) => { setObraSocial(e.target.value); setHora(''); }}>
-                <option value="">Elegí...</option>
-                <OpcionesObraSocial />
-              </select>
+              <SelectorObraSocial className="turno-web__select" valor={obraSocial} alCambiar={(v) => { setObraSocial(v); setHora(''); }} />
               {particular && medico?.valorConsulta ? <p className="turno-web__abona">Consulta particular: {pesos(medico.valorConsulta)}, se abona en el consultorio.</p> : null}
             </section>
           )}

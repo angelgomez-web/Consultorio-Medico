@@ -20,7 +20,7 @@ import { AsignarTurno } from './AsignarTurno';
 import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
 import { SeguimientoEstudios } from './SeguimientoEstudios';
 import { avisar, confirmar, preguntar } from '../../lib/dialogos';
-import { PestanaEvoluciones, PestanaHistoria, PestanaInterconsulta, PestanaPami, PestanaRecetas } from './Historias';
+import { ListaEvoluciones, PestanaHistoria, PestanaInterconsulta, PestanaPami, PestanaRecetas } from './Historias';
 
 const PESTANAS = [
   { id: 'ficha', icono: '📋', nombre: 'Historia clínica y evoluciones', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
@@ -41,8 +41,7 @@ export function PacienteDetalle() {
   const { data: paciente, isLoading, error } = useQuery({ queryKey: claves.paciente(dni), queryFn: () => obtenerPaciente(dni) });
   const [pendDatos, setPendDatos] = useState(false);
   const [pendHistoria, setPendHistoria] = useState(false);
-  const [pendEvolucion, setPendEvolucion] = useState(false);
-  const sinGuardar = pendDatos || pendHistoria || pendEvolucion;
+  const sinGuardar = pendDatos || pendHistoria;
   const visibles = PESTANAS.filter((p) => rol && (p.roles as readonly string[]).includes(rol));
   const actual = visibles.find((p) => p.id === pestana);
 
@@ -51,7 +50,7 @@ export function PacienteDetalle() {
   useEffect(() => {
     if (bloqueo.state !== 'blocked') return;
     void confirmar(AVISO_SIN_GUARDAR, { titulo: 'Cambios sin guardar', aceptar: 'Salir sin guardar', cancelar: 'Quedarme', peligro: true })
-      .then((salir) => { if (salir) { setPendDatos(false); setPendHistoria(false); setPendEvolucion(false); bloqueo.proceed(); } else bloqueo.reset(); });
+      .then((salir) => { if (salir) { setPendDatos(false); setPendHistoria(false); bloqueo.proceed(); } else bloqueo.reset(); });
   }, [bloqueo]);
   useEffect(() => {
     if (!sinGuardar) return;
@@ -83,7 +82,7 @@ export function PacienteDetalle() {
           <>
             <PestanaDatos paciente={paciente} alCambiarPendiente={setPendDatos} />
             <PestanaHistoria paciente={paciente} alCambiarPendiente={setPendHistoria} />
-            <PestanaEvoluciones paciente={paciente} alCambiarPendiente={setPendEvolucion} />
+            <ListaEvoluciones paciente={paciente} />
           </>
         )}
         {actual.id === 'pami' && <PestanaPami paciente={paciente} alCambiarPendiente={setPendHistoria} />}

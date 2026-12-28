@@ -15,6 +15,9 @@ import type { Estudio, Paciente } from '../../types';
 import { AvisoAparatos } from '../../components/Aparatos';
 import { SelectorEstudio } from '../../components/SelectorEstudio';
 import { UBICACION_INICIAL } from '../../config/ubicacion';
+import { linkConfirmacionTurno } from '../../lib/whatsapp';
+import { IconoWhatsApp } from '../../components/IconosBotones';
+import type { Turno } from '../../types';
 
 const INICIAL = {
   dni: '', nombre: '', telefono: '', email: '', ...UBICACION_INICIAL,
@@ -42,6 +45,8 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
   const [buscando, setBuscando] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [enviando, setEnviando] = useState(false);
+  // Link de WhatsApp con la confirmación del turno recién dado (para mandarlo antes de cerrar).
+  const [linkAviso, setLinkAviso] = useState('');
 
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
 
@@ -73,6 +78,7 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
     setF({ ...INICIAL, fecha: hoyLocal(), dni, motivo, medicoId: esMedico ? (miMedicoId ?? '') : unico });
     setPaciente(undefined);
     setMensaje(null);
+    setLinkAviso('');
     setAbierto(true);
     if (dni) void buscar(dni);
   }
@@ -114,6 +120,7 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
   async function enviar(e: FormEvent) {
     e.preventDefault();
     setMensaje(null);
+    setLinkAviso('');
     if (paciente === undefined) return setMensaje({ tipo: 'error', texto: conLetras ? 'Elegí al paciente de la lista, o escribí su DNI si es nuevo.' : 'Primero buscá al paciente por DNI.' });
     if (!f.hora) return setMensaje({ tipo: 'error', texto: 'Elegí un horario disponible.' });
     setEnviando(true);
@@ -135,6 +142,12 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
         void qc.invalidateQueries({ queryKey: ['estudios-para-turno'] });
         setEstudioId('');
       }
+      const medico = medicos.find((m) => m.id === f.medicoId);
+      setLinkAviso(linkConfirmacionTurno({
+        pacienteNombre: f.nombre, pacienteTelefono: paciente?.telefono || f.telefono, motivo: f.motivo,
+        medicoNombre: medico?.nombre ?? '', fecha: f.fecha, hora: f.hora,
+        obraSocialNombre: f.modalidad === 'Particular' ? 'Particular' : f.obraSocial,
+      } as Turno));
       setMensaje({ tipo: 'ok', texto: `✅ Turno asignado a ${f.nombre}: ${fechaConDia(f.fecha)} a las ${f.hora} hs.` });
       setF((x) => ({ ...x, hora: '' }));
     } catch (err) {
@@ -248,6 +261,9 @@ export function AsignarTurno({ dniInicial = '', pedido, alTerminarPedido }: {
           </fieldset>
 
           {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
+          {mensaje?.tipo === 'ok' && (linkAviso
+            ? <a className="btn btn-outline" style={{ marginBottom: 12 }} href={linkAviso} target="_blank" rel="noopener noreferrer"><IconoWhatsApp /> Enviar confirmación por WhatsApp</a>
+            : <p className="texto-suave">El paciente no tiene WhatsApp cargado: no se puede mandar la confirmación.</p>)}
           <div className="fila-botones fila-botones--fin">
             <button type="button" className="btn btn-outline" onClick={cerrar}>Cerrar</button>
             <button type="submit" className="btn btn-primary" disabled={enviando}>{enviando ? 'Guardando...' : 'Guardar turno'}</button>

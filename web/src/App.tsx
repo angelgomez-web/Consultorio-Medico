@@ -21,7 +21,6 @@ const Tablero = lazy(() => import('./pages/interno/Tablero').then((m) => ({ defa
 const Turnero = lazy(() => import('./pages/interno/Turnero').then((m) => ({ default: m.Turnero })));
 const Pacientes = lazy(() => import('./pages/interno/Pacientes').then((m) => ({ default: m.Pacientes })));
 const PacienteDetalle = lazy(() => import('./pages/interno/PacienteDetalle').then((m) => ({ default: m.PacienteDetalle })));
-const Historias = lazy(() => import('./pages/interno/Historias').then((m) => ({ default: m.Historias })));
 const Estudios = lazy(() => import('./pages/interno/Estudios').then((m) => ({ default: m.Estudios })));
 const Documentos = lazy(() => import('./pages/interno/Documentos').then((m) => ({ default: m.Documentos })));
 const Estadisticas = lazy(() => import('./pages/interno/Estadisticas').then((m) => ({ default: m.Estadisticas })));
@@ -71,7 +70,7 @@ const router = createBrowserRouter([{
       // Links viejos: la ficha y la historia ahora son pestañas de la misma pantalla.
       { path: 'pacientes/:dni', element: <IrAPestana pestana="ficha" /> },
       { path: 'pacientes/:dni/:pestana', element: conCarga(<PacienteDetalle />) },
-      { path: 'historias', element: <RutaProtegida roles={['MEDICO', 'ADMIN']}>{conCarga(<Historias />)}</RutaProtegida> },
+      { path: 'historias', element: <Navigate to="/intranet/pacientes" replace /> },
       { path: 'historias/:dni', element: <IrAPestana pestana="ficha" /> },
       { path: 'estudios', element: conCarga(<Estudios />) },
       { path: 'documentos', element: <RutaProtegida roles={['MEDICO', 'ADMIN']}>{conCarga(<Documentos />)}</RutaProtegida> },

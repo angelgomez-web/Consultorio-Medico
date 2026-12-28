@@ -11,6 +11,7 @@ import {
 import { DRA_SOSA } from '../config/constants';
 import type { HistoriaClinica, Paciente } from '../types';
 import { Aviso, Campo } from './ui';
+import { IconoImpresora, IconoPdf, IconoWhatsApp } from './IconosBotones';
 
 /** Datos que ya tenemos del paciente, para que la planilla salga casi completa. */
 export async function precargar(modelo: ModeloPlanilla, p: Paciente, h: HistoriaClinica | undefined, medico: string): Promise<Record<string, string>> {
@@ -286,9 +287,9 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
       <div className="fila-botones">
         <button type="button" className="btn-nav-pill btn-nav-solid" disabled={!v || !!ocupado} onClick={() => void hacer('guardar')}>{ocupado === 'guardar' ? 'Guardando…' : '💾 Guardar'}</button>
-        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('imprimir')}>{ocupado === 'imprimir' ? 'Preparando…' : '🖨️ Guardar e imprimir'}</button>
-        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('descargar')}>{ocupado === 'descargar' ? 'Preparando…' : '⬇️ Guardar y descargar PDF'}</button>
-        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('whatsapp')}>{ocupado === 'whatsapp' ? 'Preparando…' : '💬 Guardar y mandar por WhatsApp'}</button>
+        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('imprimir')}>{ocupado === 'imprimir' ? 'Preparando…' : <><IconoImpresora />Imprimir</>}</button>
+        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('descargar')}>{ocupado === 'descargar' ? 'Preparando…' : <><IconoPdf />Descargar PDF</>}</button>
+        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('whatsapp')}>{ocupado === 'whatsapp' ? 'Preparando…' : <><IconoWhatsApp />WhatsApp</>}</button>
       </div>
       {tocado && <p className="texto-suave">Hay cambios sin guardar (igual quedan de respaldo en esta compu).</p>}
     </div>
@@ -305,9 +306,9 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
           </div>
           <div className="fila-botones">
             <button type="button" className="btn btn-outline btn-chico" onClick={() => void abrir(p)}>✏️ Abrir</button>
-            <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'imprimir')}>🖨️ Imprimir</button>
-            <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'descargar')}>⬇️ PDF</button>
-            <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'whatsapp')}>💬 WhatsApp</button>
+            <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'imprimir')}><IconoImpresora />Imprimir</button>
+            <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'descargar')}><IconoPdf />PDF</button>
+            <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void deLaLista(p, 'whatsapp')}><IconoWhatsApp />WhatsApp</button>
             <button type="button" className="btn btn-outline btn-chico" style={{ color: '#b91c1c', borderColor: '#fca5a5' }} disabled={!!ocupado} onClick={() => void borrar(p)}>🗑 Borrar</button>
           </div>
         </div>
@@ -369,9 +370,9 @@ export function HistoriaPami({ paciente, historia, valores, alCambiar, editable 
       <div className="historia-pami__cabecera">
         <h3>🏛️ Historia clínica PAMI</h3>
         <div className="fila-botones">
-          <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void hacer('imprimir')}>{ocupado === 'imprimir' ? 'Preparando…' : '🖨️ Imprimir'}</button>
-          <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void hacer('descargar')}>{ocupado === 'descargar' ? 'Preparando…' : '⬇️ PDF'}</button>
-          <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void hacer('whatsapp')}>{ocupado === 'whatsapp' ? 'Preparando…' : '💬 WhatsApp'}</button>
+          <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void hacer('imprimir')}>{ocupado === 'imprimir' ? 'Preparando…' : <><IconoImpresora />Imprimir</>}</button>
+          <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void hacer('descargar')}>{ocupado === 'descargar' ? 'Preparando…' : <><IconoPdf />PDF</>}</button>
+          <button type="button" className="btn btn-outline btn-chico" disabled={!!ocupado} onClick={() => void hacer('whatsapp')}>{ocupado === 'whatsapp' ? 'Preparando…' : <><IconoWhatsApp />WhatsApp</>}</button>
         </div>
       </div>
       <p className="historia-pami__datos">

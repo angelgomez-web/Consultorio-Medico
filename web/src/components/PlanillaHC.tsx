@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { agregarEvolucion, crearEstudio, estudiosDePaciente, listarMediciones } from '../api/datos';
 import { useUsuario } from '../auth/AuthContext';
@@ -132,7 +132,15 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
       {!v ? <p>Cargando datos del paciente…</p> : (
         <div className="planilla__campos">
           {def.campos.map((c) => (
-            <div key={c.k} className={c.medio ? '' : 'planilla__ancho'}>
+            <Fragment key={c.k}>
+            {c.antes && <h4 className="planilla__ancho planilla__subtitulo">{c.antes === 'INFORME' ? 'INFORME · ELECTROCARDIOGRAMA' : c.antes}</h4>}
+            {c.ecg ? (
+              <label className="planilla__ecg">
+                <span>{c.etiqueta}</span>
+                <input maxLength={300} value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })} />
+              </label>
+            ) : (
+            <div className={c.medio ? '' : 'planilla__ancho'}>
               <Campo etiqueta={c.etiqueta}>
                 {c.opciones ? (
                   <select value={v[c.k] ?? ''} onChange={(e) => setV({ ...v, [c.k]: e.target.value })}>{c.opciones.map((o) => <option key={o}>{o}</option>)}</select>
@@ -145,6 +153,8 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
                 )}
               </Campo>
             </div>
+            )}
+            </Fragment>
           ))}
         </div>
       )}

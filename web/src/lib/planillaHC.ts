@@ -17,18 +17,20 @@ export interface CampoPlanilla {
   medio?: boolean;
   /** Subtítulo que va antes del campo (ELECTROCARDIOGRAMA, INFORME). */
   antes?: string;
+  /** Dato del electrocardiograma: en pantalla, la etiqueta a la izquierda y el campo a la derecha. */
+  ecg?: boolean;
 }
 
 /** ECG: los mismos datos en la interconsulta y en el riesgo quirúrgico. */
 const CAMPOS_ECG = (titulo: string): CampoPlanilla[] => [
-  { k: 'ritmo', etiqueta: 'RITMO', medio: true, antes: titulo },
-  { k: 'fc', etiqueta: 'FC', medio: true },
-  { k: 'aqrs', etiqueta: 'aQRS', medio: true },
-  { k: 'p', etiqueta: 'P', medio: true },
-  { k: 'pr', etiqueta: 'PR', medio: true },
-  { k: 'qrs', etiqueta: 'QRS', medio: true },
-  { k: 'st', etiqueta: 'ST', medio: true },
-  { k: 'qt', etiqueta: 'QT', medio: true },
+  { k: 'ritmo', etiqueta: 'RITMO', medio: true, antes: titulo, ecg: true },
+  { k: 'fc', etiqueta: 'FC', medio: true, ecg: true },
+  { k: 'aqrs', etiqueta: 'aQRS', medio: true, ecg: true },
+  { k: 'p', etiqueta: 'P', medio: true, ecg: true },
+  { k: 'pr', etiqueta: 'PR', medio: true, ecg: true },
+  { k: 'qrs', etiqueta: 'QRS', medio: true, ecg: true },
+  { k: 'st', etiqueta: 'ST', medio: true, ecg: true },
+  { k: 'qt', etiqueta: 'QT', medio: true, ecg: true },
   { k: 'conclusion', etiqueta: 'CONCLUSION', lineas: 2 },
 ];
 
@@ -70,7 +72,7 @@ export const MODELOS: Record<ModeloPlanilla, { titulo: string; campos: CampoPlan
       { k: 'diagnostico', etiqueta: 'DIAGNOSTICO PRESUNTIVO', lineas: 2 },
       { k: 'sugiero', etiqueta: 'SUGIERO', lineas: 2 },
       { k: 'estudios', etiqueta: 'ESTUDIOS Y EVOLUCION', lineas: 5 },
-      { k: 'firmante', etiqueta: 'Médico que firma' },
+      { k: 'firmante', etiqueta: 'Firma del médico' },
     ],
   },
   riesgo: {
@@ -84,7 +86,7 @@ export const MODELOS: Record<ModeloPlanilla, { titulo: string; campos: CampoPlan
       { k: 'exFisico', etiqueta: 'EX FISICO', lineas: 2 },
       ...CAMPOS_ECG('INFORME'),
       { k: 'riesgo', etiqueta: 'RIESGO QUIRURGICO', lineas: 2 },
-      { k: 'firmante', etiqueta: 'Médico que firma' },
+      { k: 'firmante', etiqueta: 'Firma del médico' },
     ],
   },
 };

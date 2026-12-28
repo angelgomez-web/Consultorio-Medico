@@ -1044,3 +1044,9 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .pestanas--ficha .pestana { padding: 0.6rem 0.85rem; font-size: 0.95rem; }
 
 .profesionales--sin { border: 2px solid #f59e0b; }
+
+/* Planillas: subtítulo y datos del ECG (etiqueta a la izquierda, campo a la derecha) */
+.planilla__subtitulo { margin: 0.9rem 0 0.4rem; padding-bottom: 0.25rem; border-bottom: 2px solid #2e3192; color: #2e3192; font-size: 1rem; letter-spacing: 0.02em; }
+.planilla__ecg { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.55rem; }
+.planilla__ecg > span { flex: 0 0 4.2rem; font-weight: 700; font-size: 0.9rem; color: #1e293b; }
+.planilla__ecg > input { flex: 1; min-width: 0; }

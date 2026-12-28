@@ -133,7 +133,25 @@ async function logoPng(): Promise<string | null> {
 
 export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, string>, firma?: string): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+  const logo = modelo === 'pami' ? null : await logoPng();
+  // Autoajuste: si no entra en una hoja (con la firma), se quitan renglones vacíos y se achica el interlineado.
+  const ajustes = [
+    { vacios: 1, interlineado: 1 },
+    { vacios: 0.5, interlineado: 1 },
+    { vacios: 0, interlineado: 1 },
+    { vacios: 0, interlineado: 0.9 },
+    { vacios: 0, interlineado: 0.8 },
+  ];
+  let pdf = armarPdf(jsPDF, modelo, v, firma, logo, ajustes[0]);
+  for (let i = 1; i < ajustes.length && pdf.getNumberOfPages() > 1; i++) pdf = armarPdf(jsPDF, modelo, v, firma, logo, ajustes[i]);
+  return pdf.output('blob');
+}
+
+function armarPdf(
+  JsPDF: typeof import('jspdf').jsPDF, modelo: ModeloPlanilla, v: Record<string, string>, firma: string | undefined,
+  logo: string | null, ajuste: { vacios: number; interlineado: number },
+) {
+  const pdf = new JsPDF({ unit: 'mm', format: 'a4' });
   const ancho = pdf.internal.pageSize.getWidth();
   const alto = pdf.internal.pageSize.getHeight();
   const mg = 20;
@@ -153,7 +171,6 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
     pdf.text(m.titulo, ancho / 2, y, { align: 'center' });
     y += 12;
   } else {
-    const logo = await logoPng();
     if (logo) {
       // Logo oficial de CEMECARD (public/logo-cemecard.svg) a la izquierda, título a la derecha.
       const lw = 52, lh = lw * 230 / 896;
@@ -197,7 +214,7 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
     }
   }
 
-  const alto1 = modelo === 'riesgo' ? 7 : modelo === 'pami' ? 6.2 : 6.4;
+  const alto1 = (modelo === 'riesgo' ? 7 : modelo === 'pami' ? 6.2 : 6.4) * ajuste.interlineado;
   const punteada = (x1: number, x2: number, yy: number) => {
     pdf.setLineDashPattern([0.4, 0.9], 0);
     pdf.setDrawColor(120, 120, 120);
@@ -220,7 +237,8 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
     const resto = primera.length > 1 ? (pdf.splitTextToSize(valor.slice(primera[0].length).trim(), w) as string[]) : [];
     pdf.text(primera[0] ?? '', x + anchoEt, yy);
     punteada(x + anchoEt, x + w, yy);
-    const renglones = Math.max((c.lineas ?? 1) - 1, resto.length);
+    // Los renglones punteados vacíos se recortan si hace falta para que entre todo en una hoja.
+    const renglones = Math.max(Math.ceil(((c.lineas ?? 1) - 1) * ajuste.vacios), resto.length);
     for (let i = 0; i < renglones; i++) {
       yy += alto1;
       if (resto[i]) pdf.text(resto[i], x, yy);
@@ -251,6 +269,8 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
       y = campo(c, mg, util, y);
     }
     if (modelo !== 'pami' && (c.k === 'solicitado' || c.k === 'conclusion')) y += 3;
+    // Interconsulta: un renglón de separación entre los datos del paciente y los antecedentes.
+    if (modelo === 'interconsulta' && c.k === 'solicitado') y += alto1;
   }
 
   nuevaPagina(modelo === 'pami' ? 48 : modelo === 'riesgo' ? 66 : 54);
@@ -297,7 +317,7 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
     pdf.setFont('helvetica', 'normal');
     pdf.text(`Fecha: ${fechaDMA(v.fecha)}`, mg, y);
   }
-  return pdf.output('blob');
+  return pdf;
 }
 
 function bajar(blob: Blob, nombre: string) {

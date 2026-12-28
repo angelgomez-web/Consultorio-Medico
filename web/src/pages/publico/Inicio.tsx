@@ -11,11 +11,27 @@ import { AuthModal } from './AuthModal';
 import { GaleriaDoctora } from './GaleriaDoctora';
 import { IlustracionPortal } from './IlustracionPortal';
 import { ResenaGoogle } from './ResenaGoogle';
+import { leerTelemedicina, telemedicinaDisponible } from '../../lib/telemedicina';
+import { pesos } from '../../lib/texto';
 
 // ---------------- Contenido de la página ----------------
 // Los textos médicos son orientativos: revisarlos con los cardiólogos del centro antes de publicar.
 
-const SLIDES = [
+interface Slide { tag: string; titulo: string; desc: string; cta: string; accion: 'turno' | 'portal' | 'online'; fondo: string }
+
+/** Consulta online: aparece en el carrusel solo cuando la telemedicina está activa (con link de pago). */
+function slideOnline(precio: number): Slide {
+  return {
+    tag: 'Consulta online',
+    titulo: '¿No podés venir? Consultá por videollamada',
+    desc: `Consulta con la Dra. Sosa desde tu casa, por videollamada (${pesos(precio)}). Pagás con tarjeta, Mercado Pago o transferencia.`,
+    cta: 'Quiero una consulta online',
+    accion: 'online',
+    fondo: 'linear-gradient(120deg, #064e3b 0%, #0f766e 55%, #14b8a6 100%)',
+  };
+}
+
+const SLIDES: Slide[] = [
   {
     tag: 'Prevención cardiovascular',
     titulo: 'Cuidá tu corazón hoy, para vivir mejor mañana',
@@ -161,10 +177,12 @@ export function Inicio() {
     .filter((t) => ESTADOS_ABIERTOS.includes(t.estado) && t.fecha >= hoy)
     .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))[0];
 
+  const { data: tele } = useQuery({ queryKey: ['telemedicina'], queryFn: leerTelemedicina, staleTime: 60_000 });
+  const slides: Slide[] = telemedicinaDisponible(tele) && tele ? [SLIDES[0], slideOnline(tele.precio), ...SLIDES.slice(1)] : SLIDES;
   useEffect(() => {
-    const id = setInterval(() => setSlide((x) => (x + 1) % SLIDES.length), 6500);
+    const id = setInterval(() => setSlide((x) => (x + 1) % slides.length), 6500);
     return () => clearInterval(id);
-  }, []);
+  }, [slides.length]);
 
   function irAlPortal() {
     if (!s.cuenta) return setLoginAbierto(true);
@@ -174,6 +192,9 @@ export function Inicio() {
   // Sin cuenta: la página de turnos simple (no hace falta registrarse). Con cuenta de paciente: su portal.
   function sacarTurno() {
     navigate(paciente ? '/portal/turnos/nuevo' : '/turnos');
+  }
+  function consultaOnline() {
+    navigate('/turnos?online=1');
   }
   function sacarTurnoCon(medicoId: string) {
     const m = encodeURIComponent(medicoId);
@@ -266,7 +287,7 @@ export function Inicio() {
       )}
 
       <section className="hero-carousel hero-cardio" aria-roledescription="carrusel" aria-label="Destacados">
-        {SLIDES.map((sl, i) => (
+        {slides.map((sl, i) => (
           <div key={sl.titulo} className={`hero-slide ${i === slide ? 'active' : ''}`} style={{ backgroundImage: sl.fondo }} aria-hidden={i !== slide}>
             <TrazoECG className="hero-ecg" />
             <div className="hero-corazon" aria-hidden="true">♥</div>
@@ -274,14 +295,14 @@ export function Inicio() {
               <div className="hero-tag">{sl.tag}</div>
               <h1>{sl.titulo}</h1>
               <p>{sl.desc}</p>
-              <button type="button" className="btn-hero-cta btn-hero-cta--blanco" onClick={sl.accion === 'portal' ? irAlPortal : sacarTurno} tabIndex={i === slide ? 0 : -1}>{sl.cta}</button>
+              <button type="button" className="btn-hero-cta btn-hero-cta--blanco" onClick={sl.accion === 'portal' ? irAlPortal : sl.accion === 'online' ? consultaOnline : sacarTurno} tabIndex={i === slide ? 0 : -1}>{sl.cta}</button>
             </div>
           </div>
         ))}
-        <button type="button" className="carousel-arrow carousel-prev" onClick={() => setSlide((slide - 1 + SLIDES.length) % SLIDES.length)} aria-label="Anterior">&#10094;</button>
-        <button type="button" className="carousel-arrow carousel-next" onClick={() => setSlide((slide + 1) % SLIDES.length)} aria-label="Siguiente">&#10095;</button>
+        <button type="button" className="carousel-arrow carousel-prev" onClick={() => setSlide((slide - 1 + slides.length) % slides.length)} aria-label="Anterior">&#10094;</button>
+        <button type="button" className="carousel-arrow carousel-next" onClick={() => setSlide((slide + 1) % slides.length)} aria-label="Siguiente">&#10095;</button>
         <div className="carousel-dots">
-          {SLIDES.map((sl, i) => <button key={sl.titulo} type="button" className={`carousel-dot ${i === slide ? 'active' : ''}`} onClick={() => setSlide(i)} aria-label={`Ir a la diapositiva ${i + 1}`} />)}
+          {slides.map((sl, i) => <button key={sl.titulo} type="button" className={`carousel-dot ${i === slide ? 'active' : ''}`} onClick={() => setSlide(i)} aria-label={`Ir a la diapositiva ${i + 1}`} />)}
         </div>
         <div className="hero-curve">
           <svg viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0 Q720,65 1440,0 L1440,60 L0,60 Z" fill="#ffffff" /></svg>

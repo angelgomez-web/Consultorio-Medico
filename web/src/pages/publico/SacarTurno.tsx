@@ -51,6 +51,16 @@ export function SacarTurno() {
   }, [profesionales, medicoId, params, idSosa]);
   const medico = medicos.find((m) => m.id === medicoId);
 
+  // Desde el carrusel "Consulta online" (?online=1): entra con la consulta online ya elegida.
+  const pidioOnline = params.get('online') === '1';
+  const [onlineAplicado, setOnlineAplicado] = useState(false);
+  useEffect(() => {
+    if (!pidioOnline || onlineAplicado || !hayOnline || !tele) return;
+    setOnlineAplicado(true);
+    elegirOnline();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pidioOnline, onlineAplicado, hayOnline, tele]);
+
   function elegirMotivo(m: string) {
     if (online) setObraSocial('');
     // Holter/MAPA tienen otros días y horarios (los de colocación): se vuelve a elegir.

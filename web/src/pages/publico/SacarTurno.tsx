@@ -51,6 +51,15 @@ export function SacarTurno() {
   }, [profesionales, medicoId, params, idSosa]);
   const medico = medicos.find((m) => m.id === medicoId);
 
+  // Desde una publicidad (?estudio=riesgo, ?estudio=holter...): entra con ese estudio ya elegido.
+  useEffect(() => {
+    const pedido = (params.get('estudio') ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    if (!pedido) return;
+    const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const est = MOTIVOS_WEB.find((m) => norm(m).startsWith(pedido));
+    if (est) setMotivo((actual) => actual || est);
+  }, [params]);
+
   // Desde el carrusel "Consulta online" (?online=1): entra con la consulta online ya elegida.
   const pidioOnline = params.get('online') === '1';
   const [onlineAplicado, setOnlineAplicado] = useState(false);

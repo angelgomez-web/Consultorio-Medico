@@ -9,6 +9,33 @@ import { instalarSonidoDeBotones } from './lib/sonidos';
 
 instalarSonidoDeBotones();
 
+// Aviso de versión nueva: cada 5 minutos se fija si se publicó una actualización y muestra un cartel para recargar.
+(function avisarVersionNueva() {
+  const actual = document.querySelector<HTMLScriptElement>('script[type=module][src*="/assets/index-"]')?.src.split('/assets/')[1];
+  if (!actual) return;
+  let mostrado = false;
+  const revisar = async () => {
+    if (mostrado) return;
+    try {
+      const html = await (await fetch('/?v=' + Date.now(), { cache: 'no-store' })).text();
+      const nueva = html.match(/\/assets\/(index-[^"]+\.js)/)?.[1];
+      if (!nueva || nueva === actual) return;
+      mostrado = true;
+      const d = document.createElement('div');
+      d.className = 'aviso-version';
+      d.innerHTML = '<span>🔄 Hay una versión nueva del sistema.</span>';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Actualizar ahora';
+      b.onclick = () => location.reload();
+      d.appendChild(b);
+      document.body.appendChild(d);
+    } catch { /* sin conexión: se vuelve a probar */ }
+  };
+  setInterval(() => void revisar(), 5 * 60_000);
+  addEventListener('focus', () => void revisar());
+})();
+
 // Si una pantalla abierta desde antes de una actualización no encuentra un archivo del sistema,
 // se recarga sola (una vez). Lo escrito en las planillas queda como borrador y se recupera.
 window.addEventListener('vite:preloadError', (e) => {

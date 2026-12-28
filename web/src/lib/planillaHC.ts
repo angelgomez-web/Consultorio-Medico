@@ -253,7 +253,7 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
     if (modelo !== 'pami' && (c.k === 'solicitado' || c.k === 'conclusion')) y += 3;
   }
 
-  nuevaPagina(modelo === 'pami' ? 48 : 54);
+  nuevaPagina(modelo === 'pami' ? 48 : modelo === 'riesgo' ? 66 : 54);
   y += 4;
   pdf.setFontSize(10.5);
   if (modelo === 'pami') {
@@ -268,14 +268,23 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
   pdf.setFont('helvetica', 'normal');
   if (modelo !== 'pami') {
     pdf.text('..........................................', ancho - mg, y - 4, { align: 'right' });
-    pdf.setFont('helvetica', 'bold');
+    if (modelo !== 'riesgo') pdf.setFont('helvetica', 'bold');
   }
   pdf.text('FIRMA Y SELLO', ancho - mg, y, { align: 'right' });
   if (modelo !== 'pami' && v.firmante?.trim()) {
     y += 8;
     pdf.setFont('times', 'bold');
     pdf.text(v.firmante.trim().toUpperCase(), ancho - mg, y, { align: 'right' });
-    if (v.firmanteTitulo) { y += 5; pdf.setFont('times', 'normal'); pdf.text(v.firmanteTitulo, ancho - mg, y, { align: 'right' }); }
+    const titulo = modelo === 'riesgo' ? v.firmanteTitulo?.toUpperCase() : v.firmanteTitulo;
+    if (titulo) { y += 5; pdf.setFont('times', 'normal'); pdf.text(titulo, ancho - mg, y, { align: 'right' }); }
+  }
+  if (modelo === 'riesgo') {
+    // Como el modelo en papel: dirección y teléfono del consultorio debajo de la firma.
+    pdf.setFont('times', 'bold');
+    y += 5;
+    pdf.text(CLINICA.direccion.split(',')[0].toUpperCase(), ancho - mg, y, { align: 'right' });
+    y += 5;
+    pdf.text(`TEL: ${CLINICA.whatsappTexto.replace(/^\+54 9 /, '')}`, ancho - mg, y, { align: 'right' });
   }
   if (modelo === 'interconsulta') {
     y += 8;

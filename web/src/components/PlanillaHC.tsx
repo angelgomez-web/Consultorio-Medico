@@ -51,7 +51,7 @@ export async function precargar(modelo: ModeloPlanilla, p: Paciente, h: Historia
   ].filter(Boolean).join(', ').replace(/, Medicación/, '. Medicación').replace(/, Alergias/, '. Alergias');
   const ecgVacio = { ritmo: '', fc: '', aqrs: '', p: '', pr: '', qrs: '', st: '', qt: '', conclusion: '' };
   const firma = medico
-    ? { firmante: medico, firmanteTitulo: '' }
+    ? (/sosa|gladys/i.test(medico) ? { firmante: DRA_SOSA.nombreCompleto, firmanteTitulo: DRA_SOSA.titulo } : { firmante: medico, firmanteTitulo: '' })
     : { firmante: DRA_SOSA.nombreCompleto, firmanteTitulo: DRA_SOSA.titulo };
   const base = {
     ...comunes, ...ecgVacio, ...firma,

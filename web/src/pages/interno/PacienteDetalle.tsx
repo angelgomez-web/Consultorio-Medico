@@ -24,7 +24,7 @@ import { ListaEvoluciones, PestanaHistoria, PestanaInterconsulta, PestanaPami, P
 
 const PESTANAS = [
   { id: 'ficha', icono: '📋', nombre: 'Historia clínica y evoluciones', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
-  { id: 'interconsulta', icono: '🫀', nombre: 'Interconsulta', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
+  { id: 'interconsulta', icono: '🫀', nombre: 'Interconsulta y ECG', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'estudios', icono: '🔬', nombre: 'Estudios', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'riesgo', icono: '🩺', nombre: 'Riesgo quirúrgico', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },
   { id: 'recetas', icono: '💊', nombre: 'Recetas', roles: ['MEDICO', 'RECEPCIONISTA', 'ADMIN'] },

@@ -143,7 +143,7 @@ export function PestanaInterconsulta({ paciente, modelo = 'interconsulta' }: { p
   if (historia.isLoading) return <Cargando />;
   return (
     <>
-      <h2 className="titulo-historia">{modelo === 'riesgo' ? '🩺 Riesgo quirúrgico y ECG' : '🫀 Interconsulta'}</h2>
+      <h2 className="titulo-historia">{modelo === 'riesgo' ? '🩺 Riesgo quirúrgico y ECG' : '🫀 Interconsulta y ECG'}</h2>
       <PlanillaEditable key={modelo} paciente={paciente} historia={historia.data} modelo={modelo} alGuardarEvolucion={() => qc.invalidateQueries({ queryKey: ['evoluciones', dni] })} />
     </>
   );

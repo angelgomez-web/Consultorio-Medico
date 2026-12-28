@@ -749,7 +749,10 @@ export async function crearEstudio(params: {
 /** Estudios que pidió el médico y todavía no tienen turno (más viejos primero). */
 export async function estudiosParaDarTurno(): Promise<Estudio[]> {
   const snap = await getDocs(query(collection(db, 'estudios'), where('pendienteDeTurno', '==', true), limit(100)));
-  return snap.docs.map((d) => conId<Estudio>(d)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  // Solo los que siguen "Indicado": si ya se hizo (o se anuló/borró), no hace falta darle turno.
+  return snap.docs.map((d) => conId<Estudio>(d))
+    .filter((e) => e.estado === 'INDICADO' && !e.borrado)
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
 /** Se le dio turno al estudio pedido: sale de la lista de tareas. */
@@ -832,6 +835,8 @@ export async function avanzarEstudio(id: string, estado: EstadoEstudio, informe?
     ...(informe !== undefined ? { informe } : {}),
     ...(archivo ?? {}),
     ...(estado === 'REALIZADO' ? { realizadoEn: serverTimestamp() } : {}),
+    // Ya hecho: sale de "Estudios pedidos para dar turno".
+    ...(estado !== 'INDICADO' ? { pendienteDeTurno: false } : {}),
     ...(estado === 'INFORMADO' ? { informadoEn: serverTimestamp() } : {}),
   });
 }

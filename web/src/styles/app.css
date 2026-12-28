@@ -940,3 +940,13 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .etiqueta-confirmar, .etiqueta-devuelve { display: inline-block; margin: 0.2rem 0 0 0.3rem; font-size: 0.72rem; font-weight: 700; border-radius: 999px; padding: 0.1rem 0.5rem; }
 .etiqueta-confirmar { background: #fef3c7; color: #92400e; }
 .etiqueta-devuelve { background: #e0f2fe; color: #075985; }
+
+/* Espacio usado por los informes (plan gratis: 1 GB) */
+.espacio-archivos { display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start; }
+.espacio-archivos h3 { margin: 0; }
+.espacio-archivos__barra { width: 100%; height: 14px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+.espacio-archivos__barra span { display: block; height: 100%; border-radius: 999px; }
+.espacio-archivos__barra--verde span { background: #16a34a; }
+.espacio-archivos__barra--naranja span { background: #f59e0b; }
+.espacio-archivos__barra--rojo span { background: #dc2626; }
+.espacio-archivos__numeros { margin: 0; }

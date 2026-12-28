@@ -5,7 +5,7 @@
  */
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
+  arrayUnion, count, getAggregateFromServer, sum, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
   type Firestore,
 } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
@@ -942,5 +942,13 @@ describe('telemedicina (consulta online desde la página)', () => {
     await assertFails(setDoc(doc(recepcion().firestore(), 'ajustesPublicos/telemedicina'), { ...datos, actualizadoPor: 'uid-rec' }));
     await assertFails(setDoc(doc(admin().firestore(), 'ajustesPublicos/telemedicina'), { ...datos, linkPago: 'javascript:alert(1)', actualizadoPor: 'uid-adm' }));
     await assertSucceeds(setDoc(doc(admin().firestore(), 'ajustesPublicos/telemedicina'), { ...datos, actualizadoPor: 'uid-adm' }));
+  });
+});
+
+describe('espacio de los informes', () => {
+  it('administración suma el tamaño de los archivos; sin cuenta no', async () => {
+    const q = (db: Firestore) => getAggregateFromServer(query(collection(db, 'estudios'), where('archivoTamano', '>', 0)), { n: count(), total: sum('archivoTamano') });
+    await assertSucceeds(q(admin().firestore()));
+    await assertFails(q(anonimo().firestore()));
   });
 });

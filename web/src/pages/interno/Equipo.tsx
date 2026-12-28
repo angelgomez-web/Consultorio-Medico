@@ -7,6 +7,7 @@ import { useUsuario } from '../../auth/AuthContext';
 import { Avatar, Aviso, Cargando, Campo, Modal, Vacio } from '../../components/ui';
 import { reducirFoto } from '../../lib/imagen';
 import { TarjetaRespaldo } from '../../components/Respaldo';
+import { TarjetaEspacioArchivos } from '../../components/EspacioArchivos';
 import { ESPECIALIDADES, NOMBRE_ROL } from '../../config/constants';
 import { mensajeError } from '../../lib/errores';
 import { pesos } from '../../lib/texto';
@@ -150,6 +151,7 @@ export function Equipo() {
 
       <MigrarPesoAltura />
       <TarjetaRespaldo />
+      <TarjetaEspacioArchivos />
 
       <AltaUsuario abierto={altaUsuario} alCerrar={() => setAltaUsuario(false)} medicos={medicos}
         alGuardar={async (texto) => { setAltaUsuario(false); setMensaje({ tipo: 'ok', texto }); await qc.invalidateQueries({ queryKey: ['equipo'] }); await qc.invalidateQueries({ queryKey: claves.medicos }); }} />

@@ -1060,3 +1060,4 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .historia-pami__firma { text-align: right; }
 .aviso-version { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 9999; display: flex; gap: 0.8rem; align-items: center; background: #1e1b6e; color: #fff; padding: 0.6rem 0.9rem; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; }
 .aviso-version button { background: #fff; color: #1e1b6e; border: 0; border-radius: 8px; padding: 0.4rem 0.8rem; font-weight: 700; cursor: pointer; }
+.logo-icon--marca { background: #fff; border: 1px solid #e2e8f0; }

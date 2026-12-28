@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { MarcaCorazon } from '../../components/MarcaCorazon';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useUsuario } from '../../auth/AuthContext';
 import { Avatar } from '../../components/ui';
@@ -37,7 +38,7 @@ export function IntranetLayout() {
         <div className="intranet__cabecera-inner">
           <button type="button" className="boton-menu" onClick={() => setLateralAbierto(!lateralAbierto)} aria-label="Abrir menú" aria-expanded={lateralAbierto}>☰</button>
           <Link to="/intranet" className="clinic-logo">
-            <div className="logo-icon logo-icon--corazon" aria-hidden="true">♥</div>
+            <MarcaCorazon />
             <div className="logo-text"><strong>CEMECARD</strong><span>Sistema interno de gestión</span></div>
           </Link>
           <div className="fila-botones">

@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { MarcaCorazon } from '../../components/MarcaCorazon';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { turnosDelPacienteLogueado } from '../../api/datos';
@@ -128,7 +129,7 @@ function TrazoECG({ className }: { className?: string }) {
 function Logo({ claro = false }: { claro?: boolean }) {
   return (
     <>
-      <div className="logo-icon logo-icon--corazon" aria-hidden="true">♥</div>
+      <MarcaCorazon />
       <div className="logo-text">
         <strong className={claro ? undefined : 'logo-cemecard'}>{CLINICA.nombre}</strong>
         <span>{CLINICA.nombreCompleto}</span>

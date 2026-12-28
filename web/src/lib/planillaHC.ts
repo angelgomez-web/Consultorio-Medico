@@ -111,6 +111,26 @@ export function textoPlanilla(modelo: ModeloPlanilla, v: Record<string, string>)
 }
 
 /** El PDF A4 con el formato de la planilla en papel. */
+/** El logo oficial pasado a imagen (solo en el navegador). Si no se puede, el PDF usa el logo dibujado. */
+async function logoPng(): Promise<string | null> {
+  if (typeof document === 'undefined') return null;
+  try {
+    const img = new Image();
+    img.src = '/logo-cemecard.svg';
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = 1200; c.height = 308;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.9);
+  } catch {
+    return null;
+  }
+}
+
 export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, string>, firma?: string): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -133,32 +153,48 @@ export async function pdfPlanilla(modelo: ModeloPlanilla, v: Record<string, stri
     pdf.text(m.titulo, ancho / 2, y, { align: 'center' });
     y += 12;
   } else {
-    // Logo: CEMECARD, corazón rojo con el trazo del ECG
-    pdf.setFont('times', 'bold');
-    pdf.setFontSize(12);
-    pdf.setTextColor(15, 23, 42);
-    pdf.text('CEMECARD', mg + 13, y, { align: 'center' });
-    pdf.setFontSize(4.6);
-    pdf.text('CENTRO MEDICO CARDIOLOGICO', mg + 13, y + 3, { align: 'center' });
-    const cx = mg + 13, cy = y + 12;
-    pdf.setFillColor(200, 16, 46);
-    pdf.circle(cx - 3.6, cy, 4.2, 'F');
-    pdf.circle(cx + 3.6, cy, 4.2, 'F');
-    pdf.triangle(cx - 7.6, cy + 1.2, cx + 7.6, cy + 1.2, cx, cy + 10, 'F');
-    pdf.setDrawColor(255, 255, 255);
-    pdf.setLineWidth(0.6);
-    pdf.lines([[3, 0], [1.2, -3], [1.8, 5], [1.4, -2.5], [3, 0]], cx - 5.2, cy + 1.6);
-    pdf.setDrawColor(0, 0, 0);
-    pdf.setLineWidth(0.2);
-    pdf.setTextColor(15, 23, 42);
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(modelo === 'riesgo' ? 12.5 : 14);
-    const tx = ancho / 2 + 14, ty = y + 10;
-    pdf.text(m.titulo, tx, ty, { align: 'center' });
-    const tw = pdf.getTextWidth(m.titulo);
-    if (modelo === 'riesgo') pdf.rect(tx - tw / 2 - 2, ty - 5, tw + 4, 7);
-    else pdf.line(tx - tw / 2, ty + 1, tx + tw / 2, ty + 1);
-    y += 32;
+    const logo = await logoPng();
+    if (logo) {
+      // Logo oficial de CEMECARD (public/logo-cemecard.svg) a la izquierda, título a la derecha.
+      const lw = 52, lh = lw * 230 / 896;
+      pdf.addImage(logo, 'JPEG', mg - 2, y - 5, lw, lh);
+      pdf.setTextColor(15, 23, 42);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(modelo === 'riesgo' ? 12 : 14);
+      const tx = (mg + lw + ancho - mg) / 2, ty = y + 4;
+      pdf.text(m.titulo, tx, ty, { align: 'center' });
+      const tw = pdf.getTextWidth(m.titulo);
+      if (modelo === 'riesgo') pdf.rect(tx - tw / 2 - 2, ty - 5, tw + 4, 7);
+      else pdf.line(tx - tw / 2, ty + 1, tx + tw / 2, ty + 1);
+      y += 22;
+    } else {
+      // Logo: CEMECARD, corazón rojo con el trazo del ECG
+      pdf.setFont('times', 'bold');
+      pdf.setFontSize(12);
+      pdf.setTextColor(15, 23, 42);
+      pdf.text('CEMECARD', mg + 13, y, { align: 'center' });
+      pdf.setFontSize(4.6);
+      pdf.text('CENTRO MEDICO CARDIOLOGICO', mg + 13, y + 3, { align: 'center' });
+      const cx = mg + 13, cy = y + 12;
+      pdf.setFillColor(200, 16, 46);
+      pdf.circle(cx - 3.6, cy, 4.2, 'F');
+      pdf.circle(cx + 3.6, cy, 4.2, 'F');
+      pdf.triangle(cx - 7.6, cy + 1.2, cx + 7.6, cy + 1.2, cx, cy + 10, 'F');
+      pdf.setDrawColor(255, 255, 255);
+      pdf.setLineWidth(0.6);
+      pdf.lines([[3, 0], [1.2, -3], [1.8, 5], [1.4, -2.5], [3, 0]], cx - 5.2, cy + 1.6);
+      pdf.setDrawColor(0, 0, 0);
+      pdf.setLineWidth(0.2);
+      pdf.setTextColor(15, 23, 42);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(modelo === 'riesgo' ? 12.5 : 14);
+      const tx = ancho / 2 + 14, ty = y + 10;
+      pdf.text(m.titulo, tx, ty, { align: 'center' });
+      const tw = pdf.getTextWidth(m.titulo);
+      if (modelo === 'riesgo') pdf.rect(tx - tw / 2 - 2, ty - 5, tw + 4, 7);
+      else pdf.line(tx - tw / 2, ty + 1, tx + tw / 2, ty + 1);
+      y += 32;
+    }
   }
 
   const alto1 = modelo === 'riesgo' ? 7 : modelo === 'pami' ? 6.2 : 6.4;

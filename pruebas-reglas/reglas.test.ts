@@ -738,12 +738,19 @@ interface ReservaWeb {
   sinReserva?: boolean;
   hasta?: Date;
   extra?: Record<string, unknown>;
+  /** Holter con este número de aparato (horario de colocación, no de la agenda). */
+  aparato?: number;
+  fecha?: string;
+  /** No pasa por el contador de pedidos seguidos. */
+  sinRitmo?: boolean;
 }
-function reservarWeb(r: ReservaWeb = {}) {
+async function reservarWeb(r: ReservaWeb = {}) {
   const db = r.db ?? anonimo().firestore();
   const dni = r.dni ?? '44444444';
   const hora = r.hora ?? '09:30';
-  const fecha = LUNES;
+  const fecha = r.fecha ?? LUNES;
+  const ritmoRef = doc(db, 'ritmoWeb/actual');
+  const ritmo = await getDoc(ritmoRef);
   const obraSocial = r.obraSocial ?? 'OSDE';
   const particular = obraSocial === 'Particular';
   const turnoRef = doc(collection(db, 'turnos'));
@@ -751,7 +758,8 @@ function reservarWeb(r: ReservaWeb = {}) {
   const cupo = r.cupo === undefined ? (obraSocial === 'PAMI' ? 'M_1' : null) : r.cupo;
   b.set(turnoRef, {
     pacienteId: dni, pacienteDni: dni, pacienteUid: null, pacienteNombre: 'Dora Web', pacienteTelefono: '3704123456', pacienteEmail: '',
-    medicoId: 'sosa', medicoNombre: 'Dra. Sosa', especialidad: 'Cardiología', fecha, hora, motivo: r.motivo ?? 'Consulta',
+    medicoId: 'sosa', medicoNombre: 'Dra. Sosa', especialidad: 'Cardiología', fecha, hora, motivo: r.motivo ?? (r.aparato === undefined ? 'Consulta' : 'Holter'),
+    ...(r.aparato === undefined ? {} : { aparato: r.aparato }),
     modalidadPago: particular ? 'Particular' : 'Obra Social', obraSocialNombre: obraSocial,
     arancel: r.arancel ?? (particular ? 18000 : 0), estado: 'PENDIENTE',
     creadoPorNombre: 'Página web', creadoPorRol: 'WEB', origen: 'WEB',
@@ -759,7 +767,16 @@ function reservarWeb(r: ReservaWeb = {}) {
     ...(cupo ? { cupoPami: cupo } : {}),
     ...r.extra,
   });
-  b.set(doc(db, `ocupacion/sosa_${fecha}_${hora.replace(':', '')}`), { turnoId: turnoRef.id, medicoId: 'sosa', fecha, hora, creadoEn: serverTimestamp() });
+  if (r.aparato === undefined) {
+    b.set(doc(db, `ocupacion/sosa_${fecha}_${hora.replace(':', '')}`), { turnoId: turnoRef.id, medicoId: 'sosa', fecha, hora, creadoEn: serverTimestamp() });
+  } else {
+    b.set(doc(db, `colocaciones/${fecha}_${hora.replace(':', '')}`), { turnoId: turnoRef.id, fecha, hora, creadoEn: serverTimestamp() });
+    b.set(doc(db, `aparatos/holter_${fecha}_${r.aparato}`), { tipo: 'holter', fecha, hora, numero: r.aparato, turnoId: turnoRef.id, creadoEn: serverTimestamp() });
+  }
+  if (!r.sinRitmo) {
+    const d = ritmo.data();
+    b.set(ritmoRef, d ? { ventana: d.ventana, cantidad: d.cantidad + 1, ultimoTurno: turnoRef.id } : { ventana: serverTimestamp(), cantidad: 1, ultimoTurno: turnoRef.id });
+  }
   if (!r.sinReserva) {
     const [y, m, d] = fecha.split('-').map(Number);
     b.set(doc(db, `reservasWeb/${dni}`), { turnoId: turnoRef.id, hasta: r.hasta ?? new Date(Date.UTC(y, m - 1, d) + 27 * 3600_000), creadoEn: serverTimestamp() });
@@ -791,13 +808,59 @@ describe('turnos desde la página (sin cuenta)', () => {
   it('no inventa datos: personal, arancel, Holter, cuenta de otro', async () => {
     await assertFails(reservarWeb({ extra: { creadoPorRol: 'RECEPCIONISTA' } }));
     await assertFails(reservarWeb({ obraSocial: 'Particular', arancel: 1 }));
-    await assertFails(reservarWeb({ motivo: 'Holter' }));
+    await assertFails(reservarWeb({ motivo: 'Holter' })); // sin aparato ni horario de colocación
     await assertFails(reservarWeb({ extra: { pacienteUid: 'uid-pac' } }));
     await assertFails(reservarWeb({ extra: { estado: 'ATENDIDO' } }));
     await assertFails(reservarWeb({ hora: '09:15' }));
   });
   it('particular queda con el valor de la consulta', async () => {
     await assertSucceeds(reservarWeb({ obraSocial: 'Particular' }));
+  });
+  it('Holter desde la página: con un aparato libre y en el horario de colocación', async () => {
+    await assertSucceeds(reservarWeb({ aparato: 0, hora: '08:15' }));
+    // mismo aparato el mismo día, no; otro horario de colocación con el otro aparato, sí
+    await assertFails(reservarWeb({ aparato: 0, hora: '08:30', dni: '55555555' }));
+    await assertSucceeds(reservarWeb({ aparato: 1, hora: '08:30', dni: '55555555' }));
+    // no hay un tercero, ni fuera de la grilla de colocación, ni sin tomar aparato
+    await assertFails(reservarWeb({ aparato: 2, hora: '08:45', dni: '66666666' }));
+    await assertFails(reservarWeb({ aparato: 0, hora: '08:20', dni: '66666666', fecha: masDias(LUNES, 1) }));
+    await assertFails(reservarWeb({ motivo: 'Holter', hora: '08:45', dni: '66666666', fecha: masDias(LUNES, 1) }));
+    // los aparatos y horarios de colocación se ven sin cuenta (no tienen datos personales)
+    const db = anonimo().firestore();
+    await assertSucceeds(getDocs(query(collection(db, 'aparatos'), where('fecha', '>=', LUNES))));
+    await assertSucceeds(getDocs(query(collection(db, 'colocaciones'), where('fecha', '==', LUNES))));
+    await assertSucceeds(getDoc(doc(db, 'equipos/holter')));
+  });
+  it('freno: como mucho 6 turnos cada 10 minutos desde la página', async () => {
+    for (let i = 0; i < 6; i++) {
+      await assertSucceeds(reservarWeb({ dni: `7000000${i}`, hora: ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30'][i], obraSocial: 'OSDE' }));
+    }
+    await assertFails(reservarWeb({ dni: '70000009', hora: '11:00' }));
+    // ni salteando el contador, ni volviéndolo a 1
+    await assertFails(reservarWeb({ dni: '70000009', hora: '11:00', sinRitmo: true }));
+    const db = anonimo().firestore();
+    await assertFails(setDoc(doc(db, 'ritmoWeb/actual'), { ventana: serverTimestamp(), cantidad: 1, ultimoTurno: 'x' }));
+  });
+  it('al colocar el Holter se anota cuándo lo devuelve (en el turno y en el aparato)', async () => {
+    await assertSucceeds(comoRecepcion({ hora: '09:00', aparato: 0, fecha: masDias(LUNES, 4) }));
+    const db = recepcion().firestore();
+    const t = (await getDocs(query(collection(db, 'turnos'), where('motivo', '==', 'Holter')))).docs[0];
+    const ap = doc(db, `aparatos/holter_${masDias(LUNES, 4)}_0`);
+    const lunes = masDias(LUNES, 7);
+    const mal = writeBatch(db);
+    mal.update(t.ref, { estado: 'ATENDIDO', devuelveFecha: lunes, devuelveHora: '8:15', actualizadoPor: 'uid-rec', actualizadoEn: serverTimestamp() });
+    await assertFails(mal.commit());
+    // el aparato no puede decir otra cosa que el turno
+    const distinto = writeBatch(db);
+    distinto.update(t.ref, { estado: 'ATENDIDO', devuelveFecha: lunes, devuelveHora: '08:15', actualizadoPor: 'uid-rec', actualizadoEn: serverTimestamp() });
+    distinto.update(ap, { devuelveFecha: lunes, devuelveHora: '09:00' });
+    await assertFails(distinto.commit());
+    const b = writeBatch(db);
+    b.update(t.ref, { estado: 'ATENDIDO', devuelveFecha: lunes, devuelveHora: '08:15', actualizadoPor: 'uid-rec', actualizadoEn: serverTimestamp() });
+    b.update(ap, { devuelveFecha: lunes, devuelveHora: '08:15' });
+    await assertSucceeds(b.commit());
+    // un turno sin aparato no lleva devolución
+    await assertFails(updateDoc(doc(db, 'turnos/t1'), { devuelveFecha: lunes, devuelveHora: '08:15', actualizadoPor: 'uid-rec' }));
   });
   it('PAMI: 3 cupos a la mañana y 3 a la tarde', async () => {
     await assertSucceeds(reservarWeb({ obraSocial: 'PAMI', dni: '60000001', hora: '08:00', cupo: 'M_1' }));

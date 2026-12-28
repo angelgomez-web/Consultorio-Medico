@@ -117,6 +117,10 @@ export interface Turno {
   reprogramadoDe?: string;
   /** Holter / MAPA: número de aparato asignado ese día (0, 1, ...). */
   aparato?: number;
+  creadoEn?: Timestamp;
+  /** Holter / MAPA: cuándo devuelve el aparato (se guarda al colocarlo). */
+  devuelveFecha?: string;
+  devuelveHora?: string;
   /** 'WEB': lo pidió el paciente desde la página, sin cuenta. */
   origen?: 'WEB';
   /** Cupo PAMI que ocupa ('M_1'..'T_3'). */

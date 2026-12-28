@@ -7,7 +7,8 @@ import type { EstadoEstudio, EstadoTurno, MedioPago, TipoDocumento } from '../co
 import { auth, db } from '../lib/firebase';
 import { idOcupacion } from '../logic/agenda';
 import { AGENDA_APARATOS_POR_DEFECTO, aparatoDelMotivo, APARATOS_POR_DEFECTO, idColocacion, TIPOS_APARATO, type AgendaAparatos, type TipoAparato } from '../logic/dominio';
-import { diasAnteriores, type UsoAparato } from '../logic/aparatos';
+import { devolucionPorDefecto, DIAS_HACIA_ATRAS, type Devolucion, type UsoAparato } from '../logic/aparatos';
+import { sumarDias } from '../logic/fechas';
 import type { DatosArchivo } from '../lib/archivoEstudio';
 import { hoyLocal } from '../lib/fechas';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
@@ -354,6 +355,16 @@ export async function vincularPacientesWeb(turnos: Turno[], rol: string): Promis
   }
 }
 
+/** Holter / MAPA pedidos desde la página que recepción todavía no confirmó (de hoy en adelante). */
+export async function turnosWebAConfirmar(): Promise<Turno[]> {
+  const snap = await getDocs(query(collection(db, 'turnos'), where('origen', '==', 'WEB'), where('estado', '==', 'PENDIENTE')));
+  const hoy = hoyLocal();
+  return snap.docs
+    .map((d) => ({ ...(d.data() as Turno), id: d.id }))
+    .filter((t) => !!aparatoDelMotivo(t.motivo) && t.fecha >= hoy)
+    .sort((a, b) => `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`));
+}
+
 export async function cambiarEstadoTurno(id: string, estado: EstadoTurno, uid: string): Promise<void> {
   const ref = doc(db, 'turnos', id);
   const snap = await getDoc(ref);
@@ -541,6 +552,8 @@ export interface DatosAtencion {
   notas: string;
   /** null = no cobrado. */
   cobro: { monto: number; medioPago: MedioPago } | null;
+  /** Holter / MAPA: cuándo devuelve el aparato (al colocarlo). */
+  devolucion?: Devolucion | null;
 }
 
 /**
@@ -568,9 +581,22 @@ export async function guardarAtencionTurno(id: string, datos: DatosAtencion, uid
   } else if (t.cobrado) {
     Object.assign(cambios, { cobrado: false, cobradoPor: uid, cobradoEn: serverTimestamp() });
   }
+  const tipoAparato = aparatoDelMotivo(t.motivo);
+  const dev = datos.devolucion;
+  const cambiaDevolucion = !!dev && !!tipoAparato && typeof t.aparato === 'number'
+    && (dev.fecha !== t.devuelveFecha || dev.hora !== t.devuelveHora);
+  if (dev && cambiaDevolucion) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dev.fecha) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(dev.hora)) throw new Error('Revisá el día y la hora de devolución del aparato.');
+    if (dev.fecha <= t.fecha) throw new Error('La devolución tiene que ser después del día de colocación.');
+    Object.assign(cambios, { devuelveFecha: dev.fecha, devuelveHora: dev.hora });
+  }
   if (!Object.keys(cambios).length) return;
   const b = writeBatch(db);
   b.update(ref, { ...cambios, actualizadoPor: uid, actualizadoEn: serverTimestamp() });
+  // El aparato queda ocupado hasta esa devolución (para los turnos de los días siguientes).
+  if (dev && cambiaDevolucion && tipoAparato) {
+    b.update(doc(db, 'aparatos', `${tipoAparato}_${t.fecha}_${t.aparato}`), { devuelveFecha: dev.fecha, devuelveHora: dev.hora });
+  }
   if (cambios.estado) {
     b.set(doc(collection(db, 'auditoria')), {
       tipo: 'CAMBIO_ESTADO_TURNO', turnoId: id, de: t.estado, a: datos.estado, porUid: uid, en: serverTimestamp(),
@@ -720,13 +746,41 @@ export async function guardarEquipo(tipo: TipoAparato, cantidad: number, uid: st
   await setDoc(doc(db, 'equipos', tipo), { cantidad: Math.max(0, Math.min(20, Math.round(cantidad))), actualizadoEn: serverTimestamp(), actualizadoPor: uid });
 }
 
-/** Aparatos tomados ese día y los que pueden estar volviendo de días anteriores (con la hora en que se colocaron). */
-export async function aparatosUsados(tipo: TipoAparato, fecha: string): Promise<UsoAparato[]> {
-  const fechas = [fecha, ...diasAnteriores(fecha)];
-  const snaps = await Promise.all(fechas.map((f) => getDocs(query(collection(db, 'aparatos'), where('tipo', '==', tipo), where('fecha', '==', f)))));
-  return snaps.flatMap((s) => s.docs.map((d) => ({
-    numero: Number(d.data().numero), fecha: String(d.data().fecha), hora: typeof d.data().hora === 'string' ? d.data().hora : undefined,
-  })));
+export interface ContextoAparatos {
+  /** Aparatos tomados ese día y los de días anteriores que pueden seguir afuera. */
+  usos: UsoAparato[];
+  /** Primer horario de colocación (a esa hora se devuelven los del viernes). */
+  inicio: string;
+  esFeriado: (fecha: string) => boolean;
+}
+
+/** Lo necesario para saber qué aparatos están libres ese día y cuándo vuelve cada uno. */
+export async function contextoAparatos(tipo: TipoAparato, fecha: string): Promise<ContextoAparatos> {
+  const desde = sumarDias(fecha, -DIAS_HACIA_ATRAS);
+  const [usos, feriados, cfg] = await Promise.all([
+    getDocs(query(collection(db, 'aparatos'), where('fecha', '>=', desde), where('fecha', '<=', fecha))),
+    getDocs(query(collection(db, 'feriados'), where('fecha', '>=', desde), where('fecha', '<=', sumarDias(fecha, 40)))),
+    getDoc(doc(db, 'equipos', 'agenda')),
+  ]);
+  const texto = (v: unknown) => (typeof v === 'string' ? v : undefined);
+  const fer = new Set(feriados.docs.map((d) => d.id));
+  return {
+    usos: usos.docs.filter((d) => d.data().tipo === tipo).map((d) => ({
+      numero: Number(d.data().numero), fecha: String(d.data().fecha), hora: texto(d.data().hora),
+      devuelveFecha: texto(d.data().devuelveFecha), devuelveHora: texto(d.data().devuelveHora),
+    })),
+    inicio: texto(cfg.data()?.inicio) ?? AGENDA_APARATOS_POR_DEFECTO.inicio,
+    esFeriado: (f) => fer.has(f),
+  };
+}
+
+/** Cuándo devuelve el aparato un turno de Holter/MAPA: la guardada al colocarlo o la que corresponde. */
+export async function devolucionSugerida(t: Pick<Turno, 'motivo' | 'fecha' | 'hora' | 'devuelveFecha' | 'devuelveHora'>): Promise<Devolucion | null> {
+  const tipo = aparatoDelMotivo(t.motivo);
+  if (!tipo) return null;
+  if (t.devuelveFecha && t.devuelveHora) return { fecha: t.devuelveFecha, hora: t.devuelveHora };
+  const ctx = await contextoAparatos(tipo, t.fecha);
+  return devolucionPorDefecto(t.fecha, t.hora, ctx.inicio, ctx.esFeriado);
 }
 
 /** Avanza el estado de un estudio. Opcional: el informe escrito y/o los datos del archivo subido. */

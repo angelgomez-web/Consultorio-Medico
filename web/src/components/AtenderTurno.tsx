@@ -1,7 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { actualizarPaciente, agregarEvolucion, cambiarCoberturaTurno, crearEstudio, estudiosDePaciente, guardarAtencionTurno, obtenerPaciente, solicitarCambioCobertura } from '../api/datos';
+import { actualizarPaciente, agregarEvolucion, cambiarCoberturaTurno, crearEstudio, devolucionSugerida, estudiosDePaciente, guardarAtencionTurno, obtenerPaciente, solicitarCambioCobertura } from '../api/datos';
+import { linkAvisoDevolucion } from '../lib/whatsapp';
+import { aparatoDelMotivo, NOMBRE_APARATO } from '../logic/dominio';
+import { sumarDias } from '../logic/fechas';
 import { Funciones } from '../api/funciones';
 import { AvisoAparatos } from './Aparatos';
 import { SelectorHorario } from './SelectorHorario';
@@ -97,6 +100,20 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
   const [avisoCobertura, setAvisoCobertura] = useState('');
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
+  // Holter / MAPA: al colocarlo, cuándo lo devuelve (viene calculado; se puede cambiar) y el aviso por WhatsApp.
+  const tipoAparato = turno ? aparatoDelMotivo(turno.motivo) : null;
+  const conAparato = !!tipoAparato && typeof turno?.aparato === 'number';
+  const { data: devSugerida } = useQuery({
+    queryKey: ['devolucion', turno?.id, turno?.devuelveFecha, turno?.devuelveHora],
+    queryFn: () => devolucionSugerida(turno!),
+    enabled: conAparato,
+  });
+  const [devFecha, setDevFecha] = useState('');
+  const [devHora, setDevHora] = useState('');
+  const [enviarAviso, setEnviarAviso] = useState(true);
+  useEffect(() => {
+    if (devSugerida) { setDevFecha(devSugerida.fecha); setDevHora(devSugerida.hora); }
+  }, [devSugerida]);
 
   useEffect(() => {
     if (!turno) return;
@@ -115,6 +132,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
     setNuevaCobertura('');
     setMotivoCambio('');
     setAvisoCobertura('');
+    setEnviarAviso(!turno.devuelveFecha && !!turno.pacienteTelefono);
   }, [turno]);
 
   useEffect(() => {
@@ -186,6 +204,11 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
       setError('Revisá el monto cobrado.');
       return;
     }
+    const colocado = conAparato && estado === 'ATENDIDO';
+    const devolucion = colocado && devFecha && devHora ? { fecha: devFecha, hora: devHora } : null;
+    if (colocado && !devolucion) { setError('Completá cuándo devuelve el aparato.'); return; }
+    // La pestaña de WhatsApp se abre ya (si se abre después de guardar, el navegador la bloquea).
+    const ventanaAviso = colocado && enviarAviso && turno.pacienteTelefono ? window.open('', '_blank') : null;
     if (estado === 'CANCELADO' && !await confirmar(`¿Cancelar el turno de ${turno.pacienteNombre}? El horario queda libre y no se puede deshacer.`)) return;
     setGuardando(true);
     setError('');
@@ -194,7 +217,10 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
         estado,
         notas: notas.trim(),
         cobro: cobrado ? { monto: Math.round(montoNum), medioPago: medio } : null,
+        devolucion,
       }, usuario.uid);
+      if (ventanaAviso && devolucion) ventanaAviso.location.href = linkAvisoDevolucion(turno, devolucion);
+      void qc.invalidateQueries({ queryKey: ['aparatos'] });
       if (ficha && ubicacionTocada) {
         await actualizarPaciente(turno.pacienteDni, { provincia: ubicacion.provincia, ciudad: ubicacion.ciudad.trim(), barrio: ubicacion.barrio.trim(), direccion: (ubicacion.direccion ?? '').trim() });
       }
@@ -219,11 +245,14 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
       alGuardar?.();
       alCerrar();
     } catch (err) {
+      ventanaAviso?.close();
       setError(mensajeError(err));
     } finally {
       setGuardando(false);
     }
   }
+
+  const devolucionLarga = !!devFecha && devFecha !== sumarDias(turno.fecha, 1);
 
   return (
     <Modal titulo={turno.estado === 'ATENDIDO' || turno.cobrado ? 'Turno atendido' : 'Atender turno'} abierto={!!turno} alCerrar={alCerrar} ancho={640}>
@@ -267,6 +296,30 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
               );
             })}
           </fieldset>
+
+          {conAparato && estado === 'ATENDIDO' && tipoAparato && (
+            <fieldset className="atender__colocacion">
+              <legend>🔌 {NOMBRE_APARATO[tipoAparato]} colocado · aparato n.º {(turno.aparato ?? 0) + 1}</legend>
+              <div className="grilla-2">
+                <Campo etiqueta="Lo devuelve el día" obligatorio>
+                  <input type="date" value={devFecha} min={sumarDias(turno.fecha, 1)} onChange={(e) => setDevFecha(e.target.value)} required />
+                </Campo>
+                <Campo etiqueta="A las" obligatorio>
+                  <input type="time" value={devHora} onChange={(e) => setDevHora(e.target.value)} required />
+                </Campo>
+              </div>
+              {devFecha && <p className="texto-suave" style={{ margin: 0 }}>Devuelve el <strong>{fechaConDia(devFecha)} a las {devHora} hs</strong>.{devolucionLarga ? ' Los sábados, domingos y feriados no se retiran aparatos.' : ''} Hasta entonces el aparato no se puede dar a otro paciente.</p>}
+              {turno.pacienteTelefono ? (
+                <label className="atender__check">
+                  <input type="checkbox" checked={enviarAviso} onChange={(e) => setEnviarAviso(e.target.checked)} />
+                  📲 Al guardar, mandarle el aviso de devolución por WhatsApp{devolucionLarga ? ' (con las indicaciones para el fin de semana)' : ''}
+                </label>
+              ) : <p className="texto-suave" style={{ margin: 0 }}>El paciente no tiene WhatsApp cargado: avisale cuándo devolverlo.</p>}
+              {turno.devuelveFecha && turno.devuelveHora && turno.pacienteTelefono && (
+                <a className="btn btn-outline btn-chico" href={linkAvisoDevolucion(turno, { fecha: turno.devuelveFecha, hora: turno.devuelveHora })} target="_blank" rel="noopener noreferrer">📲 Volver a mandar el aviso</a>
+              )}
+            </fieldset>
+          )}
 
           <Campo etiqueta="Indicaciones / notas de la consulta">
             <textarea rows={4} maxLength={4000} value={notas} onChange={(e) => setNotas(e.target.value)}

@@ -1,7 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { estudiosPendientes } from '../../api/datos';
+import { cambiarEstadoTurno, estudiosPendientes, turnosWebAConfirmar } from '../../api/datos';
+import { Modal } from '../../components/ui';
+import { CLINICA } from '../../config/constants';
+import { confirmar } from '../../lib/dialogos';
+import { mensajeError } from '../../lib/errores';
+import { fechaConDia } from '../../lib/fechas';
+import { linkWhatsApp } from '../../lib/whatsapp';
+import { aparatoDelMotivo, NOMBRE_APARATO } from '../../logic/dominio';
+import type { Turno } from '../../types';
 import { claves } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
 import { useEstudiosParaDarTurno } from '../../components/EstudiosParaDarTurno';
@@ -15,8 +23,8 @@ function ocultaHasta(clave: string): number {
   return Number.isFinite(v) ? v : 0;
 }
 
-/** Reloj por minuto + pausa de 45 min guardada (vale también en otras pestañas). */
-function usePausa(clave: string) {
+/** Reloj por minuto + pausa guardada (45 min por defecto; vale también en otras pestañas). */
+function usePausa(clave: string, minutos = MINUTOS_OCULTA) {
   const [ahora, setAhora] = useState(() => Date.now());
   const [hasta, setHasta] = useState(() => ocultaHasta(clave));
   useEffect(() => {
@@ -26,16 +34,16 @@ function usePausa(clave: string) {
     return () => { clearInterval(id); window.removeEventListener('storage', alCambiarOtraPestana); };
   }, [clave]);
   const cerrar = () => {
-    const t = Date.now() + MINUTOS_OCULTA * 60_000;
+    const t = Date.now() + minutos * 60_000;
     localStorage.setItem(clave, String(t));
     setHasta(t);
   };
   return { ahora, oculta: ahora < hasta, cerrar };
 }
 
-function Burbuja({ clase, icono, titulo, sub, contador, etiquetaContador, alAbrir, alCerrar }: {
+function Burbuja({ clase, icono, titulo, sub, contador, etiquetaContador, alAbrir, alCerrar, minutos = MINUTOS_OCULTA }: {
   clase: string; icono: string; titulo: string; sub: ReactNode; contador: number; etiquetaContador: string;
-  alAbrir: () => void; alCerrar: () => void;
+  alAbrir: () => void; alCerrar: () => void; minutos?: number;
 }) {
   return (
     <div className={`alerta-informes ${clase}`} role="status">
@@ -47,7 +55,7 @@ function Burbuja({ clase, icono, titulo, sub, contador, etiquetaContador, alAbri
         </span>
         <span className="alerta-informes__contador" aria-label={etiquetaContador}>{contador}</span>
       </button>
-      <button type="button" className="alerta-informes__cerrar" onClick={alCerrar} title={`Ocultar por ${MINUTOS_OCULTA} minutos`} aria-label={`Ocultar el aviso por ${MINUTOS_OCULTA} minutos`}>×</button>
+      <button type="button" className="alerta-informes__cerrar" onClick={alCerrar} title={`Ocultar por ${minutos} minutos`} aria-label={`Ocultar el aviso por ${minutos} minutos`}>×</button>
     </div>
   );
 }
@@ -109,12 +117,101 @@ function AlertaPedidosParaTurno() {
   );
 }
 
-/** Avisos flotantes abajo a la derecha, según el rol. Cada uno se cierra por 45 minutos. */
+const MINUTOS_OCULTA_CONFIRMAR = 10;
+
+function mensajeConfirmacion(t: Turno): string {
+  const tipo = aparatoDelMotivo(t.motivo);
+  const estudio = tipo ? NOMBRE_APARATO[tipo] : t.motivo;
+  return `Hola ${t.pacienteNombre}, te escribimos de ${CLINICA.nombre} por el turno que pediste en la página: ` +
+    `*${estudio}* el *${fechaConDia(t.fecha)} a las ${t.hora} hs* (${t.obraSocialNombre}). ¿Nos confirmás que venís? ` +
+    `Vení bañado/a y con ropa cómoda; el aparato se devuelve al día siguiente a la misma hora (si es viernes, el lunes a las 8:15). ${CLINICA.direccion}.`;
+}
+
+/**
+ * Holter / MAPA pedidos desde la página: quedan pendientes hasta que recepción habla con el paciente
+ * y los confirma (así nadie ocupa los aparatos con un pedido falso). Se oculta por 10 minutos y vuelve.
+ */
+function AlertaTurnosAConfirmar() {
+  const { usuario } = useUsuario();
+  const qc = useQueryClient();
+  const { oculta, cerrar } = usePausa('alertaConfirmarOcultaHasta', MINUTOS_OCULTA_CONFIRMAR);
+  const [abierto, setAbierto] = useState(false);
+  const [trabajando, setTrabajando] = useState('');
+  const [error, setError] = useState('');
+  const { data: turnos = [] } = useQuery({
+    queryKey: ['turnos-web-a-confirmar'],
+    queryFn: turnosWebAConfirmar,
+    refetchInterval: 60_000,
+  });
+
+  async function cambiar(t: Turno, estado: 'CONFIRMADO' | 'CANCELADO') {
+    if (estado === 'CANCELADO' && !await confirmar(`¿Cancelar el pedido de ${t.pacienteNombre}? El horario y el aparato quedan libres.`)) return;
+    setTrabajando(t.id);
+    setError('');
+    try {
+      await cambiarEstadoTurno(t.id, estado, usuario.uid);
+      void qc.invalidateQueries({ queryKey: ['turnos-web-a-confirmar'] });
+      void qc.invalidateQueries({ queryKey: ['turnos'] });
+      void qc.invalidateQueries({ queryKey: ['aparatos'] });
+    } catch (e) {
+      setError(mensajeError(e));
+    } finally {
+      setTrabajando('');
+    }
+  }
+
+  return (
+    <>
+      {turnos.length > 0 && !oculta && (
+        <Burbuja
+          clase="alerta-informes--rojo"
+          icono="🔌"
+          titulo="Turnos para confirmar"
+          sub="Holter / MAPA pedidos en la página"
+          contador={turnos.length}
+          etiquetaContador={`${turnos.length} turnos esperan confirmación`}
+          alAbrir={() => setAbierto(true)}
+          alCerrar={cerrar}
+          minutos={MINUTOS_OCULTA_CONFIRMAR}
+        />
+      )}
+      <Modal titulo="🔌 Turnos para confirmar" abierto={abierto} alCerrar={() => setAbierto(false)} ancho={640}>
+        <p className="texto-suave" style={{ marginTop: 0 }}>Escribile al paciente, y cuando te confirme marcá <strong>Confirmar</strong>. Si es un pedido falso o no responde, <strong>Cancelar</strong> libera el horario y el aparato.</p>
+        {error && <p className="aviso aviso--error" role="alert">{error}</p>}
+        {!turnos.length ? <p>No hay turnos para confirmar. 🎉</p> : (
+          <ul className="confirmar-web">
+            {turnos.map((t) => {
+              const tipo = aparatoDelMotivo(t.motivo);
+              const wa = linkWhatsApp(t.pacienteTelefono, mensajeConfirmacion(t));
+              return (
+                <li key={t.id} className="confirmar-web__item">
+                  <div>
+                    <strong>{t.pacienteNombre}</strong> <span className="texto-suave">· DNI {t.pacienteDni}</span>
+                    <div>{tipo ? NOMBRE_APARATO[tipo] : t.motivo} · <strong>{fechaConDia(t.fecha)} {t.hora} hs</strong> · {t.obraSocialNombre}</div>
+                    <div className="texto-suave">📱 {t.pacienteTelefono}{t.creadoEn?.toDate ? ` · pedido el ${t.creadoEn.toDate().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}` : ''}</div>
+                  </div>
+                  <div className="confirmar-web__acciones">
+                    {wa && <a className="btn btn-outline btn-chico" href={wa} target="_blank" rel="noopener noreferrer">📲 Escribirle</a>}
+                    <button type="button" className="btn btn-chico btn-confirmar" disabled={trabajando === t.id} onClick={() => void cambiar(t, 'CONFIRMADO')}>✅ Confirmar</button>
+                    <button type="button" className="btn btn-outline btn-chico" disabled={trabajando === t.id} onClick={() => void cambiar(t, 'CANCELADO')}>✖ Cancelar</button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Modal>
+    </>
+  );
+}
+
+/** Avisos flotantes abajo a la derecha, según el rol. Cada uno se cierra por un rato y vuelve. */
 export function AlertasFlotantes() {
   const { rol } = useUsuario();
   const recepcion = rol === 'RECEPCIONISTA';
   return (
     <div className="alertas-flotantes">
+      {(recepcion || rol === 'ADMIN') && <AlertaTurnosAConfirmar />}
       {(recepcion || rol === 'ADMIN') && <AlertaPedidosParaTurno />}
       {(recepcion || rol === 'MEDICO' || rol === 'ADMIN') && <AlertaInformesPendientes paraRecepcion={recepcion} />}
     </div>

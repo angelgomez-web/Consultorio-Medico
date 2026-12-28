@@ -91,6 +91,13 @@ export const OBRAS_SOCIALES_CONVENIO = [
   },
 ];
 
+/**
+ * PDF con indicaciones para quien se lleva el Holter/MAPA el fin de semana (o antes de un feriado).
+ * Va como link en el aviso de devolución. Vacío = todavía no está (el aviso sale sin link).
+ * Ej.: '/indicaciones/aparato-fin-de-semana.pdf' (archivo en web/public/indicaciones/).
+ */
+export const PDF_APARATO_FIN_DE_SEMANA: string = '/indicaciones/como-retirar-holter-y-mapa.pdf';
+
 export const CLINICA = {
   nombre: 'CEMECARD',
   nombreCompleto: 'Centro Médico Cardiológico',

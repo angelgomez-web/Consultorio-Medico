@@ -12,7 +12,7 @@ import {
   arrayUnion, collection, doc, getCountFromServer, getDoc, getDocs, limit, query, runTransaction,
   serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch, type QueryConstraint,
 } from 'firebase/firestore';
-import { aparatosUsados, cambiarEstadoTurno, obtenerUsuario, perfilActual, vincularEstudioConTurno } from './datos';
+import { contextoAparatos, cambiarEstadoTurno, obtenerUsuario, perfilActual, vincularEstudioConTurno } from './datos';
 import { auth, configFirebase, db, usarEmuladores } from '../lib/firebase';
 import { normalizar, soloDigitos, tokensBusqueda } from '../lib/texto';
 import { agendaPorDefecto, CUPOS_PAMI_POR_FRANJA, evaluarDisponibilidad, franjaDeHora, horariosOfrecidos, idOcupacion, type Agenda } from '../logic/agenda';
@@ -430,10 +430,10 @@ async function horariosDisponibles({ medicoId, fecha, motivo = '' }: { medicoId:
 async function aparatosLibres({ motivo, fecha }: { motivo: string; fecha: string }): Promise<AparatosDelDia | null> {
   const tipo = aparatoDelMotivo(motivo);
   if (!tipo || !esFechaValida(fecha)) return null;
-  const [eq, usos] = await Promise.all([getDoc(doc(db, 'equipos', tipo)), aparatosUsados(tipo, fecha)]);
+  const [eq, ctx] = await Promise.all([getDoc(doc(db, 'equipos', tipo)), contextoAparatos(tipo, fecha)]);
   const c = eq.data()?.cantidad;
   const cantidad = typeof c === 'number' ? c : APARATOS_POR_DEFECTO;
-  const aparatos = aparatosDelDia(cantidad, fecha, usos);
+  const aparatos = aparatosDelDia(cantidad, fecha, ctx.usos, ctx.inicio, ctx.esFeriado);
   return { tipo, nombre: NOMBRE_APARATO[tipo], cantidad, aparatos, libres: aparatos.length, desde: primerHorarioAparato(aparatos) };
 }
 
@@ -501,7 +501,7 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
   let aparato: number | null = null;
   if (tipoAparato) {
     const equipoRef = doc(db, 'equipos', tipoAparato);
-    const [eq, usos] = await Promise.all([getDoc(equipoRef), aparatosUsados(tipoAparato, fecha)]);
+    const [eq, ctx] = await Promise.all([getDoc(equipoRef), contextoAparatos(tipoAparato, fecha)]);
     const agendaRef = doc(db, 'equipos', 'agenda');
     const agendaAparatos = await getDoc(agendaRef);
     if (!eq.exists() || !agendaAparatos.exists()) {
@@ -511,16 +511,16 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
       if (!agendaAparatos.exists()) await setDoc(agendaRef, { ...AGENDA_APARATOS_POR_DEFECTO, actualizadoEn: serverTimestamp(), actualizadoPor: uid });
     }
     const cantidad = eq.exists() ? Number(eq.data().cantidad) : APARATOS_POR_DEFECTO;
-    const libres = aparatosDelDia(cantidad, fecha, usos);
+    const libres = aparatosDelDia(cantidad, fecha, ctx.usos, ctx.inicio, ctx.esFeriado);
     if (!libres.length) {
       falla(cantidad === 0
         ? `No hay aparatos de ${NOMBRE_APARATO[tipoAparato]} disponibles (están todos fuera de servicio).`
         : `Ese día ya están ocupados los ${cantidad} aparatos de ${NOMBRE_APARATO[tipoAparato]}. Elegí otro día.`);
     }
-    // El aparato vuelve a las 24 hs del paciente anterior: recién se puede dar 15 minutos después.
+    // El aparato vuelve con el paciente anterior (al día siguiente a la misma hora; los del viernes, el lunes 08:15).
     aparato = elegirAparato(libres, hora);
     if (aparato === null) {
-      falla(`A esa hora todavía no volvió ningún ${NOMBRE_APARATO[tipoAparato]} (se retiran a las 24 hs). El primer horario posible es a las ${primerHorarioAparato(libres)} hs.`);
+      falla(`A esa hora todavía no volvió ningún ${NOMBRE_APARATO[tipoAparato]}. El primer horario posible es a las ${primerHorarioAparato(libres)} hs.`);
     }
   }
   const estudioId = d.estudioId ? texto(d.estudioId, 'estudio', { max: 40 }) : '';
@@ -624,7 +624,25 @@ async function reservarTurno(d: DatosReserva): Promise<{ ok: boolean; id: string
 }
 
 // ---------------- Turnos desde la página (sin cuenta) ----------------
-async function disponibilidadWeb({ medicoId, fecha, obraSocial }: { medicoId: string; fecha: string; obraSocial: string }): Promise<DisponibilidadWeb> {
+/** Holter / MAPA desde la página: horarios de colocación en que además hay un aparato libre a esa hora. */
+async function disponibilidadAparatoWeb(tipo: TipoAparato, fecha: string): Promise<DisponibilidadWeb & { libres: AparatoDelDia[] }> {
+  const [disp, eq, cfg, ctx] = await Promise.all([
+    horariosAparatos(fecha),
+    getDoc(doc(db, 'equipos', tipo)),
+    getDoc(doc(db, 'equipos', 'agenda')),
+    contextoAparatos(tipo, fecha),
+  ]);
+  if (!eq.exists() || !cfg.exists()) return { ok: false, motivo: 'Para este estudio pedí el turno por WhatsApp.', slots: [], sinCupoPami: false, libres: [] };
+  const libres = aparatosDelDia(Number(eq.data().cantidad), fecha, ctx.usos, ctx.inicio, ctx.esFeriado);
+  if (!disp.ok) return { ...disp, sinCupoPami: false, libres };
+  const slots = disp.slots.map((s) => (s.disponible && elegirAparato(libres, s.hora) === null ? { ...s, disponible: false, estadoTexto: 'Sin aparato' } : s));
+  const hay = slots.some((s) => s.disponible);
+  return { ok: hay, motivo: hay ? '' : 'No hay disponibilidad ese día.', slots, sinCupoPami: false, libres };
+}
+
+async function disponibilidadWeb({ medicoId, fecha, obraSocial, motivo = '' }: { medicoId: string; fecha: string; obraSocial: string; motivo?: string }): Promise<DisponibilidadWeb> {
+  const tipoAparato = aparatoDelMotivo(motivo);
+  if (tipoAparato) return disponibilidadAparatoWeb(tipoAparato, fecha);
   const disp = await horariosDisponibles({ medicoId, fecha });
   if (obraSocial !== 'PAMI' || !disp.ok) return { ...disp, sinCupoPami: false };
   const [agenda, tomados] = await Promise.all([leerAgenda(medicoId), cuposPamiTomados(medicoId, fecha)]);
@@ -652,6 +670,24 @@ async function proximosDiasDeAtencion(medicoId: string, cantidad = 12): Promise<
   return dias;
 }
 
+/** Holter / MAPA: los próximos días de colocación (lunes a viernes, sin feriados). */
+async function proximosDiasDeAparatos(cantidad = 12): Promise<string[]> {
+  const hoy = ahoraLocal().fecha;
+  const feriados = await getDocs(query(collection(db, 'feriados'), where('fecha', '>=', hoy), where('fecha', '<=', sumarDias(hoy, 60))));
+  const cerrados = new Set(feriados.docs.map((f) => f.id));
+  const dias: string[] = [];
+  for (let i = 0; i <= 60 && dias.length < cantidad; i++) {
+    const f = sumarDias(hoy, i);
+    const ds = diaSemana(f);
+    if (ds >= 1 && ds <= 5 && !cerrados.has(f)) dias.push(f);
+  }
+  return dias;
+}
+
+/** Turnos web cada 10 minutos (entre todos): más que eso, la página frena (las reglas también). */
+export const LIMITE_TURNOS_WEB = 6;
+const VENTANA_WEB_MS = 10 * 60_000;
+
 async function reservarTurnoWeb(d: DatosReservaWeb): Promise<{ ok: boolean; id: string; salaVideo?: string }> {
   // Consulta online: siempre particular, con quien la atiende y al precio de los ajustes.
   const tele = d.online ? await leerTelemedicina() : null;
@@ -662,7 +698,8 @@ async function reservarTurnoWeb(d: DatosReservaWeb): Promise<{ ok: boolean; id: 
   if (!esFechaValida(d.fecha)) falla('La fecha no es válida.');
   if (!esHoraValida(d.hora)) falla('Elegí un horario.');
   const { fecha, hora } = d;
-  if (!(TIPOS_ESTUDIO as readonly string[]).includes(d.motivo) || aparatoDelMotivo(d.motivo)) falla('Elegí qué necesitás.');
+  if (!(TIPOS_ESTUDIO as readonly string[]).includes(d.motivo)) falla('Elegí qué necesitás.');
+  const tipoAparato = tele ? null : aparatoDelMotivo(d.motivo);
   const nombre = texto(d.nombre, 'nombre y apellido', { min: 3, max: 120 });
   const dni = dniValido(d.dni);
   const telefono = telefonoValido(d.telefono);
@@ -671,21 +708,30 @@ async function reservarTurnoWeb(d: DatosReservaWeb): Promise<{ ok: boolean; id: 
 
   const [medicoSnap, disp] = await Promise.all([
     getDoc(doc(db, 'medicos', medicoId)),
-    disponibilidadWeb({ medicoId, fecha, obraSocial: obraSocialNombre }),
+    disponibilidadWeb({ medicoId, fecha, obraSocial: obraSocialNombre, motivo: d.motivo }),
   ]);
   if (!medicoSnap.exists() || medicoSnap.data().activo === false) falla('El profesional no está disponible.');
   const medico = medicoSnap.data();
   if (!disp.slots.find((s) => s.hora === hora && s.disponible)) falla(disp.motivo || 'Ese horario ya no está disponible. Elegí otro.');
 
+  // Holter / MAPA: el aparato que corresponde a esa hora (el que vuelve más tarde de los que ya volvieron).
+  let aparato: number | null = null;
+  if (tipoAparato) {
+    aparato = elegirAparato((disp as DisponibilidadWeb & { libres?: AparatoDelDia[] }).libres ?? [], hora);
+    if (aparato === null) falla('Ese horario ya no está disponible. Elegí otro.');
+  }
+
   let cupoPami: string | null = null;
-  if (obraSocialNombre === 'PAMI') {
+  if (obraSocialNombre === 'PAMI' && !tipoAparato) {
     const [agenda, tomados] = await Promise.all([leerAgenda(medicoId), cuposPamiTomados(medicoId, fecha)]);
     cupoPami = cupoLibre(agenda, fecha, hora, tomados) ?? falla('No hay disponibilidad ese día.');
   }
 
   const turnoRef = doc(collection(db, 'turnos'));
-  const candadoRef = doc(db, 'ocupacion', idOcupacion(medicoId, fecha, hora));
+  const candadoRef = tipoAparato ? doc(db, 'colocaciones', idColocacion(fecha, hora)) : doc(db, 'ocupacion', idOcupacion(medicoId, fecha, hora));
+  const aparatoRef = tipoAparato && aparato !== null ? doc(db, 'aparatos', `${tipoAparato}_${fecha}_${aparato}`) : null;
   const cupoRef = cupoPami ? doc(db, 'cuposPami', `${medicoId}_${fecha}_${cupoPami}`) : null;
+  const ritmoRef = doc(db, 'ritmoWeb', 'actual');
   const [y, m, dd] = fecha.split('-').map(Number);
   // Vence al terminar el día del turno (medianoche de Argentina = 03:00 UTC del día siguiente).
   const hasta = Timestamp.fromMillis(Date.UTC(y, m - 1, dd) + 27 * 3600_000);
@@ -693,6 +739,18 @@ async function reservarTurnoWeb(d: DatosReservaWeb): Promise<{ ok: boolean; id: 
     await runTransaction(db, async (tx) => {
       if ((await tx.get(candadoRef)).exists()) falla('Ese horario se acaba de ocupar. Elegí otro.');
       if (cupoRef && (await tx.get(cupoRef)).exists()) falla('Ese horario se acaba de ocupar. Elegí otro.');
+      if (aparatoRef && (await tx.get(aparatoRef)).exists()) falla('Ese horario se acaba de ocupar. Elegí otro.');
+      // Freno: si se están pidiendo muchos turnos seguidos, se espera unos minutos.
+      const ritmo = await tx.get(ritmoRef);
+      const ventana = ritmo.exists() ? (ritmo.data().ventana as Timestamp | undefined)?.toMillis() ?? 0 : 0;
+      const cantidad = ritmo.exists() ? Number(ritmo.data().cantidad) || 0 : 0;
+      const enVentana = ritmo.exists() && Date.now() < ventana + VENTANA_WEB_MS;
+      if (enVentana && cantidad >= LIMITE_TURNOS_WEB) {
+        falla('En este momento hay muchos pedidos de turnos. Probá de nuevo en unos minutos o escribinos por WhatsApp.');
+      }
+      tx.set(ritmoRef, enVentana
+        ? { ventana: ritmo.data()!.ventana, cantidad: cantidad + 1, ultimoTurno: turnoRef.id }
+        : { ventana: serverTimestamp(), cantidad: 1, ultimoTurno: turnoRef.id });
       tx.set(turnoRef, {
         pacienteId: dni,
         pacienteUid: null,
@@ -718,8 +776,12 @@ async function reservarTurnoWeb(d: DatosReservaWeb): Promise<{ ok: boolean; id: 
         creadoEn: serverTimestamp(),
         ...(cupoPami ? { cupoPami } : {}),
         ...(tele ? { online: true, salaVideo } : {}),
+        ...(aparato !== null ? { aparato } : {}),
       });
-      tx.set(candadoRef, { turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp() });
+      tx.set(candadoRef, tipoAparato
+        ? { turnoId: turnoRef.id, fecha, hora, creadoEn: serverTimestamp() }
+        : { turnoId: turnoRef.id, medicoId, fecha, hora, creadoEn: serverTimestamp() });
+      if (aparatoRef) tx.set(aparatoRef, { tipo: tipoAparato, fecha, hora, numero: aparato, turnoId: turnoRef.id, creadoEn: serverTimestamp() });
       tx.set(doc(db, 'reservasWeb', dni), { turnoId: turnoRef.id, hasta, creadoEn: serverTimestamp() });
       if (cupoRef) tx.set(cupoRef, { turnoId: turnoRef.id, medicoId, fecha, cupo: cupoPami, creadoEn: serverTimestamp() });
     });
@@ -928,6 +990,7 @@ export const Funciones = {
   reservarTurno,
   disponibilidadWeb,
   proximosDiasDeAtencion,
+  proximosDiasDeAparatos,
   reservarTurnoWeb,
   reprogramarTurno,
   aparatosLibres,

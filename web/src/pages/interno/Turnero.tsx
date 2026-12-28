@@ -15,7 +15,7 @@ import type { Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
 import { EstudiosParaDarTurno } from '../../components/EstudiosParaDarTurno';
 import { SolicitudesPendientes } from '../../components/Solicitudes';
-import { ESTADOS_ABIERTOS } from '../../logic/dominio';
+import { aparatoDelMotivo, ESTADOS_ABIERTOS } from '../../logic/dominio';
 import { Sonidos } from '../../lib/sonidos';
 import { AtenderTurno, BotonAtender, EtiquetaCobro } from '../../components/AtenderTurno';
 import { confirmar } from '../../lib/dialogos';
@@ -322,6 +322,8 @@ export function Turnero() {
                       <td>
                         <EstudioBadge nombre={t.motivo} />
                         {t.online && <span className="etiqueta-online" title="Consulta online por videollamada">💻 Online</span>}
+                        {t.origen === 'WEB' && t.estado === 'PENDIENTE' && aparatoDelMotivo(t.motivo) && <span className="etiqueta-confirmar" title="Pedido en la página: escribile al paciente y confirmalo">⏳ A confirmar</span>}
+                        {t.devuelveFecha && t.estado !== 'CANCELADO' && <span className="etiqueta-devuelve" title="Cuándo devuelve el aparato">🔌 Devuelve {fechaConDia(t.devuelveFecha).split(' ')[0].slice(0, 3)} {t.devuelveFecha.slice(8, 10)}/{t.devuelveFecha.slice(5, 7)} {t.devuelveHora}</span>}
                         {t.online && t.salaVideo && t.estado !== 'CANCELADO' && (
                           <span className="acciones-online">
                             {t.cobrado && linkEnviarVideollamada(t) && (

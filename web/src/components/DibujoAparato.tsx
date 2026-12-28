@@ -35,5 +35,27 @@ export function DibujoAparato({ tipo }: { tipo: string }) {
       <path d="M44 84 l5 -5 l5 5 l-5 5z" fill="#dc2626" />
     </svg>
   );
+  if (tipo === 'EcoDoppler') return (
+    <svg className="dibujo-aparato" viewBox="0 0 120 110" role="img" aria-label="Ecodoppler">
+      <rect x="20" y="6" width="66" height="48" rx="6" fill="#fff" stroke="#1e293b" strokeWidth="3" />
+      <rect x="26" y="12" width="54" height="36" rx="3" fill="#0f172a" />
+      <path d="M53 16 L36 44 A 22 22 0 0 0 70 44 Z" fill="#334155" />
+      <path d="M53 22 L44 38 A 12 12 0 0 0 62 38 Z" fill="#475569" />
+      <ellipse cx="51" cy="32" rx="4" ry="5" fill="#dc2626" />
+      <ellipse cx="57" cy="34" rx="3.2" ry="4.2" fill="#2563eb" />
+      <polyline points="28,46 34,46 36,42 38,46 78,46" stroke="#4ade80" strokeWidth="1.2" fill="none" />
+      <rect x="46" y="54" width="14" height="10" fill="#94a3b8" stroke="#1e293b" strokeWidth="2" />
+      <rect x="16" y="64" width="74" height="16" rx="4" fill="#e2e8f0" stroke="#1e293b" strokeWidth="3" />
+      {[26, 36, 46].map((x) => <circle key={x} cx={x} cy="72" r="2.6" fill="#1d4ed8" />)}
+      <rect x="56" y="68" width="26" height="8" rx="2" fill="#cbd5e1" stroke="#64748b" />
+      <rect x="40" y="80" width="26" height="18" fill="#cbd5e1" stroke="#1e293b" strokeWidth="2" />
+      <rect x="30" y="98" width="46" height="5" rx="2.5" fill="#1e293b" />
+      <path d="M90 74 C 104 74, 106 56, 100 46" stroke="#475569" strokeWidth="2.5" fill="none" />
+      <path d="M95 30 L105 30 L106 44 L94 44 Z" fill="#fff" stroke="#1e293b" strokeWidth="2.5" strokeLinejoin="round" />
+      <rect x="93" y="26" width="14" height="5" rx="2" fill="#2563eb" stroke="#1e293b" strokeWidth="1.5" />
+    </svg>
+  );
   return null;
 }
+
+export const tieneDibujo = (tipo: string) => ['Holter', 'Presurometría', 'EcoDoppler'].includes(tipo);

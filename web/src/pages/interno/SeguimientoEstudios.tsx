@@ -15,6 +15,8 @@ import { ACEPTA_ARCHIVO, MAX_MB_ARCHIVO, subirArchivoEstudio, validarArchivo } f
 import { guardarSonido, sonidoActivo, Sonidos } from '../../lib/sonidos';
 import type { Estudio, Paciente } from '../../types';
 import { EntregaEstudio } from '../../components/Entrega';
+import { DibujoAparato, tieneDibujo } from '../../components/DibujoAparato';
+import { ImcPaciente, TIPOS_CON_IMC } from '../../components/ImcPaciente';
 import { BotonesEstudio } from '../../components/VerEstudio';
 
 /** Seguimiento Indicado → Realizado → Informado → Entregado de los estudios de un paciente. */
@@ -291,6 +293,12 @@ export function NuevoEstudio({ abierto, paciente, alCerrar, alGuardar, profesion
 
   return (
     <Modal titulo={`Nuevo estudio${paciente ? ` — ${paciente.nombre}` : ''}`} abierto={abierto} alCerrar={alCerrar} ancho={620}>
+      {(tieneDibujo(f.tipo) || (paciente && TIPOS_CON_IMC.includes(f.tipo))) && (
+        <div className="ver-estudio__cabecera">
+          <DibujoAparato tipo={f.tipo} />
+          <div>{paciente && TIPOS_CON_IMC.includes(f.tipo) && <ImcPaciente dni={paciente.dni} />}</div>
+        </div>
+      )}
       <div className="grilla-2">
         <Campo etiqueta="Tipo de estudio" obligatorio>
           <select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}>

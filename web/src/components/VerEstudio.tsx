@@ -1,14 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { borrarEstudio, listarMediciones, modificarEstudio, obtenerPaciente, puedeBorrarEstudio } from '../api/datos';
+import { borrarEstudio, modificarEstudio, puedeBorrarEstudio } from '../api/datos';
 import { useUsuario } from '../auth/AuthContext';
 import { ESTADO_ESTUDIO_ESTILO, TIPOS_ESTUDIO } from '../config/constants';
 import { ACEPTA_ARCHIVO, descargarArchivoEstudio, MAX_MB_ARCHIVO, subirArchivoEstudio, tieneArchivo, validarArchivo } from '../lib/archivoEstudio';
 import { avisar, confirmar } from '../lib/dialogos';
 import { mensajeError } from '../lib/errores';
 import { fechaConDia } from '../lib/fechas';
-import { calcularImc, clasificarImc, formatoImc } from '../logic/imc';
 import type { Estudio } from '../types';
 import { DibujoAparato } from './DibujoAparato';
+import { ImcPaciente, TIPOS_CON_IMC } from './ImcPaciente';
 import { Aviso, Campo, EstadoEstudioBadge, Modal } from './ui';
 
 /** Botones de cada estudio en las listas: ver/modificar y borrar. */
@@ -48,28 +48,6 @@ export function VerEstudio({ estudio, alCerrar, alGuardar }: { estudio: Estudio 
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [abriendo, setAbriendo] = useState(false);
-  // Peso y altura del paciente (para el IMC en la presurometría)
-  const [medidas, setMedidas] = useState<{ peso?: number; altura?: number } | null>(null);
-
-  useEffect(() => {
-    setMedidas(null);
-    if (!estudio || estudio.tipo !== 'Presurometría') return;
-    let vivo = true;
-    (async () => {
-      try {
-        const lista = await listarMediciones(estudio.pacienteId);
-        let peso = lista.find((x) => x.peso)?.peso;
-        let altura = lista.find((x) => x.altura)?.altura;
-        if (!peso || !altura) {
-          const p = await obtenerPaciente(estudio.pacienteId);
-          peso = peso || Number(p?.peso) || undefined;
-          altura = altura || Number(p?.altura) || undefined;
-        }
-        if (vivo) setMedidas({ peso, altura });
-      } catch { /* sin permiso o sin datos: no se muestra */ }
-    })();
-    return () => { vivo = false; };
-  }, [estudio]);
 
   useEffect(() => {
     if (!estudio) return;
@@ -131,7 +109,7 @@ export function VerEstudio({ estudio, alCerrar, alGuardar }: { estudio: Estudio 
         {estudio.turnoFecha ? ` · Turno el ${fechaConDia(estudio.turnoFecha)}` : ''}
         {estudio.estado === 'ANULADO' ? ` · Anulado por ${estudio.anuladoPorNombre}: ${estudio.anuladoMotivo}` : ''}
       </p>
-      {estudio.tipo === 'Presurometría' && medidas && <ImcEstudio {...medidas} />}
+      {TIPOS_CON_IMC.includes(estudio.tipo) && <ImcPaciente dni={estudio.pacienteId} />}
       </div>
       </div>
 
@@ -204,14 +182,3 @@ export function VerEstudio({ estudio, alCerrar, alGuardar }: { estudio: Estudio 
   );
 }
 
-/** IMC del paciente como dato extra (si tiene peso y altura cargados). */
-function ImcEstudio({ peso, altura }: { peso?: number; altura?: number }) {
-  const v = calcularImc(peso, altura);
-  if (v === null) return <p className="texto-suave ver-estudio__imc">⚖️ Sin peso y altura cargados en la ficha (para el IMC).</p>;
-  const c = clasificarImc(v);
-  return (
-    <p className="ver-estudio__imc" title={c.detalle}>
-      ⚖️ {peso} kg · {altura} cm · IMC <span className={`imc imc--${c.nivel}`}>{formatoImc(v)} · {c.texto}</span>
-    </p>
-  );
-}

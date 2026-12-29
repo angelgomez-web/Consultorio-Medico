@@ -352,9 +352,11 @@ function MedicosAsignados({ paciente }: { paciente: Paciente }) {
       )}
       {ids.length === 0 && <Aviso tipo="alerta">Ningún médico puede ver a este paciente: elegí quién lo atiende y tocá Guardar.</Aviso>}
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
-      <button type="button" className="btn btn-primary" onClick={() => void guardar()} disabled={guardando}>
-        {guardando ? 'Guardando...' : 'Guardar'}
-      </button>
+      <div style={{ display: 'flex', justifyContent: 'center', marginTop: '0.5rem' }}>
+        <button type="button" className="btn btn-primary" onClick={() => void guardar()} disabled={guardando}>
+          {guardando ? 'Guardando...' : 'Guardar'}
+        </button>
+      </div>
     </div>
   );
 }

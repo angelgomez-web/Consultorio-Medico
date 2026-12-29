@@ -354,6 +354,7 @@ function BuscarCuenta({ alElegir }: { alElegir: (u: Usuario) => void }) {
   async function buscar(e: FormEvent) {
     e.preventDefault();
     setError('');
+    if (!texto.trim()) return setError('Escribí el DNI o el correo de la cuenta.');
     setBuscando(true);
     try {
       setResultado(await Funciones.buscarCuentas(texto));
@@ -373,7 +374,7 @@ function BuscarCuenta({ alElegir }: { alElegir: (u: Usuario) => void }) {
       </p>
       <form className="fila-botones" onSubmit={buscar}>
         <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="DNI (sin puntos) o correo" aria-label="DNI o correo" style={{ flex: '1 1 220px' }} />
-        <button type="submit" className="btn btn-primary" disabled={buscando || !texto.trim()}>{buscando ? 'Buscando…' : '🔎 Buscar'}</button>
+        <button type="submit" className="btn btn-primary" disabled={buscando}>{buscando ? 'Buscando…' : '🔎 Buscar'}</button>
       </form>
       {error && <Aviso tipo="error">{error}</Aviso>}
       {resultado && !resultado.length && <Aviso tipo="alerta">No hay ninguna cuenta con ese DNI o correo. Puede que se haya registrado con otro correo, o que todavía no haya terminado el registro.</Aviso>}
@@ -416,6 +417,7 @@ function CambiarRol({ cuenta, medicos, alCerrar, alGuardar }: {
   async function guardar(e: FormEvent) {
     e.preventDefault();
     if (!cuenta) return;
+    if (rol === cuenta.rol && (rol !== 'MEDICO' || medicoId === cuenta.medicoId)) return setError('No cambiaste nada: elegí otro rol (o otro profesional) y tocá Guardar.');
     if (rol === 'ADMIN' && !await confirmar(`¿Darle a ${cuenta.nombre} acceso total de administración (equipo, historias clínicas, respaldo)?`)) return;
     setGuardando(true);
     setError('');
@@ -452,7 +454,7 @@ function CambiarRol({ cuenta, medicos, alCerrar, alGuardar }: {
         {error && <Aviso tipo="error">{error}</Aviso>}
         <div className="fila-botones fila-botones--fin">
           <button type="button" className="btn btn-outline" onClick={() => { setUltima(null); alCerrar(); }}>Cerrar</button>
-          <button type="submit" className="btn btn-primary" disabled={guardando || rol === cuenta.rol && (rol !== 'MEDICO' || medicoId === cuenta.medicoId)}>
+          <button type="submit" className="btn btn-primary" disabled={guardando}>
             {guardando ? 'Guardando…' : 'Guardar'}
           </button>
         </div>

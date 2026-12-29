@@ -116,7 +116,7 @@ export function NuevoTurno() {
         </div>
         <AvisoAparatos motivo={motivo} fecha={fecha} />
         <Aviso tipo="error">{error}</Aviso>
-        <button type="submit" className="btn btn-primary" disabled={enviando || !hora}>{enviando ? 'Reservando...' : 'Confirmar reserva'}</button>
+        <button type="submit" className="btn btn-primary" disabled={enviando}>{enviando ? 'Reservando...' : 'Confirmar reserva'}</button>
       </form>
     </div>
   );

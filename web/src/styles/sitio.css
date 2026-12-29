@@ -890,7 +890,7 @@ body {
 .btn-primary {
   background: var(--indigo);
   color: #fff;
-  width: 100%;
+  min-width: 140px;
 }
 
 .btn-primary:hover {

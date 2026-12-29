@@ -1,3 +1,4 @@
+import { avisar } from '../../lib/dialogos';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -79,7 +80,7 @@ export function Estudios() {
         <div className="grilla-2">
           <Campo etiqueta="Paciente" obligatorio><SelectorPaciente valor={pacienteNuevo} alElegir={setPacienteNuevo} /></Campo>
           <div className="alinear-abajo">
-            <button type="button" className="btn-nav-pill btn-nav-solid" disabled={!pacienteNuevo} onClick={() => setNuevoAbierto(true)}>+ Cargar estudio</button>
+            <button type="button" className="btn-nav-pill btn-nav-solid" onClick={() => (pacienteNuevo ? setNuevoAbierto(true) : void avisar('Primero buscá y elegí al paciente en el campo "Paciente".'))}>+ Cargar estudio</button>
           </div>
         </div>
       </div>

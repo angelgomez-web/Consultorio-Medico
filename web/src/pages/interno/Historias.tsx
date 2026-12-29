@@ -40,6 +40,7 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
+    if (!pendiente) return setMensaje({ tipo: 'ok', texto: 'No hay cambios nuevos para guardar: ya está todo guardado.' });
     setGuardando(true);
     setMensaje(null);
     try {
@@ -81,7 +82,7 @@ export function PestanaHistoria({ paciente, alCambiarPendiente }: { paciente: Pa
         </fieldset>
         {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
         {!puedeEscribir && <p className="texto-suave">Solo lectura: escriben en la historia clínica el médico y administración.</p>}
-        {puedeEscribir && <button type="submit" className="btn btn-primary" disabled={guardando || !pendiente}>{guardando ? 'Guardando...' : pendiente ? 'Guardar en la historia clínica' : 'Sin cambios'}</button>}
+        {puedeEscribir && <button type="submit" className="btn btn-primary" disabled={guardando}>{guardando ? 'Guardando...' : 'Guardar en la historia clínica'}</button>}
       </form>
 
     </>
@@ -107,6 +108,7 @@ export function PestanaPami({ paciente, alCambiarPendiente }: { paciente: Pacien
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
+    if (!pendiente) return setMensaje({ tipo: 'ok', texto: 'No hay cambios nuevos para guardar: ya está todo guardado.' });
     setGuardando(true);
     setMensaje(null);
     try {
@@ -129,7 +131,7 @@ export function PestanaPami({ paciente, alCambiarPendiente }: { paciente: Pacien
         <HistoriaPami paciente={paciente} historia={historia.data} valores={pami} editable={puedeEscribir} alCambiar={setPami} />
         {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
         {!puedeEscribir && <p className="texto-suave">Solo lectura: la completan el médico y administración. Podés imprimirla igual.</p>}
-        {puedeEscribir && <button type="submit" className="btn btn-primary" disabled={guardando || !pendiente}>{guardando ? 'Guardando...' : pendiente ? 'Guardar historia clínica PAMI' : 'Sin cambios'}</button>}
+        {puedeEscribir && <button type="submit" className="btn btn-primary" disabled={guardando}>{guardando ? 'Guardando...' : 'Guardar historia clínica PAMI'}</button>}
       </form>
     </>
   );
@@ -216,6 +218,7 @@ function Mediciones({ paciente, puedeEscribir }: { paciente: Paciente; puedeEscr
 
   async function agregar(e: FormEvent) {
     e.preventDefault();
+    if (!f.peso && !f.altura) return setMsj({ tipo: 'error', texto: 'Escribí el peso o la altura para agregar la medición.' });
     setGuardando(true);
     setMsj(null);
     try {
@@ -268,7 +271,7 @@ function Mediciones({ paciente, puedeEscribir }: { paciente: Paciente; puedeEscr
           <Campo etiqueta="Fecha"><input type="date" value={f.fecha} max={hoyLocal()} onChange={(e) => setF({ ...f, fecha: e.target.value })} required /></Campo>
           <Campo etiqueta="Peso (kg)"><input type="number" step="0.1" min="1" max="400" value={f.peso} onChange={(e) => setF({ ...f, peso: e.target.value })} /></Campo>
           <Campo etiqueta="Altura (cm)"><input type="number" min="30" max="250" value={f.altura} onChange={(e) => setF({ ...f, altura: e.target.value })} /></Campo>
-          <button type="submit" className="btn btn-primary" disabled={guardando || (!f.peso && !f.altura)}>+ Agregar medición</button>
+          <button type="submit" className="btn btn-primary" disabled={guardando}>+ Agregar medición</button>
           {imcNuevo !== null && <span className="texto-suave mediciones__imc">IMC: <strong>{formatoImc(imcNuevo)}</strong> · {clasificarImc(imcNuevo).texto}</span>}
         </form>
       )}

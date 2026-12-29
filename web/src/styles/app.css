@@ -659,7 +659,14 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem;
   padding: 0.6rem 0.75rem; border: 1px solid var(--borde, #e2e8f0); border-radius: 10px; background: #fffbeb;
 }
-.tareas-estudios__datos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-width: 0; }
+.tareas-estudios__datos { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; min-width: 0; flex: 1 1 320px; font-size: 0.88rem; }
+/* Lista compacta: una fila por estudio, botones chicos a la derecha. */
+.tareas-estudios__item { padding: 0.4rem 0.6rem; gap: 0.4rem; }
+.tareas-estudios__item .fila-botones { flex: 0 0 auto; gap: 0.3rem; }
+.tareas-estudios__item .btn { padding: 0.28rem 0.6rem; font-size: 0.8rem; min-width: 0; }
+.tareas-estudios__item .texto-suave { font-size: 0.8rem; }
+.tareas-estudios__lista { gap: 0.35rem; }
+a.btn { text-decoration: none; display: inline-block; }
 
 /* ---------- Aparatos de Holter y MAPA ---------- */
 .aparatos__lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
@@ -1061,3 +1068,11 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .aviso-version { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 9999; display: flex; gap: 0.8rem; align-items: center; background: #1e1b6e; color: #fff; padding: 0.6rem 0.9rem; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; }
 .aviso-version button { background: #fff; color: #1e1b6e; border: 0; border-radius: 8px; padding: 0.4rem 0.8rem; font-weight: 700; cursor: pointer; }
 .logo-icon--marca { background: #fff; border: 1px solid #e2e8f0; }
+
+/* Turnero en pantallas anchas: los estudios pedidos para dar turno, en una columna a la derecha. */
+@media (min-width: 1500px) {
+  .pagina--con-lateral { max-width: 1640px; display: grid; grid-template-columns: minmax(0, 1fr) 330px; column-gap: 1.25rem; align-items: start; }
+  .pagina--con-lateral > * { grid-column: 1; }
+  .pagina--con-lateral > .tareas-estudios { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow-y: auto; padding: 0.9rem; }
+  .pagina--con-lateral > .tareas-estudios .texto-suave { display: inline; }
+}

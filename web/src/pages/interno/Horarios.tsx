@@ -1,3 +1,4 @@
+import { avisar } from '../../lib/dialogos';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { guardarAgenda, obtenerAgenda } from '../../api/datos';
@@ -219,8 +220,11 @@ function EditorAgenda({ medicoId, nombre, soloLectura }: { medicoId: string; nom
         {!soloLectura && (
           <div className="fila-botones">
             <input type="date" value={nuevaFecha} min={hoy} onChange={(e) => setNuevaFecha(e.target.value)} aria-label="Fecha a bloquear" />
-            <button type="button" className="btn btn-outline" disabled={!nuevaFecha || a.fechasBloqueadas.includes(nuevaFecha)}
-              onClick={() => { set('fechasBloqueadas', [...a.fechasBloqueadas, nuevaFecha].sort()); setNuevaFecha(''); }}>
+            <button type="button" className="btn btn-outline"
+              onClick={() => {
+                if (!nuevaFecha) return void avisar('Primero elegí la fecha en el calendario de al lado.');
+                if (a.fechasBloqueadas.includes(nuevaFecha)) return void avisar('Esa fecha ya está bloqueada.');
+                set('fechasBloqueadas', [...a.fechasBloqueadas, nuevaFecha].sort()); setNuevaFecha(''); }}>
               + Bloquear fecha
             </button>
           </div>
@@ -241,7 +245,7 @@ function EditorAgenda({ medicoId, nombre, soloLectura }: { medicoId: string; nom
         <>
           {errorValidacion && <Aviso tipo="alerta">{errorValidacion}</Aviso>}
           {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
-          <button type="button" className="btn btn-primary" onClick={guardar} disabled={guardando || !!errorValidacion}>
+          <button type="button" className="btn btn-primary" onClick={guardar} disabled={guardando}>
             {guardando ? 'Guardando...' : 'Guardar horario'}
           </button>
           <p className="texto-suave">Los turnos ya reservados no cambian. Si dejás de atender en un horario con turnos, reprogramalos desde el turnero.</p>

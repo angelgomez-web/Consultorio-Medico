@@ -172,7 +172,7 @@ export function Turnero() {
   const ENCABEZADOS = ['Fecha', 'Hora', 'Paciente', 'DNI', 'Teléfono', 'Profesional', 'Estudio', 'Cobertura', 'Estado', 'Cargado por'];
 
   return (
-    <div className="pagina">
+    <div className="pagina pagina--con-lateral">
       <div className="pagina__cabecera">
         <div>
           <h2>📅 Turnero</h2>

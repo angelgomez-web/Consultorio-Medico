@@ -233,6 +233,7 @@ function FichaEditable({ paciente, alCambiarPendiente }: { paciente: Paciente; a
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
+    if (!pendiente) return setMensaje({ tipo: 'ok', texto: 'No hay cambios nuevos para guardar: ya está todo guardado.' });
     setGuardando(true);
     try {
       await actualizarPaciente(paciente.dni, {
@@ -294,7 +295,7 @@ function FichaEditable({ paciente, alCambiarPendiente }: { paciente: Paciente; a
         <CamposUbicacion valor={f} alCambiar={(u) => setF({ ...f, ...u })} obligatorio={false} />
         <p className="texto-suave">El DNI no se puede modificar porque identifica al paciente en todos sus registros.</p>
         {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
-        <button type="submit" className="btn btn-primary" disabled={guardando || !pendiente}>{pendiente ? '💾 Guardar ficha' : 'Sin cambios'}</button>
+        <button type="submit" className="btn btn-primary" disabled={guardando}>{guardando ? 'Guardando...' : '💾 Guardar ficha'}</button>
       </form>
     </div>
   );
@@ -314,6 +315,7 @@ function MedicosAsignados({ paciente }: { paciente: Paciente }) {
   const cambio = [...ids].sort().join() !== [...(paciente.medicosIds ?? [])].sort().join();
 
   async function guardar() {
+    if (!cambio) return setMensaje({ tipo: 'ok', texto: 'No cambiaste ningún médico: tocá un nombre para agregarlo o quitarlo, y después Guardar.' });
     setGuardando(true);
     try {
       await actualizarPaciente(paciente.dni, { medicosIds: ids });
@@ -350,7 +352,7 @@ function MedicosAsignados({ paciente }: { paciente: Paciente }) {
       )}
       {ids.length === 0 && <Aviso tipo="alerta">Ningún médico puede ver a este paciente: elegí quién lo atiende y tocá Guardar.</Aviso>}
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
-      <button type="button" className="btn btn-primary" onClick={() => void guardar()} disabled={!cambio || guardando}>
+      <button type="button" className="btn btn-primary" onClick={() => void guardar()} disabled={guardando}>
         {guardando ? 'Guardando...' : 'Guardar'}
       </button>
     </div>

@@ -203,7 +203,7 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
   }
 
   async function hacer(accion: 'guardar' | 'descargar' | 'whatsapp' | 'imprimir') {
-    if (!v) return;
+    if (!v) return setMensaje({ tipo: 'error', texto: 'Esperá un segundo: todavía se están cargando los datos del paciente.' });
     setOcupado(accion);
     setMensaje(null);
     try {
@@ -312,10 +312,10 @@ export function PlanillaEditable({ paciente, historia, modelo, alGuardarEvolucio
       )}
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
       <div className="fila-botones">
-        <button type="button" className="btn-nav-pill btn-nav-solid" disabled={!v || !!ocupado} onClick={() => void hacer('guardar')}>{ocupado === 'guardar' ? 'Guardando…' : '💾 Guardar'}</button>
-        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('imprimir')}>{ocupado === 'imprimir' ? 'Preparando…' : <><IconoImpresora />Imprimir</>}</button>
-        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('descargar')}>{ocupado === 'descargar' ? 'Preparando…' : <><IconoPdf />Descargar PDF</>}</button>
-        <button type="button" className="btn btn-outline" disabled={!v || !!ocupado} onClick={() => void hacer('whatsapp')}>{ocupado === 'whatsapp' ? 'Preparando…' : <><IconoWhatsApp />WhatsApp</>}</button>
+        <button type="button" className="btn-nav-pill btn-nav-solid" disabled={!!ocupado} onClick={() => void hacer('guardar')}>{ocupado === 'guardar' ? 'Guardando…' : '💾 Guardar'}</button>
+        <button type="button" className="btn btn-outline" disabled={!!ocupado} onClick={() => void hacer('imprimir')}>{ocupado === 'imprimir' ? 'Preparando…' : <><IconoImpresora />Imprimir</>}</button>
+        <button type="button" className="btn btn-outline" disabled={!!ocupado} onClick={() => void hacer('descargar')}>{ocupado === 'descargar' ? 'Preparando…' : <><IconoPdf />Descargar PDF</>}</button>
+        <button type="button" className="btn btn-outline" disabled={!!ocupado} onClick={() => void hacer('whatsapp')}>{ocupado === 'whatsapp' ? 'Preparando…' : <><IconoWhatsApp />WhatsApp</>}</button>
       </div>
       {tocado && <p className="texto-suave">Hay cambios sin guardar (igual quedan de respaldo en esta compu).</p>}
     </div>

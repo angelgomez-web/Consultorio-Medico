@@ -157,7 +157,8 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
   const coberturaActual = turno.modalidadPago === 'Particular' ? 'Particular' : turno.obraSocialNombre;
 
   async function pedirCambioCobertura() {
-    if (!turno || !nuevaCobertura || nuevaCobertura === coberturaActual) return;
+    if (!turno) return;
+    if (!nuevaCobertura || nuevaCobertura === coberturaActual) return setError('Elegí la cobertura nueva (distinta de la actual).');
     setCambiandoCobertura(true);
     setError('');
     try {
@@ -183,7 +184,8 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
   }
 
   async function reprogramar() {
-    if (!turno || !nuevaFecha || !nuevaHora) return;
+    if (!turno) return;
+    if (!nuevaFecha || !nuevaHora) return setError('Para reprogramar, elegí el día y el horario nuevos.');
     if (!await confirmar(`¿Pasar el turno de ${turno.pacienteNombre} al ${fechaConDia(nuevaFecha)} a las ${nuevaHora} hs? El horario actual queda libre.`)) return;
     setReprogramando(true);
     setError('');
@@ -394,7 +396,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
                     </Campo>
                   </div>
                   <AvisoAparatos motivo={turno.motivo} fecha={nuevaFecha} />
-                  <button type="button" className="btn btn-outline" disabled={!nuevaFecha || !nuevaHora || reprogramando} onClick={() => void reprogramar()}>
+                  <button type="button" className="btn btn-outline" disabled={reprogramando} onClick={() => void reprogramar()}>
                     {reprogramando ? 'Cambiando…' : 'Cambiar día y horario'}
                   </button>
                   <p className="texto-suave" style={{ margin: 0 }}>Se da el turno nuevo con los mismos datos y el actual queda cancelado (su horario se libera).</p>
@@ -413,7 +415,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
                       </Campo>
                     )}
                   </div>
-                  <button type="button" className="btn btn-outline" disabled={!nuevaCobertura || nuevaCobertura === coberturaActual || cambiandoCobertura}
+                  <button type="button" className="btn btn-outline" disabled={cambiandoCobertura}
                     onClick={() => void pedirCambioCobertura()}>
                     {cambiandoCobertura ? 'Enviando…' : rol === 'ADMIN' ? 'Cambiar cobertura' : '🎫 Pedir el cambio a administración'}
                   </button>

@@ -1076,3 +1076,18 @@ a.btn { text-decoration: none; display: inline-block; }
   .pagina--con-lateral > .tareas-estudios { grid-column: 2; grid-row: 1 / span 40; position: sticky; top: 80px; max-height: calc(100vh - 100px); overflow-y: auto; padding: 0.9rem; }
   .pagina--con-lateral > .tareas-estudios .texto-suave { display: inline; }
 }
+
+/* ---------- Campanita de avisos (cabecera) ---------- */
+.campana { position: relative; }
+.campana__boton { position: relative; font-size: 1.05rem; line-height: 1; }
+.campana__numero { position: absolute; top: -6px; right: -6px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 0.72rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.campana__panel { position: fixed; top: 72px; right: 16px; width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 90px); overflow-y: auto; overflow-x: hidden; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18); padding: 0.75rem; z-index: 60; text-align: left; }
+.campana__titulo { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; position: sticky; top: -0.75rem; background: #fff; padding: 0.25rem 0 0.4rem; z-index: 1; }
+.campana__cerrar { border: 1px solid #e2e8f0; background: #fff; border-radius: 8px; width: 30px; height: 30px; cursor: pointer; font-size: 0.95rem; }
+.campana__cerrar:hover { background: #f1f5f9; }
+.campana__ayuda, .campana__vacio { margin: 0 0 0.4rem; font-size: 0.8rem; }
+.campana__panel .tareas-estudios { box-shadow: none; border: 0; padding: 0; margin: 0; }
+.campana__panel .tareas-estudios summary { display: none; }
+.campana__panel .tareas-estudios__lista { margin-top: 0; }
+.campana__panel .tareas-estudios__item .fila-botones { flex-wrap: wrap; }
+.campana__panel .tareas-estudios__datos { flex-basis: 100%; }

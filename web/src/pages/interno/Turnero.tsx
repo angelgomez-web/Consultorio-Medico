@@ -13,7 +13,6 @@ import { normalizar } from '../../lib/texto';
 import { linkConfirmacionTurno } from '../../lib/whatsapp';
 import type { Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
-import { EstudiosParaDarTurno } from '../../components/EstudiosParaDarTurno';
 import { SolicitudesPendientes } from '../../components/Solicitudes';
 import { aparatoDelMotivo, ESTADOS_ABIERTOS } from '../../logic/dominio';
 import { Sonidos } from '../../lib/sonidos';
@@ -172,7 +171,7 @@ export function Turnero() {
   const ENCABEZADOS = ['Fecha', 'Hora', 'Paciente', 'DNI', 'Teléfono', 'Profesional', 'Estudio', 'Cobertura', 'Estado', 'Cargado por'];
 
   return (
-    <div className="pagina pagina--con-lateral">
+    <div className="pagina">
       <div className="pagina__cabecera">
         <div>
           <h2>📅 Turnos</h2>
@@ -181,7 +180,6 @@ export function Turnero() {
       </div>
 
       {!esMedico && <SolicitudesPendientes />}
-      {!esMedico && <EstudiosParaDarTurno />}
 
       {/* ----- Barra de filtros ----- */}
       <section className="card filtros" aria-label="Filtros">

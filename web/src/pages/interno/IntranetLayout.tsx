@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CampanaAvisos } from '../../components/CampanaAvisos';
 import { MarcaCorazon } from '../../components/MarcaCorazon';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useUsuario } from '../../auth/AuthContext';
@@ -47,6 +48,7 @@ export function IntranetLayout() {
               onClick={() => { const v = !sonido; guardarSonido(v); setSonido(v); if (v) Sonidos.exito(); }}>
               {sonido ? '🔊' : '🔇'}<span className="sr-only">{sonido ? ' Sonidos activados' : ' Sonidos apagados'}</span>
             </button>
+            {(rol === 'ADMIN' || rol === 'RECEPCIONISTA') && <CampanaAvisos />}
             <Link to="/" className="btn btn-outline">← Sitio público</Link>
             <div className="menu-usuario" ref={menuRef}>
               <button type="button" className="menu-usuario__boton" onClick={() => setMenuAbierto(!menuAbierto)} aria-expanded={menuAbierto} aria-haspopup="menu">

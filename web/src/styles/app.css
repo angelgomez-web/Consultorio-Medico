@@ -1095,3 +1095,7 @@ a.btn { text-decoration: none; display: inline-block; }
 /* Botones principales de guardar: centrados debajo del formulario. */
 form:not(.fila-botones):not(.mediciones__nueva) > button.btn-primary,
 .card > button.btn-primary { display: block; margin: 0.75rem auto 0; }
+
+/* Leyenda legal al pie de todas las páginas */
+.pie-legal { text-align: center; font-size: 0.75rem; line-height: 1.5; color: #64748b; padding: 0.9rem 1rem 1.1rem; border-top: 1px solid #e2e8f0; background: transparent; }
+.pie-legal a { color: inherit; text-decoration: underline; }

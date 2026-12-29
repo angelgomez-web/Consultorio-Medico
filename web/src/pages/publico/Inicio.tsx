@@ -547,7 +547,7 @@ export function Inicio() {
             Escribime por WhatsApp · 351 814-0599
           </a>
         </div>
-        <p className="footer-legal">© {new Date().getFullYear()} {CLINICA.nombre} · <Link to="/privacidad">Política de privacidad</Link> · <a href="#inicio" onClick={(e) => { e.preventDefault(); irArriba(); }}>Volver arriba ↑</a></p>
+        <p className="footer-legal">© {new Date().getFullYear()} {CLINICA.nombre} · <Link to="/privacidad">Ver política de privacidad</Link> · <a href="#inicio" onClick={(e) => { e.preventDefault(); irArriba(); }}>Volver arriba ↑</a></p>
       </footer>
 
       {verArriba && (

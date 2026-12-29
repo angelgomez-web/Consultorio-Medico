@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { createBrowserRouter, Link, Navigate, RouterProvider, useParams } from 'react-router-dom';
+import { createBrowserRouter, Link, Navigate, Outlet, RouterProvider, useLocation, useParams } from 'react-router-dom';
+import { PieLegal } from './components/PieLegal';
 import { RutaProtegida } from './auth/RutaProtegida';
 import { ErrorDeRuta } from './components/ErrorDeRuta';
 import { Cargando } from './components/ui';
@@ -40,7 +41,14 @@ function IrAPestana({ pestana }: { pestana: string }) {
   return <Navigate to={`/intranet/pacientes/${dni}/${pestana}`} replace />;
 }
 
+/** Todas las pantallas llevan la leyenda de privacidad al pie (el inicio ya la tiene en su pie). */
+function ConPieLegal() {
+  const { pathname } = useLocation();
+  return <>{<Outlet />}{pathname !== '/' && <PieLegal />}</>;
+}
+
 const router = createBrowserRouter([{
+  element: <ConPieLegal />,
   // Cualquier error de una pantalla (o una versión vieja de la app) muestra un aviso claro
   errorElement: <ErrorDeRuta />,
   children: [

@@ -1091,3 +1091,7 @@ a.btn { text-decoration: none; display: inline-block; }
 .campana__panel .tareas-estudios__lista { margin-top: 0; }
 .campana__panel .tareas-estudios__item .fila-botones { flex-wrap: wrap; }
 .campana__panel .tareas-estudios__datos { flex-basis: 100%; }
+
+/* Botones principales de guardar: centrados debajo del formulario. */
+form:not(.fila-botones):not(.mediciones__nueva) > button.btn-primary,
+.card > button.btn-primary { display: block; margin: 0.75rem auto 0; }

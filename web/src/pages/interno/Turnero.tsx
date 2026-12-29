@@ -175,7 +175,7 @@ export function Turnero() {
     <div className="pagina pagina--con-lateral">
       <div className="pagina__cabecera">
         <div>
-          <h2>📅 Turnero</h2>
+          <h2>📅 Turnos</h2>
           <p className="texto-suave">{esMedico ? 'Tus turnos.' : 'Turnos de toda la clínica.'} Se actualiza solo cuando alguien reserva o cambia un turno.</p>
         </div>
       </div>

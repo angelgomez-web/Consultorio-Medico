@@ -50,7 +50,7 @@ export function AjustesTelemedicina() {
       <form className="card tarjeta-formulario" onSubmit={guardar}>
         <p className="texto-suave">
           El paciente la saca desde la página, paga antes con el link y, cuando recepción marca "Cobrado",
-          desde el Turnero se le manda por WhatsApp el link de la videollamada (Jitsi).
+          desde Turnos se le manda por WhatsApp el link de la videollamada (Jitsi).
         </p>
         <p className={data && data.activa && data.linkPago ? 'tele-estado tele-estado--si' : 'tele-estado'}>
           {!data ? 'Cargando...' : data.activa && data.linkPago

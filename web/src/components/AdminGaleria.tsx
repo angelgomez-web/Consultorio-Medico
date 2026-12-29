@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useUsuario } from '../auth/AuthContext';
 import { GALERIA_DRA } from '../config/constants';
 import { confirmar } from '../lib/dialogos';
 import { mensajeError } from '../lib/errores';
 import {
-  actualizarFoto, ENCUADRES, importarFotosDeFabrica, leerGaleria, marcarPropias, MAX_FOTOS, moverFoto, quitarFoto, srcFoto, subirFoto, type FotoGaleria,
+  actualizarFoto, ENCUADRES, importarFotosDeFabrica, leerGaleria, MAX_FOTOS, moverFoto, quitarFoto, srcFoto, subirFoto, type FotoGaleria,
 } from '../lib/galeria';
 import { Aviso, Campo } from './ui';
 
@@ -18,6 +18,18 @@ export function PaginaGaleria() {
   const [trabajando, setTrabajando] = useState('');
   const [archivos, setArchivos] = useState<File[]>([]);
   const [pie, setPie] = useState('');
+
+  // Las fotos que vinieron con la página se pasan solas al sistema al entrar, para poder quitarlas u ordenarlas ahí mismo.
+  const importado = useRef(false);
+  useEffect(() => {
+    if (rol !== 'ADMIN' || !usuario || !data || data.propias || importado.current) return;
+    importado.current = true;
+    setTrabajando('importar');
+    importarFotosDeFabrica(GALERIA_DRA, usuario.uid)
+      .then(() => qc.invalidateQueries({ queryKey: ['galeria'] }))
+      .catch((e) => setAviso({ tipo: 'error', texto: mensajeError(e) }))
+      .finally(() => setTrabajando(''));
+  }, [data, rol, usuario, qc]);
 
   if (rol !== 'ADMIN' || !usuario) return null;
   const propias = data?.propias ?? false;
@@ -72,30 +84,8 @@ export function PaginaGaleria() {
           </button>
         </div>
 
-        {isLoading ? <p className="texto-suave">Cargando…</p> : !propias ? (
-          <div className="admin-galeria__fabrica">
-            <h3>Fotos que se ven ahora</h3>
-            <p className="texto-suave">Son las que vinieron con la página. Podés pasarlas al sistema para quitarlas una por una, o empezar de cero (la sección se oculta hasta que subas fotos).</p>
-            <ul className="admin-galeria__lista">
-              {GALERIA_DRA.map((f) => (
-                <li key={f.src} className="admin-galeria__foto">
-                  <img src={f.src} alt={f.alt} style={f.posicion ? { objectPosition: f.posicion } : undefined} />
-                  <p>{f.pie}</p>
-                </li>
-              ))}
-            </ul>
-            <div className="fila-botones">
-              <button type="button" className="btn btn-outline" disabled={!!trabajando}
-                onClick={() => void hacer('importar', () => importarFotosDeFabrica(GALERIA_DRA, usuario.uid), 'Listo: ahora podés quitar, ordenar o cambiar el texto de cada foto.')}>
-                {trabajando === 'importar' ? 'Pasando…' : 'Administrar estas fotos'}
-              </button>
-              <button type="button" className="btn btn-outline btn-borrar" disabled={!!trabajando}
-                onClick={async () => { if (await confirmar('¿Quitar todas estas fotos de la página? La sección se oculta hasta que subas nuevas.')) await hacer('cero', () => marcarPropias(usuario.uid), 'Listo: se quitaron. Subí las fotos nuevas cuando quieras.'); }}>
-                Quitarlas todas
-              </button>
-            </div>
-          </div>
-        ) : fotos.length === 0 ? (
+        {isLoading || !propias ? <p className="texto-suave">{trabajando === 'importar' ? 'Preparando las fotos para que puedas ordenarlas o quitarlas…' : 'Cargando…'}</p>
+        : fotos.length === 0 ? (
           <p className="vacio">No hay fotos: la sección "Formación continua" no se muestra en la página. Subí una para que aparezca.</p>
         ) : (
           <ul className="admin-galeria__lista">

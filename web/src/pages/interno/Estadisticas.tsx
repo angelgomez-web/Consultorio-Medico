@@ -282,7 +282,7 @@ function PanelDelDia({ medicoId, quien }: { medicoId: string; quien: string }) {
               columnas: ['Estudio', 'Turnos', 'Atendidos', 'Por atender', 'Ausentes', 'Cancelados'],
               filas: datos.porEstudio.filter((e) => e.agendados + e.cancelados > 0).map((e) => [e.nombre, e.agendados, e.atendidos, e.pendientes, e.ausentes, e.cancelados]),
             }}
-            pie={<Link to={enlaceTurnero}>Ver la lista de pacientes en el turnero →</Link>}
+            pie={<Link to={enlaceTurnero}>Ver la lista de pacientes en Turnos →</Link>}
           >
             {datos.total.agendados === 0 ? <p className="vacio">No hay turnos agendados {cuando}.</p> : (
               <BarrasPorEstado datos={datos.porEstudio} nombrePendientes="Por atender" />
@@ -421,7 +421,7 @@ function Panel({ datos, actualizando, vista }: { datos: ResultadoEstadisticas; a
         <Aviso tipo="alerta">
           ⚠️ <strong>{r.sinCerrar} turnos de días pasados</strong> siguen como pendientes: nadie registró si el paciente vino.
           Mientras no se marquen como <em>Atendido</em> o <em>Ausente</em>, el ausentismo y lo cobrado no son exactos.{' '}
-          <Link to="/intranet/turnos?periodo=pasados30&estados=PENDIENTE,CONFIRMADO,EN_ESPERA">Revisarlos en el turnero →</Link>
+          <Link to="/intranet/turnos?periodo=pasados30&estados=PENDIENTE,CONFIRMADO,EN_ESPERA">Revisarlos en Turnos →</Link>
         </Aviso>
       )}
 

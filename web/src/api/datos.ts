@@ -75,7 +75,7 @@ export async function turnosProximosDe(medicoId: string): Promise<number> {
 }
 
 function avisoTurnosProximos(n: number, accion: string): string {
-  return `Tiene ${n} turno${n === 1 ? '' : 's'} de hoy en adelante. Antes de ${accion}, reprogramalos a otro profesional o cancelalos desde el Turnero avisando a cada paciente.`;
+  return `Tiene ${n} turno${n === 1 ? '' : 's'} de hoy en adelante. Antes de ${accion}, reprogramalos a otro profesional o cancelalos desde Turnos avisando a cada paciente.`;
 }
 
 export async function guardarMedico(m: Medico): Promise<void> {

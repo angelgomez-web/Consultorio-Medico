@@ -80,7 +80,8 @@ export const MODELOS: Record<ModeloPlanilla, { titulo: string; campos: CampoPlan
     campos: [
       { k: 'nombre', etiqueta: 'PACIENTE', medio: true },
       { k: 'fecha', etiqueta: 'FECHA', medio: true },
-      { k: 'obraSocial', etiqueta: 'OBRA SOCIAL' },
+      { k: 'dni', etiqueta: 'DNI', medio: true },
+      { k: 'obraSocial', etiqueta: 'OBRA SOCIAL', medio: true },
       { k: 'solicitado', etiqueta: 'SOLICITADO POR' },
       { k: 'antecedentes', etiqueta: 'ANTECEDENTES', lineas: 3 },
       { k: 'exFisico', etiqueta: 'EX FISICO', lineas: 2 },

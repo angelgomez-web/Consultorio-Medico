@@ -1,16 +1,18 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { Desglose, ResultadoEstadisticas } from '../../../api/funciones';
+import { ESTADO_TURNO_ESTILO } from '../../../config/constants';
 
 /** Gráficos y tarjetas que comparten las vistas de Estadísticas. */
 export interface FilaEstudio extends Desglose { nombre: string }
 
 // Paleta validada (skill dataviz). El mismo estado tiene siempre el mismo color en todos los gráficos.
 export const C = {
-  atendidos: '#257de0',
-  pendientes: '#f47230',
-  ausentes: '#6a4ce2',
-  cancelados: '#b8bec8',
+  // Los mismos colores que los estados de los turnos en Inicio y Turnos (config/constants).
+  atendidos: ESTADO_TURNO_ESTILO.ATENDIDO.border,
+  pendientes: ESTADO_TURNO_ESTILO.PENDIENTE.border,
+  ausentes: ESTADO_TURNO_ESTILO.AUSENTE.border,
+  cancelados: ESTADO_TURNO_ESTILO.CANCELADO.border,
   unaSerie: '#257de0',
   texto: '#191919',
   textoSuave: '#666666',

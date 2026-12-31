@@ -221,7 +221,7 @@ function Resumen({ datos, medicoId, irA, actualizando }: { datos: ResultadoEstad
         <Indicador titulo="Espera para un turno" valor={datos.demora.promedio === null ? '—' : `${datos.demora.promedio.toLocaleString('es-AR')} días`} icono="⏱️" color="#b45309"
           tendencia={variacion(datos.demora.promedio, datos.demora.anterior, 'dias', true)}
           ayuda="Días en promedio entre que el paciente pide el turno y la fecha del turno." alTocar={() => irA('turnos')} />
-        <Indicador titulo="Obras sociales por atender" valor={osPendientes.reduce((s, c) => s + c.pendientes, 0)} icono="🏥" color={C.pendientes} comparable={false}
+        <Indicador titulo="Obras sociales por atender" valor={osPendientes.reduce((s, c) => s + c.pendientes, 0)} icono="🏥" color="#c2410c" comparable={false}
           nota={osPendientes.length ? osPendientes.slice(0, 3).map((c) => `${c.nombre} (${c.pendientes})`).join(' · ') : 'Ninguna pendiente'}
           ayuda="Turnos pendientes del período, agrupados por cobertura." alTocar={() => irA('obras')} />
       </div>

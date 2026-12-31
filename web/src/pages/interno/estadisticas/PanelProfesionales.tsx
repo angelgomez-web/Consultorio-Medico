@@ -4,7 +4,7 @@ import { pesos } from '../../../lib/texto';
 import { BarrasPorEstado, BarrasSimples, C, SinDatos, TarjetaGrafico } from './graficos';
 
 /** Colores fijos por orden de profesional (nunca se reciclan: del 7.º en adelante, gris). */
-const COLORES_PROFESIONAL = [C.atendidos, C.pendientes, C.ausentes, '#16a34a', '#0e7490', '#be185d'];
+const COLORES_PROFESIONAL = ['#257de0', '#f47230', '#6a4ce2', '#16a34a', '#0e7490', '#be185d'];
 const colorDe = (i: number) => COLORES_PROFESIONAL[i] ?? '#94a3b8';
 
 export function PanelProfesionales({ datos, etiqueta }: { datos: ResultadoEstadisticas; etiqueta: (periodo: string) => string }) {

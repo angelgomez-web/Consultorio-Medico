@@ -1,5 +1,6 @@
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ResultadoEstadisticas } from '../../../api/funciones';
+import { ESTADO_TURNO_ESTILO } from '../../../config/constants';
 import { BarrasPorEstado, BarrasSimples, C, ResaltarPendientes, SinDatos, TarjetaGrafico } from './graficos';
 
 type Cobertura = ResultadoEstadisticas['porCobertura'][number];
@@ -65,8 +66,8 @@ function TarjetaCobertura({ r, totalPacientes }: { r: Resumen; totalPacientes: n
       <div className="tarjeta-cobertura__barra" aria-hidden="true"><span style={{ width: `${parte}%`, background: tonoDe(r.nombre) }} /></div>
       <dl className="tarjeta-cobertura__datos">
         <div><dt>Turnos</dt><dd>{r.agendados}</dd></div>
-        <div><dt>Atendidos</dt><dd style={{ color: C.atendidos }}>{r.atendidos}</dd></div>
-        <div><dt>Pendientes</dt><dd style={{ color: r.pendientes ? C.pendientes : undefined }}>{r.pendientes}</dd></div>
+        <div><dt>Atendidos</dt><dd style={{ color: ESTADO_TURNO_ESTILO.ATENDIDO.color }}>{r.atendidos}</dd></div>
+        <div><dt>Pendientes</dt><dd style={{ color: r.pendientes ? '#c2410c' : undefined }}>{r.pendientes}</dd></div>
         <div><dt>Estudios</dt><dd>{r.estudios}</dd></div>
         <div><dt>Ausentismo</dt><dd>{ausentismo(r)}</dd></div>
       </dl>

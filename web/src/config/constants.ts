@@ -31,7 +31,7 @@ export const ESTADO_TURNO_ESTILO: Record<EstadoTurno, { label: string; color: st
   PENDIENTE: { label: 'Pendiente', color: '#475569', bg: '#f1f5f9', border: '#94a3b8' },
   CONFIRMADO: { label: 'Confirmado', color: '#1d4ed8', bg: '#dbeafe', border: '#3b82f6' },
   EN_ESPERA: { label: 'En sala de espera', color: '#6d28d9', bg: '#ede9fe', border: '#8b5cf6' },
-  ATENDIDO: { label: 'Atendido', color: '#15803d', bg: '#dcfce7', border: '#22c55e' },
+  ATENDIDO: { label: 'Atendido', color: '#15803d', bg: '#dcfce7', border: '#16a34a' },
   AUSENTE: { label: 'Ausente', color: '#c2410c', bg: '#ffedd5', border: '#f97316' },
   CANCELADO: { label: 'Cancelado', color: '#b91c1c', bg: '#fee2e2', border: '#ef4444' },
 };

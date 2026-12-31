@@ -16,9 +16,9 @@ import { BarrasApiladas, C, Indicador, MESES, SinDatos, TablaEstudiosPorMes, Tar
 
 /** Un color por etapa, el mismo en todos los gráficos de estudios. */
 export const COLOR_ETAPA: Record<Etapa, string> = {
-  indicado: C.pendientes,
-  sinInforme: C.ausentes,
-  porEntregar: C.atendidos,
+  indicado: '#f47230',
+  sinInforme: '#6a4ce2',
+  porEntregar: '#257de0',
   entregado: '#16a34a',
 };
 const SERIES = ETAPAS.map((e) => ({ clave: e, nombre: NOMBRE_ETAPA[e], color: COLOR_ETAPA[e] }));

@@ -97,6 +97,20 @@ export function SacarTurno() {
     staleTime: 60_000,
   });
 
+  // Hoy solo se ofrece si todavía quedan horarios libres (los de la mañana ya pasados no cuentan).
+  const hoy = hoyLocal();
+  const { data: dispHoy, isLoading: cargandoHoy } = useQuery({
+    queryKey: ['horarios-web', medicoId, hoy, obraSocial, conAparato ? motivo : ''],
+    queryFn: () => Funciones.disponibilidadWeb({ medicoId, fecha: hoy, obraSocial, motivo: conAparato ? motivo : '' }),
+    enabled: !!medicoId && !!obraSocial && dias.includes(hoy),
+    staleTime: 15_000,
+  });
+  const hoyConLugar = !!dispHoy?.slots.some((s) => s.disponible);
+  const diasVisibles = dias.filter((d) => d !== hoy || hoyConLugar);
+  useEffect(() => {
+    if (fecha === hoy && dispHoy && !hoyConLugar) { setFecha(''); setHora(''); }
+  }, [fecha, hoy, dispHoy, hoyConLugar]);
+
   const { data: disp, isFetching: buscando, refetch } = useQuery({
     queryKey: ['horarios-web', medicoId, fecha, obraSocial, conAparato ? motivo : ''],
     queryFn: () => Funciones.disponibilidadWeb({ medicoId, fecha, obraSocial, motivo: conAparato ? motivo : '' }),
@@ -261,11 +275,11 @@ export function SacarTurno() {
           {motivo && obraSocial && (
             <section className="turno-web__paso" ref={refDias}>
               <h2><span>3</span> Elegí el día</h2>
-              {cargandoMedicos || cargandoDias ? <p className="texto-suave">Buscando días...</p> : !dias.length ? (
+              {cargandoMedicos || cargandoDias || (dias.includes(hoy) && cargandoHoy) ? <p className="texto-suave">Buscando días...</p> : !diasVisibles.length ? (
                 <p>Por ahora no hay días para sacar turno por la página. <a href={whatsappClinica} target="_blank" rel="noopener noreferrer">Escribinos por WhatsApp</a>.</p>
               ) : (
                 <div className="turno-web__dias">
-                  {dias.map((d) => (
+                  {diasVisibles.map((d) => (
                     <button type="button" key={d} className={`turno-web__dia${fecha === d ? ' is-activa' : ''}`} aria-pressed={fecha === d} onClick={() => elegirFecha(d)}>
                       <span>{d === hoyLocal() ? 'Hoy' : d === sumarDias(hoyLocal(), 1) ? 'Mañana' : DIAS_CORTOS[diaSemana(d)]}</span>
                       <strong>{d.slice(8, 10)}/{d.slice(5, 7)}</strong>

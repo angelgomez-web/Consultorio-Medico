@@ -113,7 +113,7 @@ export interface Geografia {
 export type ResultadoEstadisticas = ResultadoCalculo & {
   geografia: Geografia;
   /** Pacientes del período: con ficha nueva (creada en el período) o que ya venían. */
-  pacientes: { nuevos: number; vuelven: number };
+  pacientes: { nuevos: number; vuelven: number; listaNuevos: { dni: string; nombre: string; alta: string }[] };
   estudiosPendientes: number;
   alcance: 'medico' | 'clinica';
 };
@@ -851,6 +851,7 @@ async function estadisticas(d: { desde: string; hasta: string; medicoId?: string
   const ids = [...new Set(todos.filter((t) => t.fecha >= desde && t.estado !== 'CANCELADO' && t.pacienteId).map((t) => t.pacienteId))];
   const ubicaciones: UbicacionPaciente[] = [];
   let nuevos = 0, vuelven = 0;
+  const listaNuevos: { dni: string; nombre: string; alta: string }[] = [];
   for (let i = 0; i < ids.length; i += 50) {
     const lote = await Promise.all(ids.slice(i, i + 50).map((id) => getDoc(doc(db, 'pacientes', id)).catch(() => null)));
     for (const p of lote) {
@@ -858,7 +859,10 @@ async function estadisticas(d: { desde: string; hasta: string; medicoId?: string
       if (!datos) continue;
       ubicaciones.push({ ciudad: datos.ciudad, barrio: datos.barrio, provincia: datos.provincia } as UbicacionPaciente);
       const alta = (datos.creadoEn as { toDate?: () => Date } | undefined)?.toDate?.();
-      if (alta && ahoraLocal(alta).fecha >= desde) nuevos++;
+      if (alta && ahoraLocal(alta).fecha >= desde) {
+        nuevos++;
+        listaNuevos.push({ dni: p!.id, nombre: String(datos.nombre ?? ''), alta: ahoraLocal(alta).fecha });
+      }
       else vuelven++;
     }
   }
@@ -876,7 +880,7 @@ async function estadisticas(d: { desde: string; hasta: string; medicoId?: string
   return {
     ...resultado,
     geografia: calcularGeografia(ubicaciones),
-    pacientes: { nuevos, vuelven },
+    pacientes: { nuevos, vuelven, listaNuevos: listaNuevos.sort((a, b) => b.alta.localeCompare(a.alta)) },
     estudiosPendientes: pendientesSnap.data().count,
     alcance: medicoId ? 'medico' : 'clinica',
   } as ResultadoEstadisticas;

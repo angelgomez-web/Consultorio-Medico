@@ -159,6 +159,8 @@ export interface Estudio {
   pacienteId: string;
   pacienteUid: string | null;
   pacienteNombre: string;
+  /** Médicos del paciente al crear el estudio (las reglas lo usan para que cada médico vea los suyos). */
+  medicosIds?: string[];
   pacienteTelefono?: string;
   pacienteEmail?: string;
   tipo: string;

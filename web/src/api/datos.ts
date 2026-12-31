@@ -701,6 +701,24 @@ export async function estudiosPendientes(): Promise<Estudio[]> {
   return snap.docs.map((d) => conId<Estudio>(d));
 }
 
+/** Estudios con fecha dentro del período (para Estadísticas). El médico solo recibe los de sus pacientes. */
+export async function estudiosDelPeriodo(desde: string, hasta: string): Promise<Estudio[]> {
+  const medicoId = await medicoActual();
+  const filtros: QueryConstraint[] = [where('fecha', '>=', desde), where('fecha', '<=', hasta), orderBy('fecha', 'desc'), limit(2000)];
+  if (medicoId) filtros.unshift(where('medicosIds', 'array-contains', medicoId));
+  const snap = await getDocs(query(collection(db, 'estudios'), ...filtros));
+  return snap.docs.map((d) => conId<Estudio>(d));
+}
+
+/** Informes hechos que todavía no se entregaron al paciente (los 500 más recientes). */
+export async function informadosSinEntregar(): Promise<Estudio[]> {
+  const medicoId = await medicoActual();
+  const filtros: QueryConstraint[] = [where('estado', '==', 'INFORMADO'), orderBy('fecha', 'desc'), limit(500)];
+  if (medicoId) filtros.unshift(where('medicosIds', 'array-contains', medicoId));
+  const snap = await getDocs(query(collection(db, 'estudios'), ...filtros));
+  return snap.docs.map((d) => conId<Estudio>(d)).filter((e) => !e.entregado && !e.borrado);
+}
+
 export async function crearEstudio(params: {
   paciente: Paciente;
   tipo: string;

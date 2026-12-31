@@ -5,7 +5,6 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useUsuario } from '../../auth/AuthContext';
 import { Avatar } from '../../components/ui';
 import { NOMBRE_ROL } from '../../config/constants';
-import { AlertasFlotantes } from './AlertaInformes';
 import { Bienvenida } from '../../components/Bienvenida';
 import { despedida, textoDespedida } from '../../lib/bienvenida';
 import { AvisoRespaldo } from '../../components/Respaldo';
@@ -48,7 +47,7 @@ export function IntranetLayout() {
               onClick={() => { const v = !sonido; guardarSonido(v); setSonido(v); if (v) Sonidos.exito(); }}>
               {sonido ? '🔊' : '🔇'}<span className="sr-only">{sonido ? ' Sonidos activados' : ' Sonidos apagados'}</span>
             </button>
-            {(rol === 'ADMIN' || rol === 'RECEPCIONISTA') && <CampanaAvisos />}
+            <CampanaAvisos />
             <Link to="/" className="btn btn-outline">← Sitio público</Link>
             <div className="menu-usuario" ref={menuRef}>
               <button type="button" className="menu-usuario__boton" onClick={() => setMenuAbierto(!menuAbierto)} aria-expanded={menuAbierto} aria-haspopup="menu">
@@ -89,7 +88,6 @@ export function IntranetLayout() {
         </main>
       </div>
 
-      <AlertasFlotantes />
       <Bienvenida />
     </div>
   );

@@ -5,7 +5,7 @@ import {
   Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { Anillo, BarrasPorEstado, BarrasSimples, C, Indicador, Leyenda, LineaTurnos, MESES, MESES_LARGOS, Numero, pesosCorto, ResaltarPendientes, TarjetaGrafico, TooltipEstados, variacion, type FilaEstudio } from './estadisticas/graficos';
-import { PanelEstudios, useInformesAtrasados } from './estadisticas/PanelEstudios';
+import { PanelEstudios } from './estadisticas/PanelEstudios';
 import { PanelObras } from './estadisticas/PanelObras';
 import { PanelProfesionales } from './estadisticas/PanelProfesionales';
 import { suscribirTurnos } from '../../api/datos';
@@ -172,7 +172,6 @@ const enlaceTurnos = (desde: string, hasta: string, medicoId: string, extra = ''
 function Resumen({ datos, medicoId, irA, actualizando }: { datos: ResultadoEstadisticas; medicoId: string; irA: (v: Vista) => void; actualizando: boolean }) {
   const navigate = useNavigate();
   const [verNuevos, setVerNuevos] = useState(false);
-  const { atrasados } = useInformesAtrasados(medicoId);
   const r = datos.resumen;
   const a = datos.anterior;
   const porMes = datos.granularidad === 'mes';
@@ -182,15 +181,11 @@ function Resumen({ datos, medicoId, irA, actualizando }: { datos: ResultadoEstad
     etiquetaLarga: porMes ? `${MESES_LARGOS[Number(e.periodo.slice(5, 7)) - 1]} ${e.periodo.slice(0, 4)}` : fechaConDia(e.periodo),
   }));
   const pendientes = datos.evolucion.reduce((s, e) => s + e.pendientes, 0);
-  const sinInforme = atrasados.filter((x) => x.motivo === 'sinInforme').length;
-  const sinEntregar = atrasados.length - sinInforme;
   const osPendientes = datos.porCobertura.filter((c) => c.pendientes > 0);
   const pct = (v: number | null) => (v === null ? '—' : `${v.toLocaleString('es-AR')} %`);
 
   const alertas: { texto: string; ir: () => void }[] = [];
   if (r.sinCerrar > 0) alertas.push({ texto: `${r.sinCerrar} ${r.sinCerrar === 1 ? 'turno de un día pasado sigue' : 'turnos de días pasados siguen'} sin cerrar (nadie marcó si vino el paciente)`, ir: () => navigate(`/intranet/turnos?periodo=pasados30&estados=PENDIENTE,CONFIRMADO,EN_ESPERA${medicoId ? `&medico=${medicoId}` : ''}`) });
-  if (sinInforme > 0) alertas.push({ texto: `${sinInforme} ${sinInforme === 1 ? 'estudio realizado' : 'estudios realizados'} hace más de 48 hs sin informe`, ir: () => navigate('/intranet/estudios?estado=REALIZADO') });
-  if (sinEntregar > 0) alertas.push({ texto: `${sinEntregar} ${sinEntregar === 1 ? 'informe' : 'informes'} hace más de 7 días sin entregar`, ir: () => navigate('/intranet/estudios?estado=INFORMADO') });
   if (r.aCobrar > 0) alertas.push({ texto: `${pesos(r.aCobrar)} sin cobrar a ${r.sinCobrar} ${r.sinCobrar === 1 ? 'particular atendido' : 'particulares atendidos'}`, ir: () => irA('caja') });
 
   return (
@@ -200,7 +195,7 @@ function Resumen({ datos, medicoId, irA, actualizando }: { datos: ResultadoEstad
           <strong>⚠️ Requiere atención</strong>
           <ul>{alertas.map((x) => <li key={x.texto}><button type="button" className="enlace" onClick={x.ir}>{x.texto} →</button></li>)}</ul>
         </div>
-      ) : <p className="sin-alertas">✅ Nada urgente: no hay turnos sin cerrar, informes atrasados ni cobros pendientes.</p>}
+      ) : <p className="sin-alertas">✅ Nada urgente: no hay turnos sin cerrar ni cobros pendientes.</p>}
 
       <h3 className="estadisticas__seccion">Rendimiento del centro médico</h3>
       <div className="indicadores">

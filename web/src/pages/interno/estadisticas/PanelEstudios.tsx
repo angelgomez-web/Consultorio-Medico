@@ -66,13 +66,29 @@ export function PanelEstudios({ desde, hasta, medicoId, datos }: { desde: string
   return (
     <div className={isFetching ? 'panel-estadisticas actualizando' : 'panel-estadisticas'}>
       {atrasados.length > 0 && (
-        <div className="alertas-estadisticas" role="alert">
-          <strong>⚠️ Informes atrasados al día de hoy</strong>
-          <ul>
-            {sinInformeAtrasados > 0 && <li><Link to="/intranet/estudios?estado=REALIZADO">{sinInformeAtrasados} {sinInformeAtrasados === 1 ? 'estudio realizado' : 'estudios realizados'} hace más de {HORAS_SIN_INFORME} hs sin informe →</Link></li>}
-            {sinEntregarAtrasados > 0 && <li><Link to="/intranet/estudios?estado=INFORMADO">{sinEntregarAtrasados} {sinEntregarAtrasados === 1 ? 'informe hecho' : 'informes hechos'} hace más de {DIAS_SIN_ENTREGAR} días sin entregar →</Link></li>}
-          </ul>
-        </div>
+        <section className="atrasados-destacado" role="alert" aria-label="Informes atrasados">
+          <div className="atrasados-destacado__titulo">
+            <span className="atrasados-destacado__punto" aria-hidden="true" />
+            <strong>Informes atrasados</strong>
+            <span>al día de hoy, de cualquier fecha</span>
+          </div>
+          <div className="atrasados-destacado__numeros">
+            {sinInformeAtrasados > 0 && (
+              <Link to="/intranet/estudios?estado=REALIZADO" className="atrasados-destacado__item">
+                <b>{sinInformeAtrasados}</b>
+                <span>{sinInformeAtrasados === 1 ? 'estudio realizado' : 'estudios realizados'} hace más de {HORAS_SIN_INFORME} hs <strong>sin informe</strong></span>
+                <em>Informar ahora →</em>
+              </Link>
+            )}
+            {sinEntregarAtrasados > 0 && (
+              <Link to="/intranet/estudios?estado=INFORMADO" className="atrasados-destacado__item">
+                <b>{sinEntregarAtrasados}</b>
+                <span>{sinEntregarAtrasados === 1 ? 'informe hecho' : 'informes hechos'} hace más de {DIAS_SIN_ENTREGAR} días <strong>sin entregar</strong></span>
+                <em>Ver para entregar →</em>
+              </Link>
+            )}
+          </div>
+        </section>
       )}
 
       <h3 className="estadisticas__seccion">Estudios del período</h3>

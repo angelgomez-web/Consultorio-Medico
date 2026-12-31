@@ -68,9 +68,6 @@ export function Tablero() {
   const agenda = mostrarManana ? delDia(manana).filter((t) => t.estado !== 'CANCELADO') : hoyActivos;
   const proximo = proximoTurno(hoyActivos, ahora.minutos);
   const sinCerrar = turnosSinCerrar(hoyActivos, ahora.minutos);
-  const atendidos = hoyActivos.filter((t) => t.estado === 'ATENDIDO').length;
-  const enEspera = hoyActivos.filter((t) => t.estado === 'EN_ESPERA').length;
-  const avance = hoyActivos.length ? Math.round((atendidos / hoyActivos.length) * 100) : 0;
 
   async function cambiarEstado(t: Turno, estado: EstadoTurno) {
     if (estado === t.estado) return;
@@ -86,30 +83,34 @@ export function Tablero() {
 
   return (
     <div className="inicio">
-      <section className="inicio__franja" aria-label="Resumen del día">
-        <div className="inicio__saludo">
+      <div className="inicio__cabecera">
+        <div>
           <h2>Hola, {usuario.nombre.split(' ')[0]} 👋</h2>
-          <p>{fechaConDia(hoy)}</p>
-          <p className="inicio__proximo">
-            {turnos === null ? 'Cargando turnos…'
-              : proximo ? <>Próximo: <strong>{proximo.hora} hs</strong> · {proximo.pacienteNombre} · {proximo.motivo}{!esMedico ? ` · ${proximo.medicoNombre}` : ''}</>
-              : hoyActivos.length ? 'No quedan turnos por empezar hoy.' : 'Hoy no hay turnos.'}
-          </p>
+          <p className="texto-suave">{fechaConDia(hoy)}</p>
         </div>
         <div className="inicio__acciones">
           <AsignarTurno />
-          <Link to="/intranet/estudios" className="btn inicio__btn-claro">🔬 Cargar estudio</Link>
+          <Link to="/intranet/estudios" className="btn btn-outline">🔬 Cargar estudio</Link>
         </div>
-        {hoyActivos.length > 0 && (
-          <div className="inicio__avance">
-            <div className="inicio__barra" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={avance} aria-label={`Atendidos: ${atendidos} de ${hoyActivos.length}`}>
-              <span style={{ width: `${avance}%` }} />
+      </div>
+
+      <section className="inicio__tarjeta resumen-dia" aria-labelledby="titulo-resumen">
+        <h3 id="titulo-resumen">{esMedico ? 'Tus turnos de hoy' : 'Turnos de hoy en la clínica'}</h3>
+        {turnos === null ? <p className="texto-suave">Cargando…</p> : (
+          <>
+            <div className="resumen-dia__numeros">
+              {ESTADOS_TURNO.map((e) => (
+                <Link key={e} to={`/intranet/turnos?periodo=hoy&estados=${e}`} className="resumen-dia__item" style={{ borderColor: ESTADO_TURNO_ESTILO[e].border }}>
+                  <strong>{hoyTodos.filter((t) => t.estado === e).length}</strong>
+                  <span>{ESTADO_TURNO_ESTILO[e].label}</span>
+                </Link>
+              ))}
             </div>
-            <div className="inicio__avance-texto">
-              <span><strong>{atendidos}</strong> de {hoyActivos.length} atendidos · {avance} %</span>
-              <span>{hoyActivos.length} {hoyActivos.length === 1 ? 'turno' : 'turnos'}{enEspera ? ` · ${enEspera} en espera` : ''}</span>
-            </div>
-          </div>
+            <p className="resumen-dia__proximo">
+              {proximo ? <>Próximo: <strong>{proximo.hora} hs</strong> — {proximo.pacienteNombre} ({proximo.motivo}{!esMedico ? `, ${proximo.medicoNombre}` : ''})</>
+                : hoyActivos.length ? 'No quedan turnos por empezar hoy.' : 'Hoy no hay turnos.'}
+            </p>
+          </>
         )}
       </section>
 

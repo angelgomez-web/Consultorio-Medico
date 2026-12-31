@@ -61,7 +61,9 @@ service cloud.firestore {
       return (!('cobrado' in d) || d.cobrado is bool)
         && (!('montoCobrado' in d) || (d.montoCobrado is number && d.montoCobrado >= 0 && d.montoCobrado <= 100000000))
         && (!('medioPago' in d) || d.medioPago in ['Efectivo', 'Transferencia', 'Débito', 'Crédito', 'Mercado Pago', 'Otro'])
-        && (!cambia.hasAny(['cobrado', 'montoCobrado', 'medioPago']) || d.cobradoPor == miUid());
+        && (!('cobroTipo' in d) || d.cobroTipo in ['Consulta', 'Plus', 'Copago', 'Otro'])
+        && (!('cobroNota' in d) || (d.cobroNota is string && d.cobroNota.size() <= 300))
+        && (!cambia.hasAny(['cobrado', 'montoCobrado', 'medioPago', 'cobroTipo', 'cobroNota']) || d.cobradoPor == miUid());
     }
     function textoCorto(campo, max) {
       return !(campo in request.resource.data)
@@ -607,7 +609,7 @@ service cloud.firestore {
         && cobroValido()
         && devolucionValida()
         && soloCambia(['estado', 'notas', 'actualizadoPor', 'actualizadoEn', 'canceladoEn',
-                       'cobrado', 'montoCobrado', 'medioPago', 'cobradoPor', 'cobradoEn', 'devuelveFecha', 'devuelveHora']);
+                       'cobrado', 'montoCobrado', 'medioPago', 'cobroTipo', 'cobroNota', 'cobradoPor', 'cobradoEn', 'devuelveFecha', 'devuelveHora']);
 
       // Solo administración cambia la cobertura de un turno (recepción lo pide con una solicitud).
       allow update: if esAdmin()

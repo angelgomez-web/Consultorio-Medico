@@ -109,6 +109,10 @@ export interface Turno {
   cobrado?: boolean;
   montoCobrado?: number;
   medioPago?: MedioPago;
+  /** Concepto del cobro (Consulta, Plus, Copago u Otro). */
+  cobroTipo?: 'Consulta' | 'Plus' | 'Copago' | 'Otro';
+  /** Observaciones del cobro (opcional). */
+  cobroNota?: string;
   cobradoPor?: string;
   cobradoEn?: Timestamp | null;
   /** Estudio pedido por el médico al que corresponde este turno. */

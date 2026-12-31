@@ -590,11 +590,15 @@ export async function resolverSolicitud(s: Solicitud, aprobar: boolean, quien: {
   await b.commit();
 }
 
+/** Concepto del cobro: la consulta particular, un plus o copago de obra social, u otro. */
+export const TIPOS_COBRO = ['Consulta', 'Plus', 'Copago', 'Otro'] as const;
+export type TipoCobro = (typeof TIPOS_COBRO)[number];
+
 export interface DatosAtencion {
   estado: EstadoTurno;
   notas: string;
   /** null = no cobrado. */
-  cobro: { monto: number; medioPago: MedioPago } | null;
+  cobro: { monto: number; medioPago: MedioPago; tipo?: TipoCobro; nota?: string } | null;
   /** Holter / MAPA: cuándo devuelve el aparato (al colocarlo). */
   devolucion?: Devolucion | null;
 }
@@ -616,9 +620,13 @@ export async function guardarAtencionTurno(id: string, datos: DatosAtencion, uid
   }
   if (datos.notas !== (t.notas ?? '')) cambios.notas = datos.notas;
   if (datos.cobro) {
-    if (!t.cobrado || t.montoCobrado !== datos.cobro.monto || t.medioPago !== datos.cobro.medioPago) {
+    const tipo = datos.cobro.tipo ?? null;
+    const nota = (datos.cobro.nota ?? '').trim().slice(0, 300);
+    if (!t.cobrado || t.montoCobrado !== datos.cobro.monto || t.medioPago !== datos.cobro.medioPago || (t.cobroTipo ?? null) !== tipo || (t.cobroNota ?? '') !== nota) {
       Object.assign(cambios, {
         cobrado: true, montoCobrado: datos.cobro.monto, medioPago: datos.cobro.medioPago, cobradoPor: uid, cobradoEn: serverTimestamp(),
+        ...(tipo ? { cobroTipo: tipo } : {}),
+        ...(nota || t.cobroNota ? { cobroNota: nota } : {}),
       });
     }
   } else if (t.cobrado) {

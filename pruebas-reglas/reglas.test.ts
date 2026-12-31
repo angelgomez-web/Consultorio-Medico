@@ -548,6 +548,11 @@ describe('turnos', () => {
     await assertSucceeds(updateDoc(doc(db, 'turnos/t1'), { estado: 'ATENDIDO', ...cobro, cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
     await assertFails(updateDoc(doc(db, 'turnos/t1'), { montoCobrado: 30000, cobradoPor: 'uid-rec', actualizadoPor: 'uid-med' }));
     await assertFails(updateDoc(doc(db, 'turnos/t1'), { montoCobrado: -5, cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
+    // Concepto y observaciones del cobro: valores conocidos y texto corto.
+    await assertSucceeds(updateDoc(doc(db, 'turnos/t1'), { cobroTipo: 'Copago', cobroNota: 'Pagó la mitad', cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
+    await assertFails(updateDoc(doc(db, 'turnos/t1'), { cobroTipo: 'Regalo', cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
+    await assertFails(updateDoc(doc(db, 'turnos/t1'), { cobroNota: 'x'.repeat(301), cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
+    await assertFails(updateDoc(doc(db, 'turnos/t1'), { cobroNota: 'otra persona', cobradoPor: 'uid-rec', actualizadoPor: 'uid-med' }));
     await assertFails(updateDoc(doc(db, 'turnos/t1'), { medioPago: 'Bitcoin', cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
     await assertFails(updateDoc(doc(db, 'turnos/t1'), { arancel: 1, cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));
     await assertFails(updateDoc(doc(db, 'turnos/t2'), { ...cobro, cobradoPor: 'uid-med', actualizadoPor: 'uid-med' }));

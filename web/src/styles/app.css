@@ -526,18 +526,23 @@ td .select-estado + .btn-atender { margin-left: 0.35rem; }
 .atender__cabecera { display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
 .atender__paciente { font-size: 1.1rem; }
 .atender__etiquetas { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
-.atender__estados { border: 0; padding: 0; margin: 0 0 0.75rem; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.atender__estados { border: 0; padding: 0; margin: 0 0 0.6rem; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
 .atender__estados legend { font-weight: 600; margin-bottom: 0.35rem; font-size: 0.9rem; }
-.atender__estado { padding: 0.45rem 0.8rem; border-radius: 999px; border: 1.5px solid var(--borde); background: #fff; color: #334155; font-weight: 600; cursor: pointer; min-height: 40px; }
-.atender__estado[aria-pressed='true'] { box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.15); }
+.atender__estado { --tono: #94a3b8; --tono-texto: #334155; --tono-fondo: #f8fafc; position: relative; display: flex; align-items: center; justify-content: center; gap: 0.4rem; padding: 0.4rem 0.6rem; border-radius: 10px; border: 1.5px solid #e2e8f0; background: #fff; color: #1e293b; font-weight: 600; font-size: 0.9rem; cursor: pointer; min-height: 40px; transition: border-color 0.15s, background 0.15s; }
+.atender__estado:hover { border-color: var(--tono); }
+.atender__estado-punto { width: 9px; height: 9px; border-radius: 50%; background: var(--tono); flex-shrink: 0; }
+.atender__estado-check { font-weight: 800; }
+.atender__estado[aria-pressed='true'] { border-color: var(--tono); background: var(--tono-fondo); color: var(--tono-texto); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tono) 22%, transparent); }
 .atender__check { display: flex; align-items: center; gap: 0.5rem; margin: 0.25rem 0 0.75rem; cursor: pointer; flex-wrap: wrap; }
 .atender__check input { width: 18px; height: 18px; }
-.atender__cobro { border: 1.5px dashed var(--borde); border-radius: 12px; padding: 0.6rem 0.9rem; margin: 0.25rem 0 0.75rem; }
-.atender__cobro--activo { border-style: solid; border-color: #86efac; background: #f0fdf4; }
+.atender__cobro { border: 1px solid #e2e8f0; border-radius: 12px; padding: 0.5rem 0.9rem 0.6rem; margin: 0.25rem 0 0.6rem; background: #fff; }
+.atender__cobro--activo { border-color: #1e3a8a; box-shadow: inset 4px 0 0 #16a34a; }
+.atender__cobro-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 0.75rem; }
+@media (max-width: 520px) { .atender__cobro-campos { grid-template-columns: 1fr; } }
 .atender__cobro legend { font-weight: 700; padding: 0 0.3rem; }
 @media (max-width: 560px) {
   .atender__etiquetas { align-items: flex-start; }
-  .atender__estado { flex: 1 1 calc(50% - 0.4rem); }
+  .atender__estados { grid-template-columns: repeat(2, 1fr); }
 }
 
 /* ---------- Caja y pendientes en estadísticas ---------- */
@@ -1191,3 +1196,6 @@ button.indicador:hover .indicador__ver, button.indicador:focus-visible .indicado
 .atrasados-destacado__item b { grid-row: 1 / 3; font-size: 2.4rem; line-height: 1; }
 .atrasados-destacado__item span { font-size: 0.92rem; }
 .atrasados-destacado__item em { font-style: normal; font-weight: 700; font-size: 0.85rem; text-decoration: underline; }
+/* Atender turno: botones siempre visibles abajo mientras se desplaza el contenido */
+.atender__acciones { position: sticky; bottom: 0; z-index: 2; margin: 0.5rem -1.5rem -1.5rem; padding: 0.75rem 1.5rem; background: #fff; border-top: 1px solid #e2e8f0; border-radius: 0 0 12px 12px; }
+.atender__check { margin: 0.15rem 0 0.4rem; }

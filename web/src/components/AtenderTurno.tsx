@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { actualizarPaciente, agregarEvolucion, cambiarCoberturaTurno, crearEstudio, devolucionSugerida, estudiosDePaciente, guardarAtencionTurno, obtenerPaciente, solicitarCambioCobertura } from '../api/datos';
+import { actualizarPaciente, agregarEvolucion, cambiarCoberturaTurno, crearEstudio, devolucionSugerida, estudiosDePaciente, guardarAtencionTurno, obtenerPaciente, solicitarCambioCobertura, TIPOS_COBRO, type TipoCobro } from '../api/datos';
 import { linkAvisoDevolucion } from '../lib/whatsapp';
 import { aparatoDelMotivo, NOMBRE_APARATO } from '../logic/dominio';
 import { sumarDias } from '../logic/fechas';
@@ -79,6 +79,8 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
   const [cobrado, setCobrado] = useState(false);
   const [monto, setMonto] = useState('');
   const [medio, setMedio] = useState<MedioPago>('Efectivo');
+  const [tipoCobro, setTipoCobro] = useState<TipoCobro>('Consulta');
+  const [notaCobro, setNotaCobro] = useState('');
   const [ubicacion, setUbicacion] = useState<Ubicacion>(UBICACION_INICIAL);
   const [ubicacionTocada, setUbicacionTocada] = useState(false);
   // La ficha, para completar el domicilio si falta (un médico solo ve la de sus pacientes).
@@ -129,6 +131,8 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
     // Monto que viene puesto al cobrar: $60.000 (la consulta online usa su propio precio, que ya se pagó antes).
     setMonto(String(turno.cobrado ? turno.montoCobrado ?? 0 : turno.online ? turno.arancel || '' : MONTO_COBRO_PREDEFINIDO));
     setMedio(turno.medioPago ?? 'Efectivo');
+    setTipoCobro(turno.cobroTipo ?? (turno.modalidadPago === 'Particular' ? 'Consulta' : 'Plus'));
+    setNotaCobro(turno.cobroNota ?? '');
     setError('');
     setUbicacionTocada(false);
     setPedidos([]);
@@ -226,7 +230,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
       await guardarAtencionTurno(turno.id, {
         estado: estadoFinal,
         notas: notas.trim(),
-        cobro: cobrado ? { monto: Math.round(montoNum), medioPago: medio } : null,
+        cobro: cobrado ? { monto: Math.round(montoNum), medioPago: medio, tipo: tipoCobro, nota: notaCobro } : null,
         devolucion,
       }, usuario.uid);
       if (ventanaAviso && devolucion) ventanaAviso.location.href = linkAvisoDevolucion(turno, devolucion);
@@ -263,6 +267,11 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
   }
 
   const devolucionLarga = !!devFecha && devFecha !== sumarDias(turno.fecha, 1);
+  // El botón dice lo que va a pasar: registrar la atención, actualizar el estado o guardar otros cambios.
+  const estadoQueda: EstadoTurno = cobrado && estadoAbierto(estado) ? 'ATENDIDO' : estado;
+  const textoGuardar = estadoQueda === 'ATENDIDO' && (turno.estado !== 'ATENDIDO' || (cobrado && !turno.cobrado))
+    ? 'Registrar atención'
+    : estadoQueda !== turno.estado ? 'Actualizar turno' : 'Guardar cambios';
 
   return (
     <Modal titulo={turno.estado === 'ATENDIDO' || turno.cobrado ? 'Turno atendido' : 'Atender turno'} abierto={!!turno} alCerrar={alCerrar} ancho={640}>
@@ -299,9 +308,11 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
                   className="atender__estado"
                   aria-pressed={activo}
                   onClick={() => setEstado(e)}
-                  style={activo ? { background: est.bg, color: est.color, borderColor: est.border } : undefined}
+                  style={{ '--tono': est.border, '--tono-texto': est.color, '--tono-fondo': est.bg } as CSSProperties}
                 >
+                  <span className="atender__estado-punto" aria-hidden="true" />
                   {est.label}
+                  {activo && <span className="atender__estado-check" aria-hidden="true">✓</span>}
                 </button>
               );
             })}
@@ -332,7 +343,7 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
           )}
 
           <Campo etiqueta="Indicaciones / notas de la consulta">
-            <textarea rows={4} maxLength={4000} value={notas} onChange={(e) => setNotas(e.target.value)}
+            <textarea rows={2} maxLength={4000} value={notas} onChange={(e) => setNotas(e.target.value)}
               placeholder="Ej.: control en 3 meses, continuar medicación, pedir ecocardiograma…" />
           </Campo>
           {esMedico && (
@@ -434,14 +445,22 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
               {!particular && <span className="texto-suave"> (obra social: marcalo solo si se cobró un plus o copago)</span>}
             </label>
             {cobrado && (
-              <div className="grilla-2">
-                <Campo etiqueta="Monto cobrado ($)" obligatorio>
+              <div className="atender__cobro-campos">
+                <Campo etiqueta="Importe cobrado ($)" obligatorio>
                   <input inputMode="numeric" value={monto} onChange={(e) => setMonto(e.target.value.replace(/[^\d.,]/g, ''))} required />
                 </Campo>
                 <Campo etiqueta="Medio de pago">
                   <select value={medio} onChange={(e) => setMedio(e.target.value as MedioPago)}>
                     {MEDIOS_PAGO.map((m) => <option key={m}>{m}</option>)}
                   </select>
+                </Campo>
+                <Campo etiqueta="Concepto">
+                  <select value={tipoCobro} onChange={(e) => setTipoCobro(e.target.value as TipoCobro)}>
+                    {TIPOS_COBRO.map((t) => <option key={t} value={t}>{t === 'Consulta' ? 'Consulta particular' : t}</option>)}
+                  </select>
+                </Campo>
+                <Campo etiqueta="Observaciones (opcional)">
+                  <input value={notaCobro} maxLength={300} placeholder="Ej.: pagó la mitad, debe el resto" onChange={(e) => setNotaCobro(e.target.value)} />
                 </Campo>
               </div>
             )}
@@ -453,9 +472,9 @@ export function AtenderTurno({ turno, alCerrar, alGuardar, modificar = false }: 
           </fieldset>
 
           {error && <Aviso tipo="error">{error}</Aviso>}
-          <div className="fila-botones fila-botones--fin">
+          <div className="fila-botones fila-botones--fin atender__acciones">
             <button type="button" className="btn btn-outline" onClick={alCerrar}>Cerrar</button>
-            <button type="submit" className="btn btn-primary" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+            <button type="submit" className="btn btn-primary" disabled={guardando}>{guardando ? 'Guardando…' : textoGuardar}</button>
           </div>
         </form>
       )}

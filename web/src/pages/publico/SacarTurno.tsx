@@ -12,8 +12,9 @@ import { aparatoDelMotivo, TIPOS_ESTUDIO } from '../../logic/dominio';
 import { leerTelemedicina, telemedicinaDisponible } from '../../lib/telemedicina';
 
 /** Lo que se puede pedir desde la página. Holter y MAPA quedan pendientes hasta que recepción los confirma. */
-const MOTIVOS_WEB = TIPOS_ESTUDIO;
 const ETIQUETA_WEB: Record<string, string> = { Presurometría: 'MAPA (Presurometría)' };
+/** En orden alfabético por como se ven en la página (la consulta online va primero, aparte). */
+const MOTIVOS_WEB = [...TIPOS_ESTUDIO].sort((a, b) => (ETIQUETA_WEB[a] ?? a).localeCompare(ETIQUETA_WEB[b] ?? b, 'es', { sensitivity: 'base' }));
 const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
 /**
@@ -231,12 +232,12 @@ export function SacarTurno() {
           <section className="turno-web__paso">
             <h2><span>1</span> ¿Qué necesitás?</h2>
             <div className="turno-web__opciones">
-              {MOTIVOS_WEB.map((m) => (
-                <button type="button" key={m} className={`turno-web__opcion${!online && motivo === m ? ' is-activa' : ''}`} aria-pressed={!online && motivo === m} onClick={() => elegirMotivo(m)}>{ETIQUETA_WEB[m] ?? m}</button>
-              ))}
               {hayOnline && (
                 <button type="button" className={`turno-web__opcion turno-web__opcion--online${online ? ' is-activa' : ''}`} aria-pressed={online} onClick={elegirOnline}>💻 Consulta online</button>
               )}
+              {MOTIVOS_WEB.map((m) => (
+                <button type="button" key={m} className={`turno-web__opcion${!online && motivo === m ? ' is-activa' : ''}`} aria-pressed={!online && motivo === m} onClick={() => elegirMotivo(m)}>{ETIQUETA_WEB[m] ?? m}</button>
+              ))}
             </div>
             {conAparato && <p className="texto-suave">Holter y MAPA: elegís el horario y te confirmamos el turno por WhatsApp.</p>}
           </section>

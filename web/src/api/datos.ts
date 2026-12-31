@@ -710,8 +710,12 @@ export async function estudiosPendientes(): Promise<Estudio[]> {
 }
 
 /** Turnos de un período (Estadísticas). El médico solo recibe los de su agenda. */
-export async function turnosEntre(desde: string, hasta: string): Promise<Turno[]> {
-  const medicoId = await medicoActual();
+/**
+ * Turnos de un período. Un médico recibe siempre solo los suyos (lo exigen también las reglas);
+ * administración y recepción pueden pedir los de un profesional con `soloMedicoId`.
+ */
+export async function turnosEntre(desde: string, hasta: string, soloMedicoId?: string): Promise<Turno[]> {
+  const medicoId = (await medicoActual()) || soloMedicoId || null;
   const filtros: QueryConstraint[] = [where('fecha', '>=', desde), where('fecha', '<=', hasta), limit(5000)];
   if (medicoId) filtros.unshift(where('medicoId', '==', medicoId));
   const snap = await getDocs(query(collection(db, 'turnos'), ...filtros));
@@ -722,8 +726,8 @@ export async function turnosEntre(desde: string, hasta: string): Promise<Turno[]
  * De estos pacientes, cuáles ya tenían un turno atendido antes de `desde`
  * (para saber quién es paciente nuevo en el período). El médico solo mira su agenda.
  */
-export async function pacientesAtendidosAntes(ids: string[], desde: string): Promise<Set<string>> {
-  const medicoId = await medicoActual();
+export async function pacientesAtendidosAntes(ids: string[], desde: string, soloMedicoId?: string): Promise<Set<string>> {
+  const medicoId = (await medicoActual()) || soloMedicoId || null;
   const yaVinieron = new Set<string>();
   for (let i = 0; i < ids.length; i += 30) {
     const filtros: QueryConstraint[] = [where('pacienteId', 'in', ids.slice(i, i + 30)), where('fecha', '<', desde), orderBy('fecha', 'desc')];

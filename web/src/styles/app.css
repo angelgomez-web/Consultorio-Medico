@@ -1188,30 +1188,42 @@ form:not(.fila-botones):not(.mediciones__nueva) > button.btn-primary,
 }
 @media (prefers-reduced-motion: reduce) { .inicio__acceso, .inicio__barra span { transition: none; } }
 
-/* ===== Estadísticas (una pantalla, un filtro por bloque) ===== */
-.estad { max-width: 1400px; margin: 0 auto; }
-.estad__grilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
-.estad__bloque { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1rem 1.1rem; }
-.estad__bloque--ancho { grid-column: 1 / -1; }
-.estad__cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem; }
-.estad__cabeza h3 { margin: 0; font-size: 1.05rem; color: #0f172a; }
-.estad__fechas { margin: 0.1rem 0 0; font-size: 0.85rem; color: #64748b; }
-.estad__filtro { font-size: 0.85rem; padding: 0.3rem 0.5rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; max-width: 190px; }
-.estad__ayuda { margin: -0.25rem 0 0.5rem; font-size: 0.82rem; color: #64748b; }
-.estad__vacio { color: #64748b; margin: 0.5rem 0; }
-.estad__numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; }
-.estad__numero { display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.85rem 1rem; border: 1px solid #e2e8f0; border-radius: 12px; background: #f8fafc; font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
-.estad__numero:hover:not(:disabled), .estad__numero:focus-visible { border-color: #2e3092; background: #eef2ff; }
-.estad__numero-valor { font-size: 1.9rem; font-weight: 800; color: #2e3092; line-height: 1.1; }
-.estad__numero-titulo { font-size: 0.88rem; color: #334155; }
+/* ===== Estadísticas (un filtro de período para toda la pantalla) ===== */
+.estad { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 1.5rem; }
+.estad .pagina__cabecera { margin-bottom: 0; }
+.estad__cabecera { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
+.estad__medico select { min-width: 220px; }
+.estad__periodo { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; flex-wrap: wrap; }
+.estad__periodo .chip { padding: 0.45rem 1.1rem; font-size: 0.9rem; }
+.estad__fechas { margin: 0; font-size: 0.85rem; color: #64748b; }
+.estad__numeros { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+.estad__numero { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; padding: 1.25rem 1.35rem; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s; }
+.estad__numero:hover:not(:disabled), .estad__numero:focus-visible { border-color: #2e3092; }
+.estad__numero:disabled { opacity: 1; cursor: default; }
+.estad__numero-titulo { font-size: 0.9rem; color: #475569; font-weight: 600; }
+.estad__numero-valor { font-size: 2.6rem; font-weight: 800; color: #2e3092; line-height: 1; font-variant-numeric: tabular-nums; }
+.estad__numero-comparacion { font-size: 0.84rem; color: #64748b; min-height: 1.2em; }
+.estad__bloque { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 1.35rem 1.5rem; min-width: 0; }
+.estad__bloque h3 { margin: 0 0 0.25rem; font-size: 1.05rem; color: #0f172a; }
+.estad__grilla { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+.estad__ayuda { margin: 0 0 0.75rem; font-size: 0.84rem; color: #64748b; }
+.estad__resumen { margin: 0.25rem 0 0.75rem; font-size: 0.92rem; color: #334155; }
+.estad__resumen strong { color: #0f172a; }
+.estad__vacio { color: #64748b; margin: 1.5rem 0; text-align: center; }
 .estad__lista { list-style: none; margin: 0; padding: 0; }
 .estad__lista li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.5rem 0.1rem; border-bottom: 1px solid #f1f5f9; }
 .estad__lista li > span:first-child { display: flex; flex-direction: column; min-width: 0; }
 .estad__lista small { color: #64748b; font-size: 0.8rem; }
 .estad__lista-dato { white-space: nowrap; font-variant-numeric: tabular-nums; color: #334155; font-size: 0.88rem; }
+@media (max-width: 1000px) { .estad__numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 800px) { .estad__grilla { grid-template-columns: 1fr; } }
-@media (max-width: 480px) {
-  .estad__cabeza { flex-direction: column; }
-  .estad__filtro { max-width: none; width: 100%; }
-  .estad__numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 600px) {
+  .estad { gap: 1rem; }
+  .estad__medico, .estad__medico select { width: 100%; min-width: 0; }
+  .estad__periodo .chips { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; }
+  .estad__periodo .chip { justify-content: center; padding: 0.5rem 0.25rem; }
+  .estad__numeros { grid-template-columns: 1fr; gap: 0.75rem; }
+  .estad__numero { padding: 1rem 1.1rem; }
+  .estad__numero-valor { font-size: 2.2rem; }
+  .estad__bloque { padding: 1rem; }
 }

@@ -74,11 +74,11 @@ const ESTUDIOS = [
 const PREPARACION: { estudio: string; pasos: string[] }[] = [
   { estudio: 'Consulta cardiológica', pasos: ['Traé tus estudios cardiológicos anteriores y análisis recientes.', 'Anotá los medicamentos que tomás y las dosis.', 'DNI y credencial de tu obra social.'] },
   { estudio: 'Riesgo quirúrgico', pasos: ['Traé la orden del cirujano con el tipo de cirugía.', 'Análisis de laboratorio recientes y estudios previos.', 'Lista de medicamentos que tomás.'] },
-  { estudio: 'Electrocardiograma (ECG)', pasos: ['No necesita preparación.', 'Evitá ponerte cremas o aceites en el pecho ese día.'] },
-  { estudio: 'Ecocardiograma Doppler', pasos: ['No necesita ayuno ni preparación.', 'Vení con ropa cómoda, fácil de quitar de la cintura para arriba.'] },
-  { estudio: 'Ergometría', pasos: ['Ropa deportiva y zapatillas.', 'Comé liviano hasta 2 horas antes. No fumes ese día.', 'Si tomás medicación para el corazón, consultá con tu médico si debés suspenderla. No la dejes por tu cuenta.'] },
-  { estudio: 'Holter de 24 horas', pasos: ['Vení bañado: el equipo no se puede mojar durante las 24 horas.', 'Usá ropa holgada.', 'Al día siguiente, a la misma hora, volvés a devolverlo.'] },
-  { estudio: 'Presurometría (MAPA)', pasos: ['Usá una prenda de manga holgada.', 'Durante el estudio no mojes el equipo y anotá tus actividades y horarios de medicación.', 'Al día siguiente volvés a devolverlo.'] },
+  { estudio: 'Electrocardiograma (ECG)', pasos: ['No necesita preparación.', 'Evitá ponerte cremas o aceites en el pecho ese día.', 'Si tenés mucho vello en el pecho, afeitalo antes del turno.'] },
+  { estudio: 'Ecocardiograma Doppler', pasos: ['No necesita ayuno ni preparación.', 'Vení con ropa cómoda, fácil de quitar de la cintura para arriba.', 'Traé tus estudios previos: el electrocardiograma es indispensable. Si tenés radiografía de tórax, traela también.'] },
+  { estudio: 'Ergometría', pasos: ['Traé 10 electrodos marca 3M.', 'Ropa deportiva y zapatillas.', 'Comé liviano hasta 2 horas antes. No fumes ese día.', 'Si tomás medicación para el corazón, consultá con tu médico si debés suspenderla. No la dejes por tu cuenta.'] },
+  { estudio: 'Holter de 24 horas', pasos: ['Traé 7 electrodos marca 3M y 1 pila tamaño AA (doble A), marca Energizer o Duracell.', 'Si tenés marcapasos, traé el tipo y modelo.', 'Vení bañado: el equipo no se puede mojar durante las 24 horas.', 'Usá ropa holgada.', 'Al día siguiente, a la misma hora, volvés a devolverlo.'] },
+  { estudio: 'Presurometría (MAPA)', pasos: ['Traé 2 pilas tamaño AA (doble A), marca Energizer o Duracell.', 'Usá una prenda de manga holgada.', 'Durante el estudio no mojes el equipo y anotá tus actividades y horarios de medicación.', 'Al día siguiente volvés a devolverlo.'] },
   { estudio: 'Doppler de vasos del cuello y de miembros inferiores', pasos: ['No necesitan preparación.', 'Ropa cómoda; evitá collares y cadenas para el de cuello.'] },
 ];
 

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { cambiarEstadoTurno, estudiosPendientes, turnosDelDia, turnosWebAConfirmar } from '../api/datos';
+import { useEffect, useMemo, useState } from 'react';
+import { cambiarEstadoTurno, estudiosPendientes, informadosSinEntregar, turnosDelDia, turnosWebAConfirmar } from '../api/datos';
+import { informesAtrasados } from '../logic/estadisticasEstudios';
 import { claves } from '../api/hooks';
 import { useUsuario } from '../auth/AuthContext';
 import { CLINICA } from '../config/constants';
@@ -42,6 +43,20 @@ export function useInformesPendientes(habilitado = true) {
   const horas = data.filter((e) => e.estado === 'REALIZADO').map((e) => Math.max(0, (ahora - realizadoEnMs(e)) / 3_600_000));
   const atrasados = horas.filter((h) => h >= HORAS_INFORME_ATRASADO).length;
   return { sinInforme: horas.length, atrasados, enTermino: horas.length - atrasados, horasMax: horas.length ? Math.floor(Math.max(...horas)) : 0 };
+}
+
+/**
+ * Informes atrasados al día de hoy: realizados sin informe (+48 hs) e informados sin entregar (+7 días).
+ * Con medicoId, solo los estudios de los pacientes de ese médico.
+ */
+export function useInformesAtrasados(medicoId: string) {
+  const { data: pendientes = [] } = useQuery({ queryKey: claves.estudiosPendientes, queryFn: estudiosPendientes, staleTime: 60_000 });
+  const { data: sinEntregar = [], isLoading } = useQuery({ queryKey: ['estudios', 'sin-entregar'], queryFn: informadosSinEntregar, staleTime: 5 * 60_000 });
+  const atrasados = useMemo(() => {
+    const todos = [...pendientes, ...sinEntregar];
+    return informesAtrasados(medicoId ? todos.filter((e) => e.medicosIds?.includes(medicoId)) : todos, Date.now());
+  }, [pendientes, sinEntregar, medicoId]);
+  return { atrasados, cargando: isLoading };
 }
 
 /** Holter / MAPA pedidos desde la página que esperan que recepción los confirme. */

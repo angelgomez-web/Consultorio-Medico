@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { cambiarEstadoTurno, obtenerAgenda, suscribirTurnos } from '../../api/datos';
 import { useFeriados, useMedicos } from '../../api/hooks';
 import { useUsuario } from '../../auth/AuthContext';
-import { ModalTurnosAConfirmar, useInformesPendientes, useTurnosAConfirmar } from '../../components/avisos';
+import { ModalTurnosAConfirmar, useInformesAtrasados, useInformesPendientes, useTurnosAConfirmar } from '../../components/avisos';
 import { EstudiosParaDarTurno, useEstudiosParaDarTurno } from '../../components/EstudiosParaDarTurno';
 import { IconoSeccion } from '../../components/IconoSeccion';
 import { EstudioBadge } from '../../components/ui';
@@ -21,7 +21,6 @@ import {
 import { NOMBRE_APARATO, aparatoDelMotivo } from '../../logic/dominio';
 import type { Turno } from '../../types';
 import { AsignarTurno } from './AsignarTurno';
-import { useInformesAtrasados } from './estadisticas/PanelEstudios';
 import { seccionesPara } from './secciones';
 
 /** Los accesos más usados; el resto queda en el menú lateral. */

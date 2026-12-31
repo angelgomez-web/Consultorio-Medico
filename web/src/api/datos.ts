@@ -709,6 +709,31 @@ export async function estudiosPendientes(): Promise<Estudio[]> {
   return snap.docs.map((d) => conId<Estudio>(d));
 }
 
+/** Turnos de un período (Estadísticas). El médico solo recibe los de su agenda. */
+export async function turnosEntre(desde: string, hasta: string): Promise<Turno[]> {
+  const medicoId = await medicoActual();
+  const filtros: QueryConstraint[] = [where('fecha', '>=', desde), where('fecha', '<=', hasta), limit(5000)];
+  if (medicoId) filtros.unshift(where('medicoId', '==', medicoId));
+  const snap = await getDocs(query(collection(db, 'turnos'), ...filtros));
+  return snap.docs.map((d) => conId<Turno>(d));
+}
+
+/**
+ * De estos pacientes, cuáles ya tenían un turno atendido antes de `desde`
+ * (para saber quién es paciente nuevo en el período). El médico solo mira su agenda.
+ */
+export async function pacientesAtendidosAntes(ids: string[], desde: string): Promise<Set<string>> {
+  const medicoId = await medicoActual();
+  const yaVinieron = new Set<string>();
+  for (let i = 0; i < ids.length; i += 30) {
+    const filtros: QueryConstraint[] = [where('pacienteId', 'in', ids.slice(i, i + 30)), where('fecha', '<', desde), orderBy('fecha', 'desc')];
+    if (medicoId) filtros.unshift(where('medicoId', '==', medicoId));
+    const snap = await getDocs(query(collection(db, 'turnos'), ...filtros));
+    snap.docs.forEach((d) => { const t = d.data(); if (t.estado === 'ATENDIDO') yaVinieron.add(String(t.pacienteId)); });
+  }
+  return yaVinieron;
+}
+
 /** Estudios con fecha dentro del período (para Estadísticas). El médico solo recibe los de sus pacientes. */
 export async function estudiosDelPeriodo(desde: string, hasta: string): Promise<Estudio[]> {
   const medicoId = await medicoActual();

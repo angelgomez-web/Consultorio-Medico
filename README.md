@@ -8,8 +8,7 @@ Toda la seguridad está en `firestore.rules`, probada con `pruebas-reglas/`.
 | `web/` | React 19 + TypeScript + Vite. Página pública, portal del paciente e intranet. Las operaciones que antes hacía el servidor están en `web/src/api/funciones.ts`, y la lógica de agenda y estadísticas en `web/src/logic/`. |
 | `firestore.rules` | Permisos por rol. Validan cada escritura: roles, reservas de turnos (horario dentro de la agenda, sin turnos dobles), registro de pacientes. |
 | `pruebas-reglas/` | Pruebas de las reglas contra el emulador: cada rol intenta lo que no debería. |
-| `functions/`, `storage.rules` | Versión con servidor (plan Blaze). **No se publican**: `firebase.json` ya no las incluye. Quedan de referencia por si algún día se pasa a Blaze. |
-| `index.html`, `src/`, `assets/` | App anterior (legado). Deja de funcionar al publicar las reglas nuevas. |
+| (historial de git) | La versión con servidor (`functions/`, `storage.rules`, plan Blaze) y la app anterior sin React (`index.html`, `src/`, `assets/`) se borraron el 31/12/2026. Se pueden recuperar desde git si algún día hacen falta. |
 
 ## Roles
 

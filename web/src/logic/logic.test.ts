@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { agendaPorDefecto, evaluarDisponibilidad, franjasDelDia, generarRangoHoras, horariosOfrecidos, validarAgenda } from './agenda.js';
-import { normalizar, tokensBusqueda } from './dominio.js';
-import { calcularEstadisticas, calcularResumen, periodoAnterior, type TurnoParaEstadistica } from './estadisticas.js';
-import { ahoraLocal, diaSemana, esFechaValida, sumarDias } from './fechas.js';
+import { agendaPorDefecto, evaluarDisponibilidad, franjasDelDia, generarRangoHoras, horariosOfrecidos, validarAgenda } from './agenda';
+import { normalizar, tokensBusqueda } from './dominio';
+import { calcularEstadisticas, calcularResumen, periodoAnterior, type TurnoParaEstadistica } from './estadisticas';
+import { ahoraLocal, diaSemana, esFechaValida, sumarDias } from './fechas';
 
 describe('fechas', () => {
   it('usa la hora de Argentina (UTC-3)', () => {
@@ -106,10 +106,10 @@ function turno(p: Partial<TurnoParaEstadistica>): TurnoParaEstadistica {
 describe('estadísticas', () => {
   it('el resumen usa definiciones coherentes', () => {
     const r = calcularResumen([
-      turno({ estado: 'ATENDIDO', modalidadPago: 'Particular', arancel: 15000 }),
+      turno({ estado: 'ATENDIDO', modalidadPago: 'Particular', arancel: 15000, cobrado: true, montoCobrado: 15000 }),
       turno({ estado: 'ATENDIDO', pacienteId: 'p2' }),
       turno({ estado: 'AUSENTE' }),
-      turno({ estado: 'CANCELADO', modalidadPago: 'Particular', arancel: 15000 }),
+      turno({ estado: 'CANCELADO', modalidadPago: 'Particular', arancel: 15000, cobrado: true, montoCobrado: 15000 }),
       turno({ estado: 'PENDIENTE', fecha: '2026-12-01' }), // pasado sin cerrar
       turno({ estado: 'PENDIENTE', fecha: '2026-12-30', modalidadPago: 'Particular', arancel: 15000 }), // futuro
     ], '2026-12-20');
@@ -117,7 +117,7 @@ describe('estadísticas', () => {
     expect(r.agendados).toBe(5);
     expect(r.atendidos).toBe(2);
     expect(r.sinCerrar).toBe(1);
-    // Solo se cuenta lo cobrado de particulares ATENDIDOS (no pendientes ni cancelados)
+    // Se suma lo marcado como cobrado, sin contar turnos cancelados
     expect(r.cobradoParticular).toBe(15000);
     expect(r.tasaAusentismo).toBe(33.3); // 1 ausente / (2 atendidos + 1 ausente)
     expect(r.tasaCancelacion).toBe(16.7); // 1 / 6
